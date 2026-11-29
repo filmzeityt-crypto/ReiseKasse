@@ -1,12 +1,14 @@
 // TripCash — Offline-Cache. Bei Änderungen an den App-Dateien CACHE_NAME
 // hochzählen, damit Geräte die neue Version laden statt einer alten Kopie.
-var CACHE_NAME = "tripcash-cache-v35";
+var CACHE_NAME = "tripcash-cache-v36";
 var CORE_ASSETS = [
   "./",
   "./index.html",
   "./styles.css",
   "./app.js",
   "./excel.js",
+  "./scan.js",
+  "./stats.js",
   "./ui.js",
   "./manifest.json",
   "./icon-192.png",
@@ -15,6 +17,8 @@ var CORE_ASSETS = [
   "./apple-touch-icon.png",
   "./vendor/xlsx.core.min.js"
 ];
+// Scanner-Dateien (~9 MB) liegen in einem eigenen Cache, der Updates überlebt
+var OCR_CACHE = "tripcash-ocr-v1";
 var FONT_HOSTS = ["fonts.googleapis.com", "fonts.gstatic.com"];
 
 self.addEventListener("install", function (event) {
@@ -30,7 +34,7 @@ self.addEventListener("activate", function (event) {
   event.waitUntil(
     caches.keys().then(function (keys) {
       return Promise.all(
-        keys.filter(function (k) { return k !== CACHE_NAME; }).map(function (k) { return caches.delete(k); })
+        keys.filter(function (k) { return k !== CACHE_NAME && k !== OCR_CACHE; }).map(function (k) { return caches.delete(k); })
       );
     })
   );
@@ -46,6 +50,19 @@ self.addEventListener("fetch", function (event) {
 
   // Wechselkurs-APIs u. Ä. nie cachen — die App speichert die Kurse selbst.
   if (!sameOrigin && !isFont) return;
+
+  // Scanner: einmal laden, dann immer aus dem Cache
+  if (sameOrigin && url.pathname.indexOf("/vendor/ocr/") !== -1) {
+    event.respondWith(
+      caches.match(req, { ignoreSearch: true }).then(function (hit) {
+        return hit || fetch(req).then(function (res) {
+          if (res && res.ok) { var c = res.clone(); caches.open(OCR_CACHE).then(function (cache) { cache.put(req, c); }); }
+          return res;
+        });
+      })
+    );
+    return;
+  }
 
   event.respondWith(
     caches.match(req, { ignoreSearch: sameOrigin }).then(function (cached) {

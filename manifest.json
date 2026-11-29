@@ -1,13 +1,13 @@
 {
   "name": "TripCash",
   "short_name": "TripCash",
-  "description": "Reisekosten in verschiedenen Währungen erfassen und auswerten.",
+  "description": "Reisekasse fürs Handy: schnell eintragen, Bons scannen, Statistik, Excel — offline.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#1b1a15",
-  "theme_color": "#26241D",
+  "background_color": "#0E2240",
+  "theme_color": "#0E2240",
   "icons": [
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },

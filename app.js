@@ -18,13 +18,15 @@
   var SOLO = true;
   var DEFAULT_DB_URL = "";
 
+  // Feste Reihenfolge = feste Farben (geprüft auf Farbfehlsichtigkeit, hell & dunkel).
+  // Die Farbe hängt an der Kategorie, nie an ihrem Rang.
   var CATEGORIES = [
-    { id: "essen", label: "Essen", color: "#C24B3B", icon: "utensils", emoji: "🍜" },
-    { id: "transport", label: "Transport", color: "#2B4C7E", icon: "car", emoji: "🚕" },
-    { id: "unterkunft", label: "Unterkunft", color: "#6B5B95", icon: "bed", emoji: "🛏️" },
-    { id: "einkauf", label: "Einkauf", color: "#D6A24A", icon: "bag", emoji: "🛍️" },
-    { id: "freizeit", label: "Freizeit", color: "#3F7A6E", icon: "ticket", emoji: "🎡" },
-    { id: "sonstiges", label: "Sonstiges", color: "#8A8578", icon: "dots", emoji: "📦" }
+    { id: "essen", label: "Essen", color: "#f47230", dark: "#e76624", icon: "utensils", emoji: "🍜" },
+    { id: "transport", label: "Transport", color: "#257de0", dark: "#338ced", icon: "car", emoji: "🚕" },
+    { id: "freizeit", label: "Freizeit", color: "#00b894", dark: "#00a888", icon: "ticket", emoji: "🎡" },
+    { id: "unterkunft", label: "Unterkunft", color: "#6a4ce2", dark: "#9887ef", icon: "bed", emoji: "🛏️" },
+    { id: "einkauf", label: "Einkauf", color: "#ee7fac", dark: "#e24d8b", icon: "bag", emoji: "🛍️" },
+    { id: "sonstiges", label: "Sonstiges", color: "#008a17", dark: "#0aac23", icon: "dots", emoji: "📦" }
   ];
 
   var DEFAULT_RATES = {
@@ -103,7 +105,7 @@
         pendingOps: parsed.pendingOps || [],
         syncedIds: parsed.syncedIds || {},
         syncMeta: parsed.syncMeta || base.syncMeta,
-        theme: parsed.theme || "papier",
+        theme: ({ nachtflug: "dark" })[parsed.theme] || (["auto", "light", "dark"].indexOf(parsed.theme) !== -1 ? parsed.theme : "auto"),
         avatar: parsed.avatar || "",
         lastSettleReminder: parsed.lastSettleReminder || 0,
         onboarded: !!parsed.onboarded,
@@ -875,7 +877,7 @@
     var byCat = CATEGORIES.map(function (c) {
       var sum = 0;
       expenses.forEach(function (e) { if (e.category === c.id) sum += convertExpense(e); });
-      return Object.assign({}, c, { value: sum });
+      return Object.assign({}, c, { value: sum, color: isDark() ? c.dark : c.color });
     }).filter(function (c) { return c.value > 0; });
 
     var byDayMap = {};
@@ -1113,11 +1115,20 @@
     }
   }
 
-  // Setzt die Themen-Klasse am <body>; "papier" ist der Standard ohne Klasse.
-  function applyTheme() {
-    var t = state.theme || "papier";
-    document.body.className = t === "papier" ? "" : "theme-" + t;
+  // Darstellung: "auto" folgt dem Handy, sonst fest hell/dunkel
+  var darkMQ = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+  function isDark() {
+    var t = state.theme || "auto";
+    return t === "dark" || (t === "auto" && !!(darkMQ && darkMQ.matches));
   }
+  function applyTheme() {
+    var dark = isDark();
+    document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", dark ? "#08111F" : "#0E2240");
+  }
+  if (darkMQ && darkMQ.addEventListener) darkMQ.addEventListener("change", function () { applyTheme(); notifyUI(true); });
+  function catColor(id) { var c = catFor(id); return isDark() ? c.dark : c.color; }
 
   /* ---------------- Import aus Excel / CSV ----------------
      rows: [{date, amount, currency, category, note, place, cash, reimbursed}]
@@ -1235,12 +1246,11 @@
   window.Reisekasse = {
     CATEGORIES: CATEGORIES, catFor: catFor, fmtMoney: fmtMoney, todayISO: todayISO,
     THEMES: [
-      { id: "papier", label: "Papier", sw: ["#EEEADC", "#26241D", "#D6A24A"] },
-      { id: "bordkarte", label: "Bordkarte", sw: ["#F7F6F2", "#191A1C", "#C2410C"] },
-      { id: "nachtflug", label: "Nachtflug", sw: ["#101418", "#1A2027", "#F5B84B"] },
-      { id: "sticker", label: "Sticker", sw: ["#FFF6E9", "#1D8A8A", "#F4A340"] },
-      { id: "kassenbon", label: "Kassenbon", sw: ["#DCD9D2", "#FCFBF7", "#23211C"] }
+      { id: "auto", label: "Automatisch" },
+      { id: "light", label: "Hell" },
+      { id: "dark", label: "Dunkel" }
     ],
+    catColor: catColor, isDark: isDark,
     SOLO: SOLO,
     isOnboarded: function () { return !!state.onboarded; },
     importExpenses: importExpenses,
@@ -1286,17 +1296,24 @@
         } else {
           try { slice = JSON.parse(localStorage.getItem(tripSliceKey(t.code)) || "null"); } catch (e) { slice = null; }
         }
-        var count = 0, total = 0, base = "EUR", start = "", end = "";
+        var count = 0, total = 0, base = "EUR", start = "", end = "", budget = 0, byCat = {}, last = "";
         if (slice) {
           base = (slice.trip && slice.trip.baseCurrency) || "EUR";
           start = (slice.trip && slice.trip.startDate) || "";
           end = (slice.trip && slice.trip.endDate) || "";
+          budget = (slice.trip && slice.trip.budget) || 0;
           (slice.expenses || []).forEach(function (e) {
+            if (e.kind === "withdrawal" || e.kind === "settlement") return;
             count++;
-            total += (e.rateUsed != null ? e.amount * e.rateUsed : 0);
+            if (!last || e.date > last) last = e.date;
+            if (e.reimbursed) return;
+            var v = e.rateUsed != null ? e.amount * e.rateUsed : 0;
+            total += v;
+            byCat[e.category] = (byCat[e.category] || 0) + v;
           });
         }
-        return { code: t.code, name: t.name, dbUrl: t.dbUrl, active: isActive, count: count, total: total, base: base, startDate: start, endDate: end };
+        return { code: t.code, name: t.name, dbUrl: t.dbUrl, active: isActive, count: count, total: total, base: base,
+          startDate: start, endDate: end, budget: budget, byCat: byCat, lastDate: last };
       });
     },
     activeTripCode: function () { return state.sync.tripCode; },
@@ -1413,7 +1430,7 @@
       state.onboarded = true;
       save();
     },
-    getTheme: function () { return state.theme || "papier"; },
+    getTheme: function () { return state.theme || "auto"; },
     setTheme: function (t) {
       state.theme = t;
       save();

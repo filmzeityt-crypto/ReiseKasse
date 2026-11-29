@@ -435,6 +435,7 @@
     parseFile: parseFile,
     analyzeSheet: analyzeSheet,
     exportXlsx: exportXlsx,
+    guessCategory: guessCategory, parseAmount: parseAmount, parseDate: parseDate, currencyIn: currencyIn,
     _test: { parseAmount: parseAmount, parseDate: parseDate, guessCategory: guessCategory, splitCsv: splitCsv }
   };
 })();
