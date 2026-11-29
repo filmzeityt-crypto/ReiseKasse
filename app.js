@@ -13,9 +13,10 @@
   var STORAGE_KEY = "reisekasse:v2";
   var LEGACY_KEY = "reisekasse:v1";
   var PHOTO_STORE_KEY = "reisekasse:photos"; // lokale Foto-Blobs (unsynchronisiert / offline)
-  // Eure gemeinsame Datenbank — fest eingebaut, damit kein Gerät sie je eintippen muss.
-  // Im Profil weiterhin änderbar, falls ihr irgendwann umzieht.
-  var DEFAULT_DB_URL = "https://reisekasse-c4c7f-default-rtdb.europe-west1.firebasedatabase.app";
+  // Solo-Offline-Version: keine Online-Datenbank. Alles bleibt auf diesem Gerät.
+  // (Der Sync-Code bleibt erhalten, ist aber ohne Datenbank-Adresse inaktiv.)
+  var SOLO = true;
+  var DEFAULT_DB_URL = "";
 
   var CATEGORIES = [
     { id: "essen", label: "Essen", color: "#C24B3B", icon: "utensils", emoji: "🍜" },
@@ -114,7 +115,11 @@
   }
 
   var state = loadState();
-  if (!state.sync.dbUrl) state.sync.dbUrl = DEFAULT_DB_URL;
+  if (SOLO) {
+    // Offline-only: alte Datenbank-Adressen entfernen, Warteschlange leeren
+    state.sync.dbUrl = "";
+    state.pendingOps = [];
+  } else if (!state.sync.dbUrl) state.sync.dbUrl = DEFAULT_DB_URL;
   // Migration auf Mehrfach-Reisen: Verzeichnis anlegen; bestehende Daten registrieren.
   // Frische Installationen starten leer — die erste Reise entsteht im Onboarding.
   if (!state.tripsDir) {
@@ -130,6 +135,7 @@
       state.tripsDir = [];
     }
   }
+  if (SOLO && state.tripsDir) state.tripsDir.forEach(function (t) { t.dbUrl = ""; });
   var saveError = false;
   var syncing = false;
 
@@ -203,7 +209,7 @@
 
   function createTrip(name, dbUrl, budget) {
     var code = genTripCode(name);
-    var useDb = (dbUrl !== undefined ? dbUrl : state.sync.dbUrl) || "";
+    var useDb = SOLO ? "" : ((dbUrl !== undefined ? dbUrl : state.sync.dbUrl) || "");
     snapshotActive();
     state.tripsDir.push({ code: code, name: name || "Meine Reise", dbUrl: useDb });
     applySlice(freshSlice(name, useDb, code));
@@ -398,16 +404,80 @@
      - nach dem Upload nur noch in Firebase unter trips/{code}/photos/{id};
        Anzeigen lädt sie bei Bedarf nach (In-Memory-Cache) */
 
+  /* Fotos liegen in IndexedDB (viel Platz), nicht in localStorage (nur ~5 MB).
+     photoStore ist der In-Memory-Spiegel; savePhotoStore() gleicht Änderungen ab.
+     Ohne IndexedDB (sehr alte Browser) bleibt es beim localStorage-Fallback. */
   var photoStore = {};
-  try { photoStore = JSON.parse(localStorage.getItem(PHOTO_STORE_KEY) || "{}"); } catch (e) { photoStore = {}; }
   var photoCache = {}; // nur In-Memory, für aus Firebase geladene Fotos
+  var idb = null;
+  var idbKnown = {}; // ids, die in IndexedDB liegen
+
+  function idbOpen() {
+    return new Promise(function (resolve) {
+      try {
+        if (!window.indexedDB) return resolve(null);
+        var req = indexedDB.open("tripcash", 1);
+        req.onupgradeneeded = function () { req.result.createObjectStore("photos"); };
+        req.onsuccess = function () { resolve(req.result); };
+        req.onerror = function () { resolve(null); };
+        req.onblocked = function () { resolve(null); };
+      } catch (e) { resolve(null); }
+    });
+  }
+
+  var photosReady = idbOpen().then(function (db) {
+    var legacy = {};
+    try { legacy = JSON.parse(localStorage.getItem(PHOTO_STORE_KEY) || "{}") || {}; } catch (e) { legacy = {}; }
+    if (!db) { photoStore = legacy; return; }
+    idb = db;
+    return new Promise(function (resolve) {
+      try {
+        var tx = db.transaction("photos", "readonly");
+        var store = tx.objectStore("photos");
+        var cur = store.openCursor();
+        cur.onsuccess = function () {
+          var c = cur.result;
+          if (c) { photoStore[c.key] = c.value; idbKnown[c.key] = true; c.continue(); }
+        };
+        tx.oncomplete = function () { resolve(); };
+        tx.onerror = function () { resolve(); };
+      } catch (e) { resolve(); }
+    }).then(function () {
+      // Alte Fotos aus localStorage einmalig umziehen
+      var moved = false;
+      Object.keys(legacy).forEach(function (k) { if (!photoStore[k]) { photoStore[k] = legacy[k]; moved = true; } });
+      if (Object.keys(legacy).length) {
+        savePhotoStore();
+        try { localStorage.removeItem(PHOTO_STORE_KEY); } catch (e) {}
+      }
+      return moved;
+    });
+  });
 
   function savePhotoStore() {
-    try {
-      localStorage.setItem(PHOTO_STORE_KEY, JSON.stringify(photoStore));
-    } catch (e) {
-      saveError = true; // Speicher voll — Nutzer sieht Hinweis im Kopfbereich
+    if (!idb) {
+      try {
+        localStorage.setItem(PHOTO_STORE_KEY, JSON.stringify(photoStore));
+      } catch (e) {
+        saveError = true; // Speicher voll — Nutzer sieht Hinweis im Kopfbereich
+      }
+      return Promise.resolve();
     }
+    try {
+      var tx = idb.transaction("photos", "readwrite");
+      var store = tx.objectStore("photos");
+      Object.keys(photoStore).forEach(function (k) {
+        if (!idbKnown[k]) { store.put(photoStore[k], k); idbKnown[k] = true; }
+      });
+      Object.keys(idbKnown).forEach(function (k) {
+        if (!photoStore[k]) { store.delete(k); delete idbKnown[k]; }
+      });
+      return new Promise(function (resolve) {
+        tx.oncomplete = function () { resolve(); };
+        tx.onerror = function () { saveError = true; notifyUI(); resolve(); };
+        tx.onabort = function () { saveError = true; notifyUI(); resolve(); };
+      });
+    } catch (e) { saveError = true; return Promise.resolve(); }
   }
 
   // Bild-Datei laden, auf max. 1000px verkleinern, als JPEG komprimieren.
@@ -483,6 +553,9 @@
 
   // Liefert das Foto als dataURL (lokal, Cache oder Firebase) — oder null.
   function fetchPhoto(photoId) {
+    return photosReady.then(function () { return fetchPhotoNow(photoId); });
+  }
+  function fetchPhotoNow(photoId) {
     if (photoStore[photoId]) return Promise.resolve(photoStore[photoId]);
     if (photoCache[photoId]) return Promise.resolve(photoCache[photoId]);
     if (!syncConfigured()) return Promise.resolve(null);
@@ -1023,7 +1096,7 @@
   }
 
   function syncStatusText() {
-    if (!syncConfigured()) return "Sync aus (nur dieses Gerät)";
+    if (!syncConfigured()) return "Offline · nur auf diesem Gerät";
     if (syncing) return "Synchronisiere …";
     var pending = state.pendingOps.length;
     var m = state.syncMeta;
@@ -1046,6 +1119,117 @@
     document.body.className = t === "papier" ? "" : "theme-" + t;
   }
 
+  /* ---------------- Import aus Excel / CSV ----------------
+     rows: [{date, amount, currency, category, note, place, cash, reimbursed}]
+     Unbekannte Währungen werden mit Kurs 1 angelegt (Hinweis im Ergebnis). */
+  function importExpenses(rows) {
+    var newCurrencies = [];
+    var added = 0;
+    var now = Date.now();
+    rows.forEach(function (r, i) {
+      var cur = (r.currency || state.trip.baseCurrency).toUpperCase();
+      if (!state.rates[cur]) {
+        state.rates[cur] = DEFAULT_RATES[cur] || 1;
+        if (!DEFAULT_RATES[cur]) newCurrencies.push(cur);
+      }
+      var rate = r.rate > 0 ? r.rate : (state.rates[cur] || 1);
+      if (cur === state.trip.baseCurrency) rate = 1;
+      state.expenses.push({
+        id: uid(),
+        amount: Math.round(Number(r.amount) * 100) / 100,
+        currency: cur,
+        category: r.category || "sonstiges",
+        person: state.sync.person || "Ich",
+        shared: true,
+        reimbursed: !!r.reimbursed,
+        cash: !!r.cash,
+        date: r.date || todayISO(),
+        place: r.place || "",
+        note: r.note || "",
+        rateUsed: rate,
+        baseAtEntry: state.trip.baseCurrency,
+        createdAt: now - i, // Reihenfolge der Datei innerhalb eines Tages behalten
+        imported: true
+      });
+      added++;
+    });
+    state.expenses.sort(function (a, b) {
+      if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+      return (b.createdAt || 0) - (a.createdAt || 0);
+    });
+    // Reisebeginn vorziehen, falls importierte Daten früher liegen
+    var earliest = state.expenses.reduce(function (m, e) { return !m || e.date < m ? e.date : m; }, "");
+    if (earliest && (!state.trip.startDate || earliest < state.trip.startDate)) state.trip.startDate = earliest;
+    save();
+    return { added: added, newCurrencies: newCurrencies };
+  }
+
+  /* ---------------- Datensicherung ----------------
+     Eine JSON-Datei mit allem: Reisen, Einträge, Kurse, Fotos, Einstellungen. */
+  var BACKUP_KEY = "reisekasse:lastBackup";
+
+  function buildBackup() {
+    snapshotActive();
+    return photosReady.then(function () {
+      var slices = {};
+      (state.tripsDir || []).forEach(function (t) {
+        if (t.code === state.sync.tripCode) { slices[t.code] = activeSlice(); return; }
+        try { slices[t.code] = JSON.parse(localStorage.getItem(tripSliceKey(t.code)) || "null"); } catch (e) {}
+      });
+      var photos = {};
+      Object.keys(slices).forEach(function (code) {
+        var sl = slices[code];
+        ((sl && sl.expenses) || []).forEach(function (e) {
+          (e.photoIds || []).forEach(function (pid) { if (photoStore[pid]) photos[pid] = photoStore[pid]; });
+        });
+      });
+      return {
+        app: "TripCash", backupVersion: 1, exportedAt: new Date().toISOString(),
+        state: state, slices: slices, photos: photos
+      };
+    });
+  }
+
+  function markBackupDone() {
+    try { localStorage.setItem(BACKUP_KEY, String(Date.now())); } catch (e) {}
+  }
+
+  function lastBackupAt() {
+    try { return parseInt(localStorage.getItem(BACKUP_KEY) || "0", 10) || 0; } catch (e) { return 0; }
+  }
+
+  // Liefert null bei Erfolg, sonst Fehlertext. Ersetzt ALLE Daten auf dem Gerät.
+  function restoreBackup(data) {
+    if (!data || data.app !== "TripCash" || !data.state || !data.slices) {
+      return Promise.resolve("Das ist keine TripCash-Sicherung.");
+    }
+    return photosReady.then(function () {
+      try {
+        // alte Reise-Slices entfernen
+        Object.keys(localStorage).forEach(function (k) {
+          if (k.indexOf("reisekasse:tripslice:") === 0) localStorage.removeItem(k);
+        });
+        Object.keys(data.slices).forEach(function (code) {
+          if (data.slices[code]) localStorage.setItem(tripSliceKey(code), JSON.stringify(data.slices[code]));
+        });
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(data.state));
+      } catch (e) {
+        return "Wiederherstellen fehlgeschlagen — Speicher voll?";
+      }
+      photoStore = {};
+      Object.keys(data.photos || {}).forEach(function (k) { photoStore[k] = data.photos[k]; });
+      markBackupDone();
+      return savePhotoStore().then(function () { return null; });
+    });
+  }
+
+  // Browser bitten, die Daten nicht bei Platzmangel automatisch zu löschen
+  function requestPersistentStorage() {
+    try {
+      if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
+    } catch (e) {}
+  }
+
   /* ---------------- exposed API ---------------- */
 
   window.Reisekasse = {
@@ -1057,7 +1241,12 @@
       { id: "sticker", label: "Sticker", sw: ["#FFF6E9", "#1D8A8A", "#F4A340"] },
       { id: "kassenbon", label: "Kassenbon", sw: ["#DCD9D2", "#FCFBF7", "#23211C"] }
     ],
+    SOLO: SOLO,
     isOnboarded: function () { return !!state.onboarded; },
+    importExpenses: importExpenses,
+    buildBackup: buildBackup, restoreBackup: restoreBackup,
+    markBackupDone: markBackupDone, lastBackupAt: lastBackupAt,
+    photosReady: photosReady,
     getAvatar: function () { return state.avatar || ""; },
     setAvatar: function (a) { state.avatar = a || ""; save(); },
     appStats: function () {
@@ -1243,7 +1432,8 @@
     refreshRatesIfNeeded: refreshRatesIfNeeded, rateStatusText: rateStatusText,
     syncNow: syncNow, syncConfigured: syncConfigured, syncStatusText: syncStatusText,
     updateTrip: function (trip) {
-      state.trip = Object.assign({}, trip, { updatedAt: Date.now() });
+      // Felder zusammenführen — sonst gehen nicht übergebene Werte (z. B. Budget) verloren
+      state.trip = Object.assign({}, state.trip, trip, { updatedAt: Date.now() });
       var entry = null;
       for (var i = 0; i < state.tripsDir.length; i++) if (state.tripsDir[i].code === state.sync.tripCode) entry = state.tripsDir[i];
       if (entry) entry.name = state.trip.name;
@@ -1275,6 +1465,7 @@
 
   document.addEventListener("DOMContentLoaded", function () {
     applyTheme();
+    requestPersistentStorage();
     // Bei jedem Start prüfen (force), sofern eine Verbindung besteht —
     // fetchLiveRates bricht bei Offline selbst sauber ab.
     refreshRatesIfNeeded(true).then(function () { notifyUI(); });

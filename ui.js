@@ -53,7 +53,15 @@
       refresh: '<path d="M20 11a8 8 0 1 0-2.3 6.3" /><path d="M20 5v6h-6" />',
       camera: '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z" /><circle cx="12" cy="13.5" r="3.5" />',
       image: '<rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="8.5" cy="9.5" r="1.6" /><path d="M21 16l-5.5-5.5L7 19" />',
-      pin: '<path d="M12 21s-6.5-5.4-6.5-10A6.5 6.5 0 0 1 12 4.5 6.5 6.5 0 0 1 18.5 11c0 4.6-6.5 10-6.5 10Z" /><circle cx="12" cy="11" r="2.3" />'
+      pin: '<path d="M12 21s-6.5-5.4-6.5-10A6.5 6.5 0 0 1 12 4.5 6.5 6.5 0 0 1 18.5 11c0 4.6-6.5 10-6.5 10Z" /><circle cx="12" cy="11" r="2.3" />',
+      chevright: '<path d="M9 6l6 6-6 6" />',
+      back: '<path d="M15 6l-6 6 6 6" />',
+      arrow: '<path d="M5 12h14M13 6l6 6-6 6" />',
+      share: '<path d="M12 3v12M7 8l5-5 5 5" /><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" />',
+      upload: '<path d="M12 16V4M7 9l5-5 5 5" /><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />',
+      download: '<path d="M12 4v12M7 11l5 5 5-5" /><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />',
+      shield: '<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6l8-3Z" /><path d="M8.5 12l2.5 2.5 4.5-5" />',
+      table: '<rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9h18M3 14h18M9 9v11M15 9v11" />'
     }[name] || "";
     return '<svg class="icon" width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" style="stroke:' + color + '" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + body + "</svg>";
   }
@@ -136,6 +144,7 @@
     if (ui.view === "home") {
       appEl.innerHTML = renderHome(s) +
         (ui.modal === "profile" ? renderProfileModal(s) : "") +
+        (ui.modal === "import" ? renderImportModal(s) : "") +
         (ui.photoView ? renderPhotoViewer(s) : "");
       bindEvents(s);
       return;
@@ -150,15 +159,17 @@
       (ui.modal === "gallery" ? renderGalleryModal(s) : "") +
       (ui.modal === "trips" ? renderTripsModal(s) : "") +
       (ui.modal === "profile" ? renderProfileModal(s) : "") +
+      (ui.modal === "import" ? renderImportModal(s) : "") +
       (ui.photoView ? renderPhotoViewer(s) : "");
     bindEvents(s);
+    if (ui.modal === "settings" && window.TripCashExcel) window.TripCashExcel.preload();
     if (ui.modal === "add") loadFormThumbs();
     if (ui.modal === "gallery") loadGalleryThumbs();
     if (ui.photoView) loadViewerPhoto();
   }
 
   function headerSubText(s) {
-    return s.trip.baseCurrency + " · " + R.rateStatusText() + " · " + R.syncStatusText() +
+    return s.trip.baseCurrency + " · " + R.rateStatusText() + (R.SOLO ? "" : " · " + R.syncStatusText()) +
       (R.saveErrorFlag() ? " · Speichern fehlgeschlagen" : "");
   }
 
@@ -208,15 +219,16 @@
   }
 
   function renderOverview(s) {
-    var persons = R.personsInData();
+    var persons = R.SOLO ? [] : R.personsInData();
     var d = R.computeDerived(ui.personFilter, ui.statScope === "all");
     var html = personPills(persons, ui.personFilter, "person-filter");
+    var base = s.trip.baseCurrency;
 
-    if (R.shouldRemindSettle()) {
+    if (!R.SOLO && R.shouldRemindSettle()) {
       html += '<div class="stub remind-card">' +
         '<div class="remind-emoji">🤝</div>' +
         '<div class="remind-text"><b>Kleiner Wochen-Check</b>' +
-        'Zwischen euch stehen gerade ein paar Beträge offen. Wenn ihr zwischendurch ausgleicht, bleibt die Endabrechnung ein Klacks — und niemand erschrickt am letzten Abend. 😄</div>' +
+        'Zwischen euch stehen gerade ein paar Beträge offen. Wenn ihr zwischendurch ausgleicht, bleibt die Endabrechnung ein Klacks.</div>' +
         '<div class="remind-actions">' +
         '<button class="btn-primary" style="padding:9px 12px;font-size:13px" data-action="remind-go">Zum Ausgleich</button>' +
         '<button class="btn-secondary" style="padding:9px 12px;font-size:13px" data-action="remind-later">Nächste Woche</button>' +
@@ -224,79 +236,87 @@
     }
 
     var reimbAll = R.computeDerived(ui.personFilter, true).reimbursedTotal;
-    var cashBal = R.cashBalances();
-    var hasCash = cashBal.some(function (b) { return b.withdrawn > 0 || b.spent > 0; });
-    html += '<div class="stub card-gap cash-card">' +
-      '<div class="cash-head"><span class="section-title display" style="margin:0">💵 Bargeld-Kasse</span>' +
-      '<button class="btn-mini gold" data-action="open-withdraw">+ Abhebung</button></div>' +
-      (hasCash
-        ? cashBal.map(function (b) {
-            var pct = b.withdrawn > 0 ? Math.max(0, Math.min(100, Math.round(b.rest / b.withdrawn * 100))) : 0;
-            return '<div class="cash-row">' +
-              '<div class="cash-line"><span>' + flagFor(b.currency) + " " + escapeHtml(b.currency) + "</span>" +
-              '<b class="mono' + (b.rest < 0 ? " day-high" : "") + '">' + R.fmtMoney(b.rest, b.currency) + " übrig</b></div>" +
-              '<div class="budget-bar"><i style="width:' + pct + '%;background:var(--gold)"></i></div>' +
-              '<div class="cash-sub"><span>abgehoben ' + R.fmtMoney(b.withdrawn, b.currency) + "</span>" +
-              "<span>bar bezahlt " + R.fmtMoney(b.spent, b.currency) + "</span></div></div>";
-          }).join("")
-        : '<div class="hint">Hebt jemand Geld ab, trag es hier ein. Barzahlungen davon werden dann von der Kasse abgezogen — nichts wird doppelt gezählt.</div>') +
-      "</div>";
-
     if (reimbAll > 0) {
       html += '<div class="scope-switch">' +
-        '<button class="scope-btn' + (ui.statScope === "own" ? " active" : "") + '" data-action="set-scope" data-scope="own">Unser Geld</button>' +
+        '<button class="scope-btn' + (ui.statScope === "own" ? " active" : "") + '" data-action="set-scope" data-scope="own">Mein Geld</button>' +
         '<button class="scope-btn' + (ui.statScope === "all" ? " active" : "") + '" data-action="set-scope" data-scope="all">Alle Reisekosten</button>' +
         "</div>";
     }
 
-    html += '<div class="stat-row">' +
-      statStub((ui.statScope === "all" ? "Reisekosten gesamt" : "Gesamt") + (ui.personFilter !== "all" ? " (" + escapeHtml(ui.personFilter) + ")" : ""), R.fmtMoney(d.totalBase, d.base), "wallet") +
-      statStub("⌀ pro Tag (" + d.dayCount + "T)", R.fmtMoney(d.avgPerDay, d.base), "calendar") +
-      "</div>";
-
-    var cashBal = R.cashBalances();
-    var hasCash = cashBal.some(function (b) { return b.withdrawn > 0 || b.spent > 0; });
-    html += '<div class="stub card-gap cash-card">' +
-      '<div class="cash-head"><span class="section-title display" style="margin:0">💵 Bargeld-Kasse</span>' +
-      '<button class="btn-mini gold" data-action="open-withdraw">+ Abhebung</button></div>' +
-      (hasCash
-        ? cashBal.map(function (b) {
-            var pct = b.withdrawn > 0 ? Math.max(0, Math.min(100, Math.round(b.rest / b.withdrawn * 100))) : 0;
-            return '<div class="cash-row">' +
-              '<div class="cash-line"><span>' + flagFor(b.currency) + " " + escapeHtml(b.currency) + "</span>" +
-              '<b class="mono' + (b.rest < 0 ? " day-high" : "") + '">' + R.fmtMoney(b.rest, b.currency) + " übrig</b></div>" +
-              '<div class="budget-bar"><i style="width:' + pct + '%;background:var(--gold)"></i></div>' +
-              '<div class="cash-sub"><span>abgehoben ' + R.fmtMoney(b.withdrawn, b.currency) + "</span>" +
-              "<span>bar bezahlt " + R.fmtMoney(b.spent, b.currency) + "</span></div></div>";
-          }).join("")
-        : '<div class="hint">Hebt jemand Geld ab, trag es hier ein. Barzahlungen davon werden dann von der Kasse abgezogen — nichts wird doppelt gezählt.</div>') +
-      "</div>";
-
-    if (reimbAll > 0) {
-      html += '<div class="stub card-gap reimb-card">' +
-        '<div class="reimb-line"><span>↩ Wird uns erstattet</span>' +
-        '<b class="mono">' + R.fmtMoney(reimbAll, d.base) + "</b></div>" +
-        '<div class="hint" style="margin-top:4px">' +
-        (ui.statScope === "all"
-          ? "Oben sind diese Kosten mitgezählt. Im Ausgleich bleiben sie immer außen vor."
-          : "Nicht in den Zahlen oben und nicht im Ausgleich — tippe oben auf \u201EAlle Reisekosten\u201C, um sie einzurechnen.") +
-        "</div></div>";
-    }
-
+    // --- Hero: Gesamt + Budget auf einen Blick
+    var count = s.expenses.filter(function (e) { return e.kind !== "settlement" && e.kind !== "withdrawal"; }).length;
+    var todayISO = R.todayISO();
+    var todaySum = 0;
+    s.expenses.forEach(function (e) {
+      if (e.kind === "settlement" || e.kind === "withdrawal") return;
+      if (e.reimbursed && ui.statScope !== "all") return;
+      if (e.date === todayISO) todaySum += R.convertExpense(e);
+    });
+    var budgetHtml = "";
     if (s.trip.budget > 0 && ui.personFilter === "all") {
-      var spentB = R.computeDerived("all", false).totalBase; // Budget = euer Geld
+      var spentB = R.computeDerived("all", false).totalBase;
       var pctB = Math.min(100, Math.round(spentB / s.trip.budget * 100));
       var overB = spentB > s.trip.budget;
       var leftB = s.trip.budget - spentB;
-      html += '<div class="stub card-gap"><div class="section-title display">Budget</div>' +
+      // Wie viel darf ich pro Tag noch ausgeben?
+      var perDayLeft = "";
+      if (!overB && s.trip.endDate && s.trip.endDate >= todayISO) {
+        var daysLeft = Math.round((new Date(s.trip.endDate + "T12:00:00") - new Date(todayISO + "T12:00:00")) / 86400000) + 1;
+        if (daysLeft > 0) perDayLeft = " · " + R.fmtMoney(leftB / daysLeft, base) + " pro Tag für " + daysLeft + (daysLeft === 1 ? " Tag" : " Tage");
+      }
+      budgetHtml = '<div class="hero-budget">' +
         '<div class="budget-bar"><i style="width:' + pctB + '%;background:' + (overB ? "var(--red)" : "var(--gold)") + '"></i></div>' +
-        '<div class="budget-line"><span class="mono">' + R.fmtMoney(spentB, s.trip.baseCurrency) + " / " + R.fmtMoney(s.trip.budget, s.trip.baseCurrency) + "</span>" +
-        '<span style="' + (overB ? "color:var(--red);font-weight:700" : "opacity:.65") + '">' +
-        (overB ? R.fmtMoney(-leftB, s.trip.baseCurrency) + " drüber" : R.fmtMoney(leftB, s.trip.baseCurrency) + " übrig") + "</span></div></div>";
+        '<div class="budget-line"><span>' + pctB + "% von " + R.fmtMoney(s.trip.budget, base) + "</span>" +
+        '<span style="' + (overB ? "color:var(--red);font-weight:700" : "font-weight:600") + '">' +
+        (overB ? R.fmtMoney(-leftB, base) + " drüber" : R.fmtMoney(leftB, base) + " übrig") + "</span></div>" +
+        (perDayLeft ? '<div class="hint" style="margin:4px 0 0">Noch' + perDayLeft.replace(/^ ·/, "") + "</div>" : "") +
+        "</div>";
+    } else if (count > 0) {
+      budgetHtml = '<button class="hero-setbudget" data-action="open-settings">+ Budget festlegen</button>';
+    }
+    html += '<div class="stub hero card-gap">' +
+      '<div class="hero-label">' + (ui.statScope === "all" ? "Reisekosten gesamt" : "Ausgegeben") + "</div>" +
+      '<div class="hero-value mono">' + R.fmtMoney(d.totalBase, d.base) + "</div>" +
+      budgetHtml +
+      '<div class="hero-stats">' +
+      '<div><span>Heute</span><b class="mono">' + R.fmtMoney(todaySum, base) + "</b></div>" +
+      '<div><span>⌀ pro Tag</span><b class="mono">' + R.fmtMoney(d.avgPerDay, d.base) + "</b></div>" +
+      '<div><span>' + (d.dayCount === 1 ? "Tag" : "Tage") + '</span><b class="mono">' + d.dayCount + "</b></div>" +
+      "</div></div>";
+
+    // --- Bargeld-Kasse (kompakt, solange nichts abgehoben wurde)
+    // Nur Währungen, in denen auch abgehoben wurde — sonst wäre der "Geldbeutel" sinnlos negativ
+    var cashBal = R.cashBalances().filter(function (b) { return b.withdrawn > 0; });
+    var hasCash = cashBal.length > 0;
+    if (hasCash) {
+      html += '<div class="stub card-gap cash-card">' +
+        '<div class="cash-head"><span class="section-title display" style="margin:0">💵 Bargeld</span>' +
+        '<button class="btn-mini gold" data-action="open-withdraw">+ Abhebung</button></div>' +
+        cashBal.map(function (b) {
+          var pct = b.withdrawn > 0 ? Math.max(0, Math.min(100, Math.round(b.rest / b.withdrawn * 100))) : 0;
+          return '<div class="cash-row">' +
+            '<div class="cash-line"><span>' + flagFor(b.currency) + " " + escapeHtml(b.currency) + "</span>" +
+            '<b class="mono' + (b.rest < 0 ? " day-high" : "") + '">' + R.fmtMoney(b.rest, b.currency) + " im Geldbeutel</b></div>" +
+            '<div class="budget-bar"><i style="width:' + pct + '%;background:var(--gold)"></i></div>' +
+            '<div class="cash-sub"><span>abgehoben ' + R.fmtMoney(b.withdrawn, b.currency) + "</span>" +
+            "<span>bar bezahlt " + R.fmtMoney(b.spent, b.currency) + "</span></div></div>";
+        }).join("") +
+        "</div>";
     }
 
-    // Ausgleich (nur wenn mehrere Personen und "Alle" aktiv)
-    var settlement = R.computeSettlement();
+    if (reimbAll > 0) {
+      html += '<div class="stub card-gap reimb-card">' +
+        '<div class="reimb-line"><span>↩ Wird mir erstattet</span>' +
+        '<b class="mono">' + R.fmtMoney(reimbAll, d.base) + "</b></div>" +
+        '<div class="hint" style="margin-top:4px">' +
+        (ui.statScope === "all"
+          ? "Oben sind diese Kosten mitgezählt."
+          : "Nicht in den Zahlen oben — tippe auf „Alle Reisekosten“, um sie einzurechnen.") +
+        "</div></div>";
+    }
+
+    // Ausgleich (nur Gruppen-Version)
+    var settlement = R.SOLO ? null : R.computeSettlement();
     if (ui.personFilter === "all" && settlement) {
       var rows = settlement.persons.map(function (p) {
         var diff = p.balance;
@@ -308,7 +328,6 @@
           ' <span style="opacity:.55">· gezahlt ' + R.fmtMoney(p.paid, settlement.base) + "</span></span>" +
           '<span class="mono" style="color:' + diffColor + ';font-weight:600">' + diffTxt + "</span></div>";
       }).join("");
-
       var transfers = settlement.transfers.length
         ? settlement.transfers.map(function (t) {
             return '<div style="margin-top:8px;padding:10px 12px;border-radius:10px;background:#3F7A6E14;border:1px solid #3F7A6E33;font-size:13px;display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap">' +
@@ -318,36 +337,36 @@
               "</div>";
           }).join("")
         : '<div class="hint" style="margin-top:8px;text-align:center">Ihr seid quitt 🎉</div>';
-
       html += '<div class="stub card-gap" id="settle-card"><div class="section-title display">Ausgleich</div>' +
-        rows + transfers +
-        '<div class="hint" style="margin-top:8px">Geteilt werden nur gemeinsame Ausgaben, gleichmäßig auf alle (fairer Anteil: ' +
-        R.fmtMoney(settlement.share, settlement.base) + " pro Person).</div></div>";
-    }
-
-    if (d.topCat) {
-      html += '<div class="stub card-gap" style="font-size:13px">Größter Posten: <strong>' + escapeHtml(d.topCat.label) +
-        "</strong> mit " + R.fmtMoney(d.topCat.value, d.base) + " (" + Math.round((d.topCat.value / d.totalBase) * 100) + "%)</div>";
+        rows + transfers + "</div>";
     }
 
     if (d.byCat.length > 0) {
       var legend = d.byCat.slice().sort(function (a, b) { return b.value - a.value; }).map(function (c) {
+        var pct = d.totalBase > 0 ? Math.round(c.value / d.totalBase * 100) : 0;
         return '<button class="legend-row legend-tap" data-action="filter-cat" data-cat="' + escapeAttr(c.id) + '">' +
           '<span class="legend-dot" style="background:' + c.color + '"></span>' +
-          '<span class="legend-label">' + escapeHtml(c.label) + '</span>' +
+          '<span class="legend-label">' + escapeHtml(c.label) + ' <span class="legend-pct">' + pct + "%</span></span>" +
           '<span class="mono">' + R.fmtMoney(c.value, d.base) + "</span>" +
           icon("chevright", 13) + "</button>";
       }).join("");
-      html += '<div class="stub card-gap"><div class="section-title display">Nach Kategorie</div>' +
+      html += '<div class="stub card-gap"><div class="section-title display">Wofür?</div>' +
         '<div style="display:flex;align-items:center;gap:12px">' +
-        '<div style="width:130px;height:130px;flex-shrink:0">' + donutChart(d.byCat, 130) + "</div>" +
-        '<div style="flex:1;display:flex;flex-direction:column">' + legend + "</div>" +
+        '<div style="width:120px;height:120px;flex-shrink:0">' + donutChart(d.byCat, 120) + "</div>" +
+        '<div style="flex:1;display:flex;flex-direction:column;min-width:0">' + legend + "</div>" +
         "</div></div>";
     } else {
-      html += '<div class="stub empty-hint">Noch keine Ausgaben — tippe unten auf das + und leg los.</div>';
+      html += '<div class="stub empty-hint">Noch keine Ausgaben.<br/>Tippe unten auf <b>+</b> und trag die erste ein.</div>' +
+        '<div class="stub import-hint card-gap"><div><b>Schon Ausgaben in Excel?</b><br/>' +
+        '<span class="hint">Tabelle (.xlsx, .xls oder .csv) auswählen — TripCash übernimmt Datum, Betrag, Währung &amp; Beschreibung.</span></div>' +
+        '<label class="btn-secondary import-btn">' + icon("upload", 15) + '&nbsp;Excel importieren<input type="file" class="excel-file-input" data-target="current" accept=".xlsx,.xls,.xlsm,.ods,.csv,.txt,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" style="display:none" /></label></div>';
     }
 
-    if (d.byDay.length > 0) {
+    if (!hasCash && count > 0) {
+      html += '<button class="stub cash-mini card-gap" data-action="open-withdraw">💵 <span>Bargeld abgehoben? Eintragen, dann siehst du, was noch im Geldbeutel ist.</span>' + icon("chevright", 13) + "</button>";
+    }
+
+    if (d.byDay.length > 1) {
       html += '<div class="stub"><div class="section-title display">Verlauf pro Tag</div>' + barChart(d.byDay, d.base) + "</div>";
     }
 
@@ -411,7 +430,7 @@
         }
         var header = '<button class="day-head day-toggle' + (isOpen ? " open" : "") + '" data-action="toggle-day" data-day="' + escapeAttr(date) + '">' +
           icon("chevright", 13) +
-          '<span>' + wd + escapeHtml(date) + (date === today ? " · heute" : "") + "</span>" +
+          '<span>' + wd + escapeHtml(fmtDateDE(date)) + (date === today ? " · heute" : "") + "</span>" +
           '<span class="day-count">' + dayEntries.length + "</span>" +
           '<span class="mono day-total' + totalCls + '">' + totalMark + R.fmtMoney(dayTotal, s.trip.baseCurrency) + "</span></button>";
         if (!isOpen) {
@@ -448,7 +467,7 @@
             return '<div class="expense-row withdraw-row">' +
               '<div class="expense-icon" style="background:#D6A24A22;color:var(--gold)">💵</div>' +
               '<div class="expense-info"><div class="expense-cat">Bargeld abgehoben</div>' +
-              '<div class="expense-meta">' + escapeHtml(e.date) + " · " + escapeHtml(e.person || "Ich") +
+              '<div class="expense-meta">' + (R.SOLO ? "in den Geldbeutel" : escapeHtml(e.person || "Ich")) +
               (e.note ? " · " + escapeHtml(e.note) : "") + "</div></div>" +
               '<div class="expense-amount"><div class="main mono">' + flagFor(e.currency) + " " + R.fmtMoney(e.amount, e.currency) + "</div></div>" +
               '<button class="row-delete" data-action="delete-expense" data-id="' + escapeAttr(e.id) + '" aria-label="Löschen">' + icon("trash", 16) + "</button>" +
@@ -464,29 +483,34 @@
               "</div>";
           }
           var cat = R.catFor(e.category);
-          var multiPerson = persons.length > 1 || (persons[0] && persons[0] !== "Ich");
+          var multiPerson = !R.SOLO && (persons.length > 1 || (persons[0] && persons[0] !== "Ich"));
           var stayN = e.checkIn && e.checkOut ? nightsBetween(e.checkIn, e.checkOut) : 0;
           var dateLabel;
           if (e.stayNights > 1) {
-            dateLabel = escapeHtml(e.date) + " · Nacht " + (e.stayIndex + 1) + "/" + e.stayNights;
+            dateLabel = "Nacht " + (e.stayIndex + 1) + "/" + e.stayNights;
           } else if (e.checkIn) {
-            dateLabel = escapeHtml(e.checkIn) + (e.checkOut ? " → " + escapeHtml(e.checkOut) : "") + (stayN ? " · " + stayN + (stayN === 1 ? " Nacht" : " Nächte") : "");
+            dateLabel = escapeHtml(fmtDateDE(e.checkIn).slice(0, 6)) + (e.checkOut ? " → " + escapeHtml(fmtDateDE(e.checkOut).slice(0, 6)) : "") + (stayN ? " · " + stayN + (stayN === 1 ? " Nacht" : " Nächte") : "");
           } else {
-            dateLabel = escapeHtml(e.date);
+            dateLabel = "";
           }
-          var meta = dateLabel +
-            (e.reimbursed ? " · wird erstattet" : "") +
-            (multiPerson ? " · " + escapeHtml(e.person || "Ich") : "") +
-            (e.shared === false ? " · nur " + escapeHtml(e.person || "Ich") + " (privat)" : "") +
-            (e.place ? " · " + escapeHtml(e.place) : "") +
-            (e.note ? " · " + escapeHtml(e.note) : "");
+          // Titel = Beschreibung (falls vorhanden), sonst Kategorie
+          var title = e.note ? escapeHtml(e.note) : escapeHtml(cat.label);
+          var meta = [
+            e.note ? escapeHtml(cat.label) : "",
+            dateLabel,
+            multiPerson ? escapeHtml(e.person || "Ich") : "",
+            e.shared === false && !R.SOLO ? "nur " + escapeHtml(e.person || "Ich") + " (privat)" : "",
+            e.place ? escapeHtml(e.place) : "",
+            e.cash ? "💵 bar" : "",
+            e.reimbursed ? "↩ wird erstattet" : ""
+          ].filter(Boolean).join(" · ");
           var photoBadge = (e.photoIds && e.photoIds.length)
             ? '<span class="photo-badge">' + icon("image", 10) + e.photoIds.length + "</span>" : "";
           var sub = e.currency === e.baseAtEntry ? "" :
             '<div class="sub mono">≈ ' + R.fmtMoney(R.convertExpense(e), e.baseAtEntry) + "</div>";
           return '<div class="expense-row' + (e.reimbursed ? " reimbursed-row" : "") + '" style="--cat:' + cat.color + '" data-action="edit-expense" data-id="' + escapeAttr(e.id) + '">' +
             '<div class="expense-icon" style="background:' + cat.color + '22;color:' + cat.color + '">' + (cat.emoji || "•") + "</div>" +
-            '<div class="expense-info"><div class="expense-cat">' + escapeHtml(cat.label) + photoBadge + "</div>" +
+            '<div class="expense-info"><div class="expense-cat">' + title + photoBadge + "</div>" +
             '<div class="expense-meta">' + meta + "</div></div>" +
             '<div class="expense-amount"><div class="main mono">' + flagFor(e.currency) + " " + R.fmtMoney(e.amount, e.currency) + "</div>" + sub + "</div>" +
             '<button class="row-delete" data-action="delete-expense" data-id="' + escapeAttr(e.id) + '" aria-label="Löschen">' + icon("trash", 16) + "</button>" +
@@ -511,8 +535,8 @@
         '<span class="day-low">▼ unter</span> / <span class="day-high">▲ über</span> dem Schnitt von ' +
         '<b class="mono">' + R.fmtMoney(avgVal, s.trip.baseCurrency) + "</b> pro Tag</div>";
     }
-    return '<div class="list-search"><input id="list-search" type="search" placeholder="Suchen: Ort, Notiz, Person …" value="' + escapeAttr(ui.searchQuery) + '" /></div>' +
-      catBanner + personPills(persons) + avgHint + rows;
+    return '<div class="list-search"><input id="list-search" type="search" placeholder="Suchen: Ort, Beschreibung, Betrag …" value="' + escapeAttr(ui.searchQuery) + '" /></div>' +
+      catBanner + (R.SOLO ? "" : personPills(persons)) + avgHint + rows;
   }
 
   /* ---------------- modals ---------------- */
@@ -532,6 +556,15 @@
   function saveCalc() {
     try { localStorage.setItem(CALC_KEY, JSON.stringify(calc)); } catch (e) {}
   }
+  // Zuletzt gewählte Kategorie/Währung — beschleunigt das Eintragen unterwegs
+  var LAST_KEY = "reisekasse:lastPick";
+  var lastPick = (function () {
+    try { return JSON.parse(localStorage.getItem(LAST_KEY) || "null") || {}; } catch (e) { return {}; }
+  })();
+  function saveLastPick(cat, cur) {
+    lastPick = { category: cat, currency: cur };
+    try { localStorage.setItem(LAST_KEY, JSON.stringify(lastPick)); } catch (e) {}
+  }
   var editingId = null;
   var pendingNewPhotos = []; // Fotos, die vor dem Speichern eines NEUEN Eintrags gewählt wurden
   var obNameDraft = null; // Name aus dem Onboarding, bis zum Abschluss gemerkt
@@ -545,7 +578,7 @@
   function renderAddModal(s) {
     var editing = editingId ? findExpense(s, editingId) : null;
     var currencies = Object.keys(s.rates);
-    var selCurrency = editing ? editing.currency : s.trip.baseCurrency;
+    var selCurrency = editing ? editing.currency : (lastPick.currency && s.rates[lastPick.currency] ? lastPick.currency : s.trip.baseCurrency);
 
     var catChips = R.CATEGORIES.map(function (c) {
       return '<button type="button" class="cat-chip' + (addFormCat === c.id ? " active" : "") + '" style="--chip-color:' + c.color + '" data-action="pick-cat" data-cat="' + c.id + '">' + icon(c.icon, 14) + " " + escapeHtml(c.label) + "</button>";
@@ -565,7 +598,36 @@
       currencies.map(function (c) { return '<option value="' + c + '"' + (c === selCurrency ? " selected" : "") + ">" + flagFor(c) + " " + c + "</option>"; }).join("") +
       "</select></div></div>" +
       '<div class="field"><label>Kategorie</label><div class="cat-grid" id="cat-grid">' + catChips + "</div></div>" +
-      '<div class="field"><label>Bezahlt von</label><div class="cat-grid" id="person-grid">' + personChips + "</div>" +
+      (R.SOLO ? renderSoloAddFields(s, editing) : renderGroupAddFields(s, editing, personChips)) +
+      '<div class="field"><label>Fotos (optional)</label>' +
+      '<div class="photo-thumbs" id="photo-thumbs"></div>' +
+      '<label class="btn-secondary photo-add-btn">' + icon("camera", 15) + '&nbsp;Beleg / Foto hinzufügen<input id="f-photo-input" type="file" accept="image/*" multiple style="display:none" /></label>' +
+      '</div>' +
+      '<button class="btn-primary" data-action="save-expense">' + icon("check", 16, "var(--btn-fg)") + (editing ? " Änderungen speichern" : " Speichern") + "</button>"
+    );
+  }
+
+  function dateFields(editing) {
+    return '<div class="field" id="date-normal" style="display:' + (addFormCat === "unterkunft" ? "none" : "block") + '"><label>Datum</label><input id="f-date" type="date" value="' + (editing ? escapeAttr(editing.date) : R.todayISO()) + '" /></div>' +
+      '<div id="date-stay" style="display:' + (addFormCat === "unterkunft" ? "block" : "none") + '"><div class="field-row" style="margin-bottom:8px">' +
+      '<div class="field"><label>Anreise</label><input id="f-checkin" type="date" value="' + escapeAttr((editing && editing.checkIn) || (editing ? editing.date : R.todayISO())) + '" /></div>' +
+      '<div class="field"><label>Abreise</label><input id="f-checkout" type="date" value="' + escapeAttr((editing && editing.checkOut) || "") + '" /></div>' +
+      '</div><div class="hint" style="margin:-4px 0 10px" id="stay-nights"></div></div>';
+  }
+
+  function renderSoloAddFields(s, editing) {
+    return dateFields(editing) +
+      '<div class="field"><label>Beschreibung (optional)</label><input id="f-note" type="text" placeholder="z. B. Streetfood-Abend" value="' + (editing ? escapeAttr(editing.note || "") : "") + '" /></div>' +
+      '<div class="field"><label>Ort (optional)</label><input id="f-place" type="text" placeholder="z. B. Chiang Mai" value="' + (editing ? escapeAttr(editing.place || "") : "") + '" /></div>' +
+      '<div class="field"><label>Bezahlt mit</label><div class="chip-row">' +
+      '<button type="button" class="cat-chip' + (!addFormCash ? " active" : "") + '" style="--chip-color:#2B4C7E" data-action="pick-cash" data-cash="0">💳 Karte</button>' +
+      '<button type="button" class="cat-chip' + (addFormCash ? " active" : "") + '" style="--chip-color:#D6A24A" data-action="pick-cash" data-cash="1">💵 Bargeld</button>' +
+      '<button type="button" class="cat-chip toggle-chip' + (addFormReimbursed ? " active" : "") + '" style="--chip-color:#3F7A6E" data-action="toggle-reimbursed">↩ Wird erstattet</button>' +
+      "</div></div>";
+  }
+
+  function renderGroupAddFields(s, editing, personChips) {
+    return '<div class="field"><label>Bezahlt von</label><div class="cat-grid" id="person-grid">' + personChips + "</div>" +
       '<input id="f-person-custom" type="text" placeholder="Name eintippen" style="margin-top:6px;display:' + (addFormPerson === "__other__" ? "block" : "none") + '" /></div>' +
       '<div class="field"><label>Art der Ausgabe</label><div class="cat-grid" id="shared-grid">' +
       '<button type="button" class="cat-chip' + (addFormShared ? " active" : "") + '" style="--chip-color:#3F7A6E" data-action="pick-shared" data-shared="1">' + icon("person", 14) + " Gemeinsam (wird geteilt)</button>" +
@@ -579,19 +641,9 @@
       '<button type="button" class="cat-chip' + (!addFormCash ? " active" : "") + '" style="--chip-color:#2B4C7E" data-action="pick-cash" data-cash="0">' + icon("wallet", 14) + " Karte / Konto</button>" +
       '<button type="button" class="cat-chip' + (addFormCash ? " active" : "") + '" style="--chip-color:#D6A24A" data-action="pick-cash" data-cash="1">💵 Bargeld (aus der Kasse)</button>' +
       '</div><div class="hint">Bargeld wird von der gemeinsamen Kasse abgezogen — die Abhebung selbst wurde ja schon eingetragen. Einzelausgaben zählen zur Statistik, aber nicht in den Ausgleich.</div></div>' +
-      '<div class="field" id="date-normal" style="display:' + (addFormCat === "unterkunft" ? "none" : "block") + '"><label>Datum</label><input id="f-date" type="date" value="' + (editing ? escapeAttr(editing.date) : R.todayISO()) + '" /></div>' +
-      '<div id="date-stay" style="display:' + (addFormCat === "unterkunft" ? "block" : "none") + '"><div class="field-row" style="margin-bottom:8px">' +
-      '<div class="field"><label>Anreise</label><input id="f-checkin" type="date" value="' + escapeAttr((editing && editing.checkIn) || (editing ? editing.date : R.todayISO())) + '" /></div>' +
-      '<div class="field"><label>Abreise</label><input id="f-checkout" type="date" value="' + escapeAttr((editing && editing.checkOut) || "") + '" /></div>' +
-      '</div><div class="hint" style="margin:-4px 0 10px" id="stay-nights"></div></div>' +
+      dateFields(editing) +
       '<div class="field"><label>Ort (optional)</label><input id="f-place" type="text" placeholder="z. B. Chinatown, Singapur" value="' + (editing ? escapeAttr(editing.place || "") : "") + '" /></div>' +
-      '<div class="field"><label>Notiz (optional)</label><input id="f-note" type="text" placeholder="z. B. Streetfood-Abend" value="' + (editing ? escapeAttr(editing.note || "") : "") + '" /></div>' +
-      '<div class="field"><label>Fotos (optional)</label>' +
-      '<div class="photo-thumbs" id="photo-thumbs"></div>' +
-      '<label class="btn-secondary photo-add-btn">' + icon("camera", 15) + '&nbsp;Foto hinzufügen<input id="f-photo-input" type="file" accept="image/*" multiple style="display:none" /></label>' +
-      '</div>' +
-      '<button class="btn-primary" data-action="save-expense">' + icon("check", 16, "var(--btn-fg)") + (editing ? " Änderungen speichern" : " Speichern") + "</button>"
-    );
+      '<div class="field"><label>Notiz (optional)</label><input id="f-note" type="text" placeholder="z. B. Streetfood-Abend" value="' + (editing ? escapeAttr(editing.note || "") : "") + '" /></div>';
   }
 
   function renderWithdrawModal(s) {
@@ -609,13 +661,15 @@
         }).join(" · ") + "</div>"
       : "";
     return modalShell("Bargeld abheben",
-      '<div class="hint" style="margin-bottom:10px">Trag hier ein, wenn jemand Geld abhebt. Das ist noch keine Ausgabe — es wandert in eure gemeinsame Bargeld-Kasse. Was ihr davon bezahlt, tragt ihr wie gewohnt ein und wählt dort „Bargeld“.</div>' +
+      (R.SOLO
+        ? '<div class="hint" style="margin-bottom:10px">Geld am Automaten geholt? Das ist noch keine Ausgabe — es kommt in deinen Geldbeutel. Was du bar bezahlst, trägst du wie gewohnt ein und wählst „Bargeld“. So siehst du immer, was noch übrig sein sollte.</div>'
+        : '<div class="hint" style="margin-bottom:10px">Trag hier ein, wenn jemand Geld abhebt. Das ist noch keine Ausgabe — es wandert in eure gemeinsame Bargeld-Kasse.</div>') +
       '<div class="field-row">' +
       '<div class="field" style="flex:1.2"><label>Betrag</label><input id="w-amount" type="number" inputmode="decimal" placeholder="0.00" autofocus /></div>' +
       '<div class="field" style="flex:1"><label>Währung</label><select id="w-currency">' +
-      currencies.map(function (c) { return '<option value="' + c + '"' + (c === s.trip.baseCurrency ? " selected" : "") + ">" + flagFor(c) + " " + c + "</option>"; }).join("") +
+      currencies.map(function (c) { var sel = lastPick.currency && s.rates[lastPick.currency] ? lastPick.currency : s.trip.baseCurrency; return '<option value="' + c + '"' + (c === sel ? " selected" : "") + ">" + flagFor(c) + " " + c + "</option>"; }).join("") +
       "</select></div></div>" +
-      '<div class="field"><label>Wer hat abgehoben?</label><div class="cat-grid">' + chips + "</div></div>" +
+      (R.SOLO ? "" : '<div class="field"><label>Wer hat abgehoben?</label><div class="cat-grid">' + chips + "</div></div>") +
       '<div class="field"><label>Datum</label><input id="w-date" type="date" value="' + R.todayISO() + '" /></div>' +
       '<div class="field"><label>Notiz (optional)</label><input id="w-note" type="text" placeholder="z. B. Geldautomat Flughafen" /></div>' +
       balHtml +
@@ -637,42 +691,21 @@
       '<div class="field"><label>Budget in ' + escapeHtml(s.trip.baseCurrency) + ' (optional, leer = offen)</label>' +
       '<input id="s-budget" type="number" inputmode="decimal" min="0" step="0.01" placeholder="z. B. 3000" value="' + (s.trip.budget > 0 ? s.trip.budget : "") + '" /></div>' +
 
-      // --- Sync ---
-      '<div class="stub" style="padding:14px 16px">' +
-      '<div class="section-title display" style="margin-bottom:4px">Gemeinsame Reisekasse</div>' +
-      '<div class="hint" style="margin:0 0 10px">Damit zwei Handys dieselben Daten sehen: unten die Datenbank-Adresse aus der Anleitung, einen gemeinsamen Reise-Code (auf beiden Geräten exakt gleich) und deinen Namen eintragen.</div>' +
-      '<div class="hint" style="margin:0 0 10px">Name und Datenbank-Adresse findest du jetzt im Profil (Startbildschirm, oben rechts).</div>' +
-      '<div class="field" style="margin-bottom:8px"><label>Mitreisende in dieser Reise</label>' +
-      (function () {
-        var persons = R.personsInData();
-        if (!persons.length || (persons.length === 1 && persons[0] === "Ich")) {
-          return '<div class="hint">Noch niemand sichtbar — Mitreisende erscheinen hier automatisch mit ihrem ersten Eintrag.</div>';
-        }
-        return persons.map(function (p, i) {
-          var count = s.expenses.filter(function (e) { return (e.person || "Ich") === p && e.kind !== "settlement"; }).length;
-          return '<div class="member-row"><input id="member-' + i + '" type="text" value="' + escapeAttr(p) + '" maxlength="20" />' +
-            '<span class="member-count">' + count + " Einträge</span>" +
-            '<button class="btn-secondary member-save" data-action="rename-member" data-old="' + escapeAttr(p) + '" data-idx="' + i + '">' + icon("check", 14) + "</button></div>";
-        }).join("") +
-        '<div class="hint">Name ändern &amp; Häkchen: korrigiert ihn in allen bisherigen Einträgen — auf allen Geräten. Neue Mitreisende kommen automatisch dazu, sobald sie ihren ersten Eintrag machen (oder beim Eintragen unter \u201EBezahlt von \u2192 Anderer\u201C).</div>';
-      })() +
-      "</div>" +
-      '<div class="field" style="margin-bottom:8px"><label>Diese Reise teilen</label>' +
-      '<div style="display:flex;align-items:center;gap:8px">' +
-      '<span class="mono" style="flex:1;font-size:12px;opacity:.7">' + escapeHtml(s.sync.tripCode || "—") + "</span>" +
-      '<button class="btn-secondary" data-action="copy-share-link" id="copy-link-btn"' + (s.sync.dbUrl && s.sync.tripCode ? "" : " disabled") + ">Einladung kopieren</button>" +
-      "</div>" +
-      (s.sync.dbUrl ? "" : '<div class="hint">Zum Teilen erst oben die Datenbank-Adresse eintragen.</div>') +
-      "</div>" +
-      '<div style="display:flex;align-items:center;gap:10px">' +
-      '<div style="flex:1;font-size:12px;font-weight:600" id="sync-status-text">' + R.syncStatusText() + "</div>" +
-      '<button class="btn-secondary" data-action="sync-now" id="sync-btn">' + icon("refresh", 14) + "&nbsp;Jetzt syncen</button>" +
+      (R.SOLO ? "" : renderGroupSyncBox(s)) +
+
+      // --- Excel ---
+      '<div class="stub excel-box">' +
+      '<div class="section-title display" style="margin-bottom:4px">Excel</div>' +
+      '<div class="hint" style="margin:0 0 10px">Export: eine fertige Tabelle mit allen Ausgaben, Summen nach Kategorie und pro Tag. Import: Ausgaben aus einer Excel- oder CSV-Datei in diese Reise übernehmen.</div>' +
+      '<div class="btn-pair">' +
+      '<button class="btn-secondary" data-action="export-xlsx">' + icon("download", 15) + '&nbsp;Exportieren</button>' +
+      '<label class="btn-secondary">' + icon("upload", 15) + '&nbsp;Importieren<input type="file" class="excel-file-input" data-target="current" accept=".xlsx,.xls,.xlsm,.ods,.csv,.txt,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" style="display:none" /></label>' +
       "</div></div>" +
 
       // --- Kurse ---
       '<div class="stub rate-status">' +
       '<div class="info"><div class="title" id="rate-status-text">' + R.rateStatusText() + '</div>' +
-      '<div class="desc">Wird jeden Morgen automatisch geprüft, sobald Internet da ist.</div></div>' +
+      '<div class="desc">Werden automatisch aktualisiert, sobald Internet da ist. Offline gelten die zuletzt geladenen Kurse.</div></div>' +
       '<button class="btn-secondary" data-action="refresh-rates" id="refresh-btn">Jetzt prüfen</button>' +
       "</div>" +
       '<div class="field"><label>Wechselkurse → 1 Einheit = X ' + escapeHtml(s.trip.baseCurrency) + '</label>' +
@@ -682,11 +715,24 @@
       '<div class="hint">Automatisch aktualisierte Kurse gelten <strong>nur für neue Einträge</strong> ab jetzt. ' +
       "Bereits erfasste Ausgaben behalten den Kurs, der beim Speichern galt — sie ändern sich nachträglich nie.</div>" +
       "</div>" +
-      '<button class="btn-secondary" data-action="open-report" style="padding:10px">Als PDF exportieren (Bericht) 🖨</button>' +
-      '<button class="btn-secondary" data-action="export-csv" style="padding:10px">Als CSV exportieren (Excel) ⬇️</button>' +
+      '<button class="btn-secondary" data-action="open-report" style="padding:10px">Bericht ansehen / als PDF drucken 🖨</button>' +
       '<button class="btn-primary" data-action="save-settings">' + icon("check", 16, "var(--btn-fg)") + " Übernehmen</button>" +
-      '<div class="hint" style="text-align:center;margin-top:2px">TripCash · Version 34</div>'
+      '<div class="hint" style="text-align:center;margin-top:2px">TripCash · Version ' + APP_VERSION + "</div>"
     );
+  }
+
+  function renderGroupSyncBox(s) {
+    return '<div class="stub" style="padding:14px 16px">' +
+      '<div class="section-title display" style="margin-bottom:4px">Gemeinsame Reisekasse</div>' +
+      '<div class="field" style="margin-bottom:8px"><label>Diese Reise teilen</label>' +
+      '<div style="display:flex;align-items:center;gap:8px">' +
+      '<span class="mono" style="flex:1;font-size:12px;opacity:.7">' + escapeHtml(s.sync.tripCode || "—") + "</span>" +
+      '<button class="btn-secondary" data-action="copy-share-link" id="copy-link-btn"' + (s.sync.dbUrl && s.sync.tripCode ? "" : " disabled") + ">Einladung kopieren</button>" +
+      "</div></div>" +
+      '<div style="display:flex;align-items:center;gap:10px">' +
+      '<div style="flex:1;font-size:12px;font-weight:600" id="sync-status-text">' + R.syncStatusText() + "</div>" +
+      '<button class="btn-secondary" data-action="sync-now" id="sync-btn">' + icon("refresh", 14) + "&nbsp;Jetzt syncen</button>" +
+      "</div></div>";
   }
 
   function rateRows(s) {
@@ -711,21 +757,24 @@
       inner =
         '<div class="ob-tag ob-a" style="--d:0ms">' + icon("wallet", 44, "var(--gold)") + "</div>" +
         '<h1 class="ob-title display ob-a" style="--d:120ms">Willkommen bei<br/>TripCash</h1>' +
-        '<p class="ob-text ob-a" style="--d:260ms">Eure gemeinsame Reisekasse — Ausgaben festhalten, Währungen umrechnen, am Ende fair ausgleichen.</p>' +
+        '<p class="ob-text ob-a" style="--d:260ms">' + (R.SOLO ? "Deine Reisekasse fürs Handy — Ausgaben festhalten, Währungen umrechnen, immer wissen, wo du stehst. Funktioniert komplett offline." : "Eure gemeinsame Reisekasse — Ausgaben festhalten, Währungen umrechnen, am Ende fair ausgleichen.") + "</p>" +
         '<button class="btn-primary ob-a" style="--d:420ms" data-action="onboard-next">Weiter</button>';
     } else if (step === 1) {
       inner =
         '<h1 class="ob-title display ob-a" style="--d:0ms">So funktioniert\u2019s</h1>' +
         '<div class="ob-feat ob-a" style="--d:140ms">' + icon("plus", 18, "var(--gold)") + '<span>Ausgaben in jeder Währung eintragen — Kurse holt sich die App selbst</span></div>' +
-        '<div class="ob-feat ob-a" style="--d:260ms">' + icon("person", 18, "var(--gold)") + '<span>Festhalten, wer bezahlt hat — die App rechnet aus, wer wem was schuldet</span></div>' +
-        '<div class="ob-feat ob-a" style="--d:380ms">' + icon("image", 18, "var(--gold)") + '<span>Fotos anhängen: Kassenzettel, Essensbilder, Schnappschüsse</span></div>' +
+        (R.SOLO
+          ? '<div class="ob-feat ob-a" style="--d:260ms">' + icon("calendar", 18, "var(--gold)") + '<span>Auf einen Blick: heute, pro Tag, Budget, wofür das Geld draufgeht</span></div>'
+          : '<div class="ob-feat ob-a" style="--d:260ms">' + icon("person", 18, "var(--gold)") + '<span>Festhalten, wer bezahlt hat — die App rechnet aus, wer wem was schuldet</span></div>') +
+        '<div class="ob-feat ob-a" style="--d:380ms">' + icon("table", 18, "var(--gold)") + '<span>Excel rein, Excel raus: bestehende Tabelle übernehmen, jederzeit als .xlsx exportieren</span></div>' +
+        '<div class="ob-feat ob-a" style="--d:480ms">' + icon("image", 18, "var(--gold)") + '<span>Belege abfotografieren und an die Ausgabe hängen</span></div>' +
         '<button class="btn-primary ob-a" style="--d:520ms" data-action="onboard-next">Weiter</button>';
     } else if (step === 2) {
       inner =
         '<h1 class="ob-title display ob-a" style="--d:0ms">Wie heißt du?</h1>' +
-        '<p class="ob-text ob-a" style="--d:120ms">Dein Name steht später an deinen Einträgen.</p>' +
+        '<p class="ob-text ob-a" style="--d:120ms">' + (R.SOLO ? "Damit dich die App begrüßen kann. Bleibt nur auf deinem Handy." : "Dein Name steht später an deinen Einträgen.") + "</p>" +
         '<input class="ob-input ob-a" style="--d:220ms" id="ob-name" type="text" placeholder="z. B. Anna" value="' + escapeAttr(obNameDraft !== null ? obNameDraft : (s.sync.person || "")) + '" maxlength="20" />' +
-        '<div class="hint ob-a" style="--d:320ms;text-align:center;max-width:270px">Dieser Name ist nur für dich und die Teilnehmer deiner Reisekasse sichtbar.</div>' +
+        (R.SOLO ? "" : '<div class="hint ob-a" style="--d:320ms;text-align:center;max-width:270px">Dieser Name ist nur für dich und die Teilnehmer deiner Reisekasse sichtbar.</div>') +
         '<button class="btn-primary ob-a" style="--d:440ms" data-action="onboard-next">Weiter</button>';
     } else if (step === 3) {
       var themeOpts = R.THEMES.map(function (th, i) {
@@ -750,10 +799,12 @@
             '<div class="hint ob-a" style="--d:280ms;text-align:center" id="ob-join-hint"></div>' +
             '<button class="btn-primary ob-a" style="--d:340ms" data-action="onboard-join">Beitreten &amp; los</button>' +
             '<button class="ob-link ob-a" style="--d:440ms" data-action="onboard-toggle-join">Lieber eine eigene Reise anlegen</button>'
-          : '<p class="ob-text ob-a" style="--d:100ms">Gib deiner Reise einen Namen — teilen kannst du sie später jederzeit.</p>' +
-            '<input class="ob-input ob-a" style="--d:200ms" id="ob-trip-name" type="text" placeholder="z. B. Türkei · Singapur · Bali" maxlength="40" />' +
+          : '<p class="ob-text ob-a" style="--d:100ms">Gib deiner Reise einen Namen.</p>' +
+            '<input class="ob-input ob-a" style="--d:200ms" id="ob-trip-name" type="text" placeholder="z. B. Thailand 2027" maxlength="40" />' +
             '<button class="btn-primary ob-a" style="--d:320ms" data-action="onboard-create">Reise anlegen &amp; los</button>' +
-            '<button class="ob-link ob-a" style="--d:440ms" data-action="onboard-toggle-join">Ich habe einen Einladungs-Link</button>');
+            (R.SOLO
+              ? '<button class="ob-link ob-a" style="--d:440ms" data-action="onboard-skip">Erst mal umschauen</button>'
+              : '<button class="ob-link ob-a" style="--d:440ms" data-action="onboard-toggle-join">Ich habe einen Einladungs-Link</button>'));
     }
     var dotSteps = ui.introReplay ? [0, 1, 2, 3] : [0, 1, 2, 3, 4];
     var dots = dotSteps.map(function (i) {
@@ -811,12 +862,12 @@
   function renderHome(s) {
     var sums = R.tripSummaries();
     var cards = sums.map(function (t) {
-      var range = t.startDate ? (t.startDate.slice(5) + (t.endDate ? " – " + t.endDate.slice(5) : "")) : "";
+      var range = t.startDate ? (fmtDateDE(t.startDate).slice(0, 6) + (t.endDate ? " – " + fmtDateDE(t.endDate).slice(0, 6) : "")) : "";
       return '<div class="stub trip-card">' +
         '<button class="trip-card-main" data-action="enter-trip" data-code="' + escapeAttr(t.code) + '">' +
         '<span class="trip-card-name display">' + escapeHtml(t.name) + "</span>" +
         '<span class="trip-card-meta">' + t.count + " Einträge · " + R.fmtMoney(t.total, t.base) + (range ? " · " + range : "") + "</span>" +
-        '<span class="trip-card-code mono">' + escapeHtml(t.code) + "</span>" +
+        (R.SOLO ? "" : '<span class="trip-card-code mono">' + escapeHtml(t.code) + "</span>") +
         "</button>" +
         (t.dbUrl ? '<button class="icon-btn trip-share" style="color:var(--ink)" data-action="share-trip" data-code="' + escapeAttr(t.code) + '" aria-label="Teilen">' + icon("share", 18) + "</button>" : "") +
         '<button class="icon-btn trip-del" style="color:var(--red)" data-action="delete-trip" data-code="' + escapeAttr(t.code) + '" aria-label="Reise löschen">' + icon("trash", 17) + "</button>" +
@@ -830,7 +881,7 @@
     }
 
     var avatar = R.getAvatar();
-    var greet = s.sync.person ? "Hi " + escapeHtml(s.sync.person) + "!" : "TripCash";
+    var greet = (s.sync.person ? "Hi " + escapeHtml(s.sync.person) + "!" : "TripCash") + (R.SOLO ? " · offline" : "");
     return '<div class="app-header">' +
       '<div style="display:flex;align-items:center;gap:10px">' + icon("wallet", 20, "var(--gold)") +
       '<div><div class="title display">Meine Reisen</div>' +
@@ -842,12 +893,15 @@
       '<div class="app-main" style="padding-bottom:24px">' +
       cards +
       '<button class="btn-primary" style="margin-top:6px" data-action="open-trip-wizard">' + icon("plus", 18, "var(--btn-fg)") + " Neue Reise</button>" +
+      '<label class="btn-secondary excel-start">' + icon("table", 17) + '&nbsp;Reise aus Excel-Tabelle übernehmen<input type="file" class="excel-file-input" data-target="new" accept=".xlsx,.xls,.xlsm,.ods,.csv,.txt,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" style="display:none" /></label>' +
+      (backupDue() ? renderBackupBox(false) : "") +
       guide +
-      '<div class="stub" style="margin-top:12px"><div class="section-title display">Mit Code oder Link beitreten</div>' +
+      (R.SOLO ? "" : '<div class="stub" style="margin-top:12px"><div class="section-title display">Mit Code oder Link beitreten</div>' +
       '<div class="add-currency-row"><input id="t-join-link" type="text" placeholder="Code oder Link einfügen" />' +
       '<button class="btn-secondary" data-action="join-trip">' + icon("check", 16) + "</button></div>" +
-      '<div class="hint" id="t-join-hint">Einfach den Code vom Ersteller einfügen — mehr braucht es nicht.</div></div>' +
+      '<div class="hint" id="t-join-hint">Einfach den Code vom Ersteller einfügen.</div></div>') +
       renderConverter(s) +
+      (sums.length && !backupDue() ? '<button class="backup-link" data-action="open-profile">' + icon("shield", 14) + " " + backupAgeText() + "</button>" : "") +
       "</div>";
   }
 
@@ -868,7 +922,7 @@
   function renderReport(s) {
     var d = R.computeDerived("all", false);
     var dAll = R.computeDerived("all", true);
-    var st = R.computeSettlement();
+    var st = R.SOLO ? null : R.computeSettlement();
     var weekdays = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
 
     // Tagesgruppen
@@ -915,15 +969,18 @@
         if (e.kind === "settlement") {
           return '<tr class="rp-settle"><td>✓</td><td>Ausgleich: ' + escapeHtml(e.from) + " → " + escapeHtml(e.to) + '</td><td></td><td class="mono">' + R.fmtMoney(e.amount, e.currency) + "</td></tr>";
         }
+        if (e.kind === "withdrawal") {
+          return '<tr class="rp-settle"><td>💵</td><td>Bargeld abgehoben' + (e.note ? '<span class="rp-info">' + escapeHtml(e.note) + "</span>" : "") + '</td><td class="mono rp-orig">' + flagFor(e.currency) + " " + R.fmtMoney(e.amount, e.currency) + '</td><td></td></tr>';
+        }
         if (!e.reimbursed) dayTotal += R.convertExpense(e);
         var cat = R.catFor(e.category);
-        var info = [e.person, e.place, e.note].filter(Boolean).map(escapeHtml).join(" · ") +
-          (e.shared === false ? " · privat" : "") + (e.reimbursed ? " · wird erstattet" : "");
+        var info = [R.SOLO ? "" : e.person, e.place, e.note].filter(Boolean).map(escapeHtml).join(" · ") +
+          (e.shared === false && !R.SOLO ? " · privat" : "") + (e.cash ? " · bar" : "") + (e.reimbursed ? " · wird erstattet" : "");
         return "<tr><td>" + (cat.emoji || "•") + "</td><td>" + escapeHtml(cat.label) + (info ? '<span class="rp-info">' + info + "</span>" : "") + "</td>" +
           '<td class="mono rp-orig">' + flagFor(e.currency) + " " + R.fmtMoney(e.amount, e.currency) + "</td>" +
           '<td class="mono">' + R.fmtMoney(R.convertExpense(e), e.baseAtEntry) + "</td></tr>";
       }).join("");
-      return '<div class="rp-day"><div class="rp-dayhead">' + wd + escapeHtml(date) +
+      return '<div class="rp-day"><div class="rp-dayhead">' + wd + escapeHtml(fmtDateDE(date)) +
         '<b class="mono">' + R.fmtMoney(dayTotal, d.base) + "</b></div><table>" + rows + "</table></div>";
     }).join("");
 
@@ -936,7 +993,7 @@
       "</div>" +
       '<div class="rp-head"><div class="rp-logo">' + icon("wallet", 26, "var(--gold)") + '</div>' +
       '<div><h1>' + escapeHtml(s.trip.name || "Meine Reise") + "</h1>" +
-      '<div class="rp-meta">' + (range ? range + " · " : "") + d.dayCount + " Tage · " + s.expenses.filter(function(e){return e.kind!=="settlement";}).length + " Einträge · Basis " + flagFor(d.base) + " " + escapeHtml(d.base) + "</div></div></div>" +
+      '<div class="rp-meta">' + (range ? range + " · " : "") + d.dayCount + " Tage · " + s.expenses.filter(function(e){return e.kind!=="settlement" && e.kind!=="withdrawal";}).length + " Einträge · Basis " + flagFor(d.base) + " " + escapeHtml(d.base) + "</div></div></div>" +
 
       '<div class="rp-stats">' +
       '<div class="rp-stat"><span>Gesamt</span><b class="mono">' + R.fmtMoney(d.totalBase, d.base) + "</b></div>" +
@@ -977,7 +1034,7 @@
     } else {
       inner =
         '<h1 class="ob-title display ob-a" style="--d:0ms">Budget festlegen?</h1>' +
-        '<p class="ob-text ob-a" style="--d:120ms">Wenn du magst, wacht TripCash über euer Reisebudget — mit Fortschrittsbalken in der Übersicht. Du kannst es auch offen lassen.</p>' +
+        '<p class="ob-text ob-a" style="--d:120ms">Wenn du magst, wacht TripCash über dein Reisebudget — mit Fortschrittsbalken und „noch X pro Tag“. Du kannst es auch offen lassen.</p>' +
         '<input class="ob-input ob-a" style="--d:240ms" id="tw-budget" type="number" inputmode="decimal" min="0" placeholder="Betrag in ' + escapeAttr(s.trip.baseCurrency || "EUR") + '" />' +
         '<button class="btn-primary ob-a" style="--d:360ms" data-action="tw-create-budget">Budget festlegen &amp; los</button>' +
         '<button class="ob-link ob-a" style="--d:460ms" data-action="tw-create-open">Offen lassen &amp; los</button>';
@@ -988,6 +1045,8 @@
       '<div class="ob-stage" key="tw' + step + '">' + inner + "</div>" +
       '<div class="ob-dots">' + dots + "</div></div>";
   }
+
+  var APP_VERSION = "35";
 
   var AVATARS = ["🧑‍✈️","🌍","🏝️","🎒","🛵","🍜","📸","🐢","🌋","⛺","🚆","🥥"];
 
@@ -1002,7 +1061,7 @@
     return modalShell("Profil",
       '<div class="field"><label>Avatar</label><div class="avatar-grid">' + avatarGrid + "</div></div>" +
       '<div class="field"><label>Mein Name</label><input id="p-name" type="text" placeholder="z. B. Anna" value="' + escapeAttr(s.sync.person) + '" maxlength="20" />' +
-      '<div class="hint">Sichtbar für dich und die Teilnehmer deiner Reisen. Gilt für neue Einträge — bestehende behalten den Namen, unter dem sie gespeichert wurden.</div></div>' +
+      (R.SOLO ? "" : '<div class="hint">Sichtbar für dich und die Teilnehmer deiner Reisen.</div>') + "</div>" +
 
       '<div class="field"><label>Stil der App</label><div class="theme-grid">' +
       R.THEMES.map(function (t) {
@@ -1013,19 +1072,47 @@
       }).join("") +
       '</div><div class="hint">Gilt nur für dieses Gerät.</div></div>' +
 
-      '<div class="field"><label>Datenbank-Adresse (Firebase-URL)</label><input id="p-dburl" type="url" placeholder="https://…firebasedatabase.app" value="' + escapeAttr(s.sync.dbUrl) + '" />' +
-      '<div class="hint">Der gemeinsame Speicher aller deiner Reisen. Einmal einrichten, dann vergessen.</div></div>' +
+      (R.SOLO ? "" : '<div class="field"><label>Datenbank-Adresse (Firebase-URL)</label><input id="p-dburl" type="url" value="' + escapeAttr(s.sync.dbUrl) + '" /></div>') +
+      renderBackupBox(true) +
 
       '<div class="stub" style="padding:14px 16px"><div class="section-title display">Deine Reise-Bilanz</div>' +
       '<div style="font-size:13px">' + stats.trips + " Reisen · " + stats.entries + " Einträge · " + stats.photos + " Fotos</div>" +
-      (stats.photos > 0 ? '<div class="hint" style="margin-top:4px">Fotos belegen grob ' + (Math.round(stats.photos * 0.18 * 10) / 10) + " MB von 1000 MB Gratis-Speicher — reicht für tausende Bilder.</div>" : "") +
+      (stats.photos > 0 ? '<div class="hint" style="margin-top:4px">Fotos belegen grob ' + (Math.round(stats.photos * 0.18 * 10) / 10) + " MB auf diesem Gerät.</div>" : "") +
       (flags ? '<div style="font-size:20px;margin-top:6px;letter-spacing:3px">' + flags + "</div>" : '<div class="hint">Noch keine Einträge — die Flaggen deiner Reisewährungen sammeln sich hier.</div>') +
       "</div>" +
 
       '<button class="btn-secondary" data-action="replay-intro" style="padding:10px">Intro nochmal ansehen ✨</button>' +
       '<button class="btn-primary" data-action="save-profile">' + icon("check", 16, "var(--btn-fg)") + " Übernehmen</button>" +
-      '<div class="hint" style="text-align:center;margin-top:2px">TripCash · Version 34</div>'
+      '<div class="hint" style="text-align:center;margin-top:2px">TripCash · Version ' + APP_VERSION + " · offline</div>"
     );
+  }
+
+  // Datensicherung: Hinweis + Knöpfe (im Profil und auf der Startseite)
+  function backupAgeText() {
+    var at = R.lastBackupAt();
+    if (!at) return "Noch nie gesichert";
+    var days = Math.floor((Date.now() - at) / 86400000);
+    if (days <= 0) return "Zuletzt gesichert: heute";
+    if (days === 1) return "Zuletzt gesichert: gestern";
+    return "Zuletzt gesichert: vor " + days + " Tagen";
+  }
+  function backupDue() {
+    var any = R.tripSummaries().some(function (t) { return t.count > 0; });
+    if (!any) return false;
+    var at = R.lastBackupAt();
+    return !at || Date.now() - at > 7 * 86400000;
+  }
+  function renderBackupBox(inProfile) {
+    var due = backupDue();
+    return '<div class="stub backup-box' + (due ? " due" : "") + '">' +
+      '<div class="backup-head">' + icon("shield", 18, due ? "var(--red)" : "var(--gold)") +
+      '<div><div class="section-title display" style="margin:0">Datensicherung</div>' +
+      '<div class="hint" style="margin:0">' + backupAgeText() + "</div></div></div>" +
+      '<div class="hint" style="margin:8px 0 10px">Alles liegt nur auf diesem Handy. Sichere ab und zu eine Datei (z. B. in iCloud/Google Drive oder per Mail an dich) — dann ist nichts weg, wenn das Handy verloren geht.</div>' +
+      '<div class="btn-pair">' +
+      '<button class="' + (due ? "btn-primary" : "btn-secondary") + '" data-action="backup-now">' + icon("download", 15, due ? "var(--btn-fg)" : undefined) + "&nbsp;Jetzt sichern</button>" +
+      '<label class="btn-secondary">' + icon("upload", 15) + '&nbsp;Wiederherstellen<input type="file" id="restore-input-' + (inProfile ? "p" : "h") + '" class="restore-input" accept=".json,application/json" style="display:none" /></label>' +
+      "</div></div>";
   }
 
   function guideArrow(label, cls) {
@@ -1064,6 +1151,23 @@
       '<span class="g-or">oder einfach \u201EOffen lassen &amp; los\u201C</span>' +
       "</div></div></div>" +
 
+      (R.SOLO ? soloGuideTail() : groupGuideTail()) +
+      "</div>";
+  }
+
+  function soloGuideTail() {
+    return '<div class="stub g-step"><div class="g-num">4</div><div class="g-body">' +
+      '<div class="g-title">Ausgaben eintragen</div>' +
+      '<div class="g-text">Unten auf das rote <b>+</b> tippen: Betrag, Währung, Kategorie — fertig. Die App rechnet alles in Euro um, auch offline mit den zuletzt geladenen Kursen.</div>' +
+      "</div></div>" +
+      '<div class="stub g-step"><div class="g-num">5</div><div class="g-body">' +
+      '<div class="g-title">Bisher in Excel geführt?</div>' +
+      '<div class="g-text">Mit „Reise aus Excel-Tabelle übernehmen“ liest TripCash deine Tabelle ein. Und umgekehrt: In den Einstellungen jeder Reise gibt es eine fertige Excel-Datei zum Export.</div>' +
+      "</div></div>";
+  }
+
+  function groupGuideTail() {
+    return '' +
       // Schritt 4
       '<div class="stub g-step"><div class="g-num">4</div><div class="g-body">' +
       '<div class="g-title">Mitreisende einladen</div>' +
@@ -1083,8 +1187,7 @@
       '<div class="g-mock"><span class="g-joinrow"><span class="ob-input g-demo g-input" style="text-align:left;font-size:13px">bali2027-x7k9q2</span>' +
       '<span class="btn-secondary g-demo g-check">' + icon("check", 15) + "</span></span>" +
       guideArrow("Code einfügen", "g-left") +
-      "</div></div></div>" +
-      "</div>";
+      "</div></div></div>";
   }
 
   function renderTripsModal(s) {
@@ -1109,6 +1212,144 @@
       '<button class="btn-secondary" data-action="join-trip">' + icon("check", 16) + "</button></div>" +
       '<div class="hint" id="t-join-hint">Den Code bekommst du vom Ersteller (Teilen-Symbol neben der Reise) — einfach einfügen, fertig.</div></div>'
     );
+  }
+
+  /* ---------------- Excel-Import ---------------- */
+  var importDraft = null; // { result, fileName, target: "new" | "current", busy, error }
+
+  function fmtDateDE(iso) {
+    var p = (iso || "").split("-");
+    return p.length === 3 ? p[2] + "." + p[1] + "." + p[0] : iso;
+  }
+
+  function importKey(e) {
+    return [e.date, Math.round(Number(e.amount) * 100), (e.currency || "").toUpperCase(), (e.note || "").trim().toLowerCase()].join("|");
+  }
+
+  // Zeilen, die es in der aktiven Reise schon gibt, nicht doppelt anlegen
+  function splitDuplicates(rows) {
+    if (!importDraft || importDraft.target !== "current") return { fresh: rows, dupes: 0 };
+    var have = {};
+    R.getState().expenses.forEach(function (e) { have[importKey(e)] = true; });
+    var fresh = rows.filter(function (r) { return !have[importKey(r)]; });
+    return { fresh: fresh, dupes: rows.length - fresh.length };
+  }
+
+  function renderImportModal(s) {
+    var d = importDraft;
+    if (!d) return "";
+    if (d.busy) return modalShell("Excel-Import", '<div class="import-busy">Tabelle wird gelesen …</div>');
+    var r = d.result;
+    if (d.error || !r || !r.ok) {
+      return modalShell("Excel-Import",
+        '<div class="import-err">' + escapeHtml(d.error || (r && r.reason) || "Die Datei konnte nicht gelesen werden.") + "</div>" +
+        '<div class="hint" style="margin:10px 0">Damit es klappt, braucht die Tabelle eine Spalte mit dem <b>Betrag</b> und am besten eine mit dem <b>Datum</b>. ' +
+        "Eine Überschriften-Zeile (z. B. „Datum | Was | Betrag | Währung“) hilft bei der Erkennung.</div>" +
+        '<button class="btn-secondary" data-action="close-modal">Schließen</button>');
+    }
+    var split = splitDuplicates(r.rows);
+    var rows = split.fresh;
+    var st = R.getState();
+    var base = d.target === "new" ? "EUR" : st.trip.baseCurrency;
+    var sum = 0;
+    rows.forEach(function (e) {
+      var rate = e.currency === base ? 1 : (e.rate > 0 ? e.rate : (st.rates[e.currency] || 0) / (st.rates[base] || 1));
+      sum += e.amount * rate;
+    });
+    var dates = rows.map(function (e) { return e.date; }).sort();
+    var curSet = {};
+    rows.forEach(function (e) { curSet[e.currency] = (curSet[e.currency] || 0) + 1; });
+    var unknownCur = Object.keys(curSet).filter(function (c) { return !st.rates[c]; });
+
+    var fieldNames = { date: "Datum", amount: "Betrag", currency: "Währung", category: "Kategorie", note: "Beschreibung", place: "Ort", cash: "Bar", reimbursed: "Erstattet", rate: "Kurs" };
+    var cols = Object.keys(r.labels || {}).map(function (f) {
+      return '<span class="map-chip"><b>' + fieldNames[f] + '</b> ← „' + escapeHtml(r.labels[f]) + '“</span>';
+    }).join("");
+
+    var preview = rows.slice(0, 6).map(function (e) {
+      var cat = R.catFor(e.category);
+      return '<div class="imp-row"><span class="imp-date mono">' + fmtDateDE(e.date).slice(0, 6) + "</span>" +
+        '<span class="imp-cat">' + cat.emoji + "</span>" +
+        '<span class="imp-note">' + escapeHtml(e.note || cat.label) + "</span>" +
+        '<span class="imp-amt mono">' + R.fmtMoney(e.amount, e.currency) + "</span></div>";
+    }).join("");
+
+    var defaultName = (d.fileName || "Meine Reise").replace(/\.[^.]+$/, "").replace(/[_]+/g, " ").trim().slice(0, 40);
+    defaultName = defaultName.charAt(0).toUpperCase() + defaultName.slice(1);
+    return modalShell("Excel-Import",
+      '<div class="import-sum">' +
+      '<div class="import-big">' + icon("check", 18, "#3F7A6E") + " " + rows.length + (rows.length === 1 ? " Ausgabe" : " Ausgaben") + " erkannt</div>" +
+      '<div class="hint" style="margin:2px 0 0">' +
+      (dates.length ? fmtDateDE(dates[0]) + (dates.length > 1 && dates[dates.length - 1] !== dates[0] ? " – " + fmtDateDE(dates[dates.length - 1]) : "") + " · " : "") +
+      "Summe ≈ " + R.fmtMoney(sum, base) +
+      (r.sheet && !/\.(csv|txt)$/i.test(r.sheet) ? " · Blatt „" + escapeHtml(r.sheet) + "“" : "") + "</div>" +
+      (r.skipped ? '<div class="hint" style="margin:2px 0 0">' + r.skipped + " Zeile" + (r.skipped === 1 ? "" : "n") + " übersprungen (Summen, leere oder unlesbare Beträge)</div>" : "") +
+      (split.dupes ? '<div class="hint" style="margin:2px 0 0">' + split.dupes + " schon vorhanden — werden nicht doppelt angelegt</div>" : "") +
+      "</div>" +
+      (cols ? '<div class="field"><label>Erkannte Spalten</label><div class="map-chips">' + cols + "</div></div>"
+        : (r.guessed ? '<div class="hint" style="margin-bottom:10px">Keine Überschriften gefunden — Spalten wurden am Inhalt erkannt. Bitte kurz prüfen:</div>' : "")) +
+      '<div class="field"><label>Vorschau</label><div class="imp-list">' + preview +
+      (rows.length > 6 ? '<div class="hint" style="text-align:center;margin:6px 0 0">… und ' + (rows.length - 6) + " weitere</div>" : "") + "</div></div>" +
+      (unknownCur.length ? '<div class="hint" style="margin-bottom:10px">Neue Währung' + (unknownCur.length > 1 ? "en" : "") + ": <b>" + unknownCur.map(escapeHtml).join(", ") +
+        "</b> — Kurs bitte danach in den Einstellungen prüfen (oder einmal online gehen).</div>" : "") +
+      '<div class="hint" style="margin-bottom:10px">Kategorien werden anhand der Beschreibung geraten (Hotel → Unterkunft, Taxi → Transport …). Antippen und ändern kannst du jeden Eintrag danach.</div>' +
+      (d.target === "new"
+        ? '<div class="field"><label>Name der Reise</label><input id="imp-trip-name" type="text" maxlength="40" value="' + escapeAttr(defaultName) + '" /></div>'
+        : '<div class="hint" style="margin-bottom:10px">Wird in die Reise <b>' + escapeHtml(st.trip.name) + "</b> übernommen.</div>") +
+      (rows.length
+        ? '<button class="btn-primary" data-action="import-confirm">' + icon("check", 16, "var(--btn-fg)") + " " + rows.length + " importieren</button>"
+        : '<button class="btn-secondary" data-action="close-modal">Nichts Neues — schließen</button>')
+    );
+  }
+
+  function startImport(file, target) {
+    if (!file || !window.TripCashExcel) return;
+    var st = R.getState();
+    importDraft = { busy: true, fileName: file.name, target: target };
+    ui.modal = "import";
+    render();
+    window.TripCashExcel.parseFile(file, {
+      baseCurrency: target === "new" ? "EUR" : st.trip.baseCurrency,
+      year: parseInt((st.trip.startDate || R.todayISO()).slice(0, 4), 10)
+    }).then(function (res) {
+      importDraft = { result: res, fileName: file.name, target: target };
+      render();
+    }).catch(function () {
+      importDraft = { error: "Die Datei konnte nicht gelesen werden. Ist es eine Excel- (.xlsx/.xls) oder CSV-Datei?", fileName: file.name, target: target };
+      render();
+    });
+  }
+
+  // Datei speichern: auf dem Handy über das Teilen-Menü (Dateien, Mail, Drive …), sonst als Download
+  function saveFile(blob, filename) {
+    var isTouch = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+    try {
+      var file = new File([blob], filename, { type: blob.type });
+      if (isTouch && navigator.canShare && navigator.canShare({ files: [file] })) {
+        return navigator.share({ files: [file], title: filename }).then(function () { return true; }, function (err) {
+          if (err && err.name === "AbortError") return false;
+          downloadBlob(blob, filename);
+          return true;
+        });
+      }
+    } catch (e) {}
+    downloadBlob(blob, filename);
+    return Promise.resolve(true);
+  }
+  function downloadBlob(blob, filename) {
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+  }
+
+  function flash(el, text) {
+    if (!el) return;
+    var old = el.innerHTML;
+    el.innerHTML = text;
+    setTimeout(function () { if (el.isConnected) el.innerHTML = old; }, 1800);
   }
 
   function copyToClipboard(text) {
@@ -1213,6 +1454,35 @@
   /* ---------------- events ---------------- */
 
   function bindEvents(s) {
+    appEl.querySelectorAll(".excel-file-input").forEach(function (inp) {
+      inp.addEventListener("change", function () {
+        var f = inp.files && inp.files[0];
+        inp.value = "";
+        startImport(f, inp.getAttribute("data-target") || "current");
+      });
+    });
+    appEl.querySelectorAll(".restore-input").forEach(function (inp) {
+      inp.addEventListener("change", function () {
+        var f = inp.files && inp.files[0];
+        inp.value = "";
+        if (!f) return;
+        var reader = new FileReader();
+        reader.onload = function () {
+          var data = null;
+          try { data = JSON.parse(reader.result); } catch (e) { data = null; }
+          if (!data || data.app !== "TripCash") { window.alert("Das ist keine TripCash-Sicherung."); return; }
+          var tripsN = Object.keys(data.slices || {}).length;
+          var when = data.exportedAt ? new Date(data.exportedAt).toLocaleString("de-DE") : "?";
+          if (!window.confirm("Sicherung vom " + when + " mit " + tripsN + (tripsN === 1 ? " Reise" : " Reisen") + " wiederherstellen?\n\nAlles, was gerade in der App ist, wird dadurch ersetzt.")) return;
+          R.restoreBackup(data).then(function (err) {
+            if (err) { window.alert(err); return; }
+            window.location.reload();
+          });
+        };
+        reader.readAsText(f);
+      });
+    });
+
     var calcAmt = document.getElementById("calc-amount");
     if (calcAmt) {
       var recalcHandler = function () {
@@ -1303,10 +1573,10 @@
         var action = el.getAttribute("data-action");
 
         if (action === "backdrop") {
-          if (evt.target === el) { editingId = null; pendingNewPhotos = []; ui.modal = null; render(); }
+          if (evt.target === el) { importDraft = null; editingId = null; pendingNewPhotos = []; ui.modal = null; render(); }
           return;
         }
-        if (action === "close-modal") { editingId = null; stayEditTotal = null; pendingNewPhotos = []; ui.modal = null; render(); return; }
+        if (action === "close-modal") { importDraft = null; editingId = null; stayEditTotal = null; pendingNewPhotos = []; ui.modal = null; render(); return; }
         if (action === "set-tab") { ui.tab = el.getAttribute("data-tab"); render(); return; }
         if (action === "filter") { ui.filterCat = el.getAttribute("data-cat"); render(); return; }
         if (action === "person-filter") { ui.personFilter = el.getAttribute("data-person"); render(); return; }
@@ -1344,7 +1614,8 @@
           pendingNewPhotos = [];
           addFormShared = true;
           addFormReimbursed = false;
-          addFormCat = R.CATEGORIES[0].id;
+          addFormCash = false;
+          addFormCat = (lastPick.category && R.catFor(lastPick.category).id === lastPick.category) ? lastPick.category : R.CATEGORIES[0].id;
           addFormPerson = R.getState().sync.person || "Ich";
           ui.modal = "add";
           render();
@@ -1390,7 +1661,8 @@
         }
         if (action === "save-profile") {
           var pName = document.getElementById("p-name").value;
-          var pDb = document.getElementById("p-dburl").value;
+          var pDbEl = document.getElementById("p-dburl");
+          var pDb = pDbEl ? pDbEl.value : "";
           R.updateSync({ dbUrl: pDb, person: pName });
           ui.modal = null;
           render();
@@ -1495,6 +1767,14 @@
           render();
           return;
         }
+        if (action === "onboard-skip") {
+          R.completeOnboarding(obNameDraft || "");
+          obNameDraft = null;
+          ui.onboardStep = 0;
+          ui.view = "home";
+          render();
+          return;
+        }
         if (action === "onboard-toggle-join") { ui.obJoinMode = !ui.obJoinMode; render(); return; }
         if (action === "onboard-create") {
           var tnEl = document.getElementById("ob-trip-name");
@@ -1567,6 +1847,54 @@
         if (action === "close-report") { ui.reportView = false; ui.modal = "settings"; render(); return; }
         if (action === "print-report") {
           try { window.print(); } catch (e) {}
+          return;
+        }
+        if (action === "import-confirm") {
+          if (!importDraft || !importDraft.result) return;
+          var impRows = splitDuplicates(importDraft.result.rows).fresh;
+          if (importDraft.target === "new") {
+            var nmEl = document.getElementById("imp-trip-name");
+            var tripName = ((nmEl && nmEl.value) || "").trim() || "Meine Reise";
+            R.createTrip(tripName);
+            var dates2 = impRows.map(function (e) { return e.date; }).sort();
+            if (dates2.length) {
+              R.updateTrip({ startDate: dates2[0], endDate: dates2[dates2.length - 1] });
+            }
+          }
+          var res = R.importExpenses(impRows);
+          importDraft = null;
+          ui.modal = null;
+          ui.view = "trip";
+          ui.tab = "overview";
+          render();
+          if (res.newCurrencies.length) {
+            setTimeout(function () { window.alert(res.added + " Ausgaben importiert.\n\nFür " + res.newCurrencies.join(", ") + " kennt die App noch keinen Kurs — bitte in den Einstellungen eintragen oder kurz online gehen."); }, 50);
+          }
+          return;
+        }
+        if (action === "export-xlsx") {
+          if (!window.TripCashExcel) return;
+          el.disabled = true;
+          window.TripCashExcel.exportXlsx().then(function (f) {
+            el.disabled = false;
+            return saveFile(f.blob, f.filename);
+          }).catch(function () {
+            el.disabled = false;
+            flash(el, "Fehler — bitte nochmal");
+          });
+          return;
+        }
+        if (action === "backup-now") {
+          el.disabled = true;
+          R.buildBackup().then(function (data) {
+            var blob = new Blob([JSON.stringify(data)], { type: "application/json" });
+            var fname = "TripCash-Sicherung-" + R.todayISO() + ".json";
+            return saveFile(blob, fname).then(function (done) {
+              if (done) R.markBackupDone();
+              el.disabled = false;
+              render();
+            });
+          }).catch(function () { el.disabled = false; flash(el, "Fehler — bitte nochmal"); });
           return;
         }
         if (action === "export-csv") {
@@ -1666,6 +1994,11 @@
           });
           return;
         }
+        if (action === "toggle-reimbursed") {
+          addFormReimbursed = !addFormReimbursed;
+          el.classList.toggle("active", addFormReimbursed);
+          return;
+        }
         if (action === "pick-reimbursed") {
           addFormReimbursed = el.getAttribute("data-reimb") === "1";
           document.querySelectorAll('[data-action="pick-reimbursed"]').forEach(function (chip) {
@@ -1694,8 +2027,9 @@
         }
 
         if (action === "save-expense") {
-          var amount = parseFloat(document.getElementById("f-amount").value);
-          if (!(amount > 0)) return;
+          var amountEl = document.getElementById("f-amount");
+          var amount = parseFloat(String(amountEl.value || "").replace(",", "."));
+          if (!(amount > 0)) { amountEl.focus(); amountEl.classList.add("shake"); setTimeout(function () { amountEl.classList.remove("shake"); }, 500); return; }
           var person = addFormPerson;
           if (person === "__other__") {
             var customName = document.getElementById("f-person-custom").value.trim();
@@ -1722,6 +2056,7 @@
             place: document.getElementById("f-place").value.trim(),
             note: document.getElementById("f-note").value.trim()
           };
+          if (!editingId) saveLastPick(addFormCat, payload.currency);
           var editingEntry = editingId ? findExpense(s, editingId) : null;
           if (editingEntry && editingEntry.stayId) {
             // Ganzen Aufenthalt neu verteilen
@@ -1794,7 +2129,8 @@
             newRates[inp.getAttribute("data-code")] = isNaN(v) || v <= 0 ? 1 : v;
           });
           newRates[baseCurrency] = 1;
-          R.updateTrip({ name: name, baseCurrency: baseCurrency, startDate: startDate, endDate: endDate });
+          var budgetVal = parseFloat(String(document.getElementById("s-budget").value || "").replace(",", "."));
+          R.updateTrip({ name: name, baseCurrency: baseCurrency, startDate: startDate, endDate: endDate, budget: budgetVal > 0 ? budgetVal : 0 });
           R.updateRates(newRates);
           applySyncFieldsFromForm();
           ui.modal = null;
