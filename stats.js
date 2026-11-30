@@ -26,7 +26,7 @@
   }
   function short(v) {
     if (v >= 10000) return Math.round(v / 1000) + "k";
-    if (v >= 1000) return (Math.round(v / 100) / 10).toString().replace(".", ",") + "k";
+    if (v >= 1000) { var sv = (Math.round(v / 100) / 10).toString(); return (K().isEn() ? sv : sv.replace(".", ",")) + "k"; }
     return String(Math.round(v));
   }
 
@@ -190,7 +190,7 @@
       var left = s.trip.budget - d.totalBase;
       var bud = '<div class="kpis" style="margin-bottom:12px">' +
         kpi(left >= 0 ? "Noch übrig" : "Über Budget", k.money(Math.abs(left)), Math.round(d.totalBase / s.trip.budget * 100) + " % von " + k.money(s.trip.budget), left >= 0 ? "var(--good)" : "var(--bad)") +
-        (td && td.left > 0 ? kpi("Pro Tag möglich", k.money(Math.max(0, left) / td.left), "noch " + td.left + " Tage") :
+        (td && td.left > 0 ? kpi("Pro Tag möglich", k.money(Math.max(0, left) / td.left), (k.isEn() ? td.left + " days left" : "noch " + td.left + " Tage")) :
           kpi("Budget pro Tag", td ? k.money(s.trip.budget / td.total) : "—", td ? td.total + " Reisetage" : "Zeitraum fehlt")) + "</div>";
       if (s.trip.startDate && s.trip.endDate) bud += burnChart(days.filter(function (x) { return x.date >= s.trip.startDate; }), s.trip.budget, s.trip.endDate, s.trip.startDate);
       else bud += '<p class="hint">Trag Start und Ende der Reise ein, dann siehst du hier deinen Budget-Verlauf.</p>';
@@ -254,9 +254,9 @@
       html += section("Bar oder Karte",
         '<div class="split" role="img" aria-label="' + cp + ' Prozent bar bezahlt">' +
         (cashSum > 0 ? '<div style="flex:' + cashSum + ';background:var(--signal);color:var(--signal-ink)" data-tip="Bar" data-tip2="' + k.esc(k.money(cashSum)) + '">' + (cp >= 15 ? cp + " % bar" : "") + "</div>" : "") +
-        (cardSum > 0 ? '<div style="flex:' + cardSum + ';background:var(--bar);color:#fff" data-tip="Karte" data-tip2="' + k.esc(k.money(cardSum)) + '">' + (100 - cp >= 15 ? (100 - cp) + " % Karte" : "") + "</div>" : "") + "</div>" +
+        (cardSum > 0 ? '<div style="flex:' + cardSum + ';background:var(--bar);color:#fff" data-tip="Kartenzahlung" data-tip2="' + k.esc(k.money(cardSum)) + '">' + (100 - cp >= 15 ? (100 - cp) + " % Kartenzahlung" : "") + "</div>" : "") + "</div>" +
         '<div class="legend"><div class="lg-row"><i style="background:var(--signal)"></i><span class="grow">Bar</span><b>' + k.money(cashSum) + '</b></div>' +
-        '<div class="lg-row"><i style="background:var(--bar)"></i><span class="grow">Karte</span><b>' + k.money(cardSum) + "</b></div></div>");
+        '<div class="lg-row"><i style="background:var(--bar)"></i><span class="grow">Kartenzahlung</span><b>' + k.money(cardSum) + "</b></div></div>");
     }
 
     // ---- Währungen

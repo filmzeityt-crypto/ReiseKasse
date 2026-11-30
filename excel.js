@@ -358,8 +358,10 @@
     if (p.length !== 3) return { t: "s", v: isoDate || "" };
     // Excel-Datum als Zahl, damit Sortieren/Filtern in Excel funktioniert
     var serial = Date.UTC(+p[0], +p[1] - 1, +p[2]) / 86400000 + 25569;
-    return { t: "n", v: serial, z: "DD.MM.YYYY" };
+    var en = window.TripCashI18n && window.TripCashI18n.lang() === "en";
+    return { t: "n", v: serial, z: en ? "DD/MM/YYYY" : "DD.MM.YYYY" };
   }
+  function tr(s) { return window.TripCashI18n ? window.TripCashI18n.t(s) : s; }
   function num(v, fmt) { return { t: "n", v: Math.round(v * 100) / 100, z: fmt || "#,##0.00" }; }
   function str(v) { return { t: "s", v: v == null ? "" : String(v) }; }
 
@@ -388,57 +390,57 @@
       // Blatt 1: Ausgaben (älteste zuerst, wie man es in Excel führt)
       var exps = s.expenses.filter(function (e) { return e.kind !== "settlement" && e.kind !== "withdrawal"; })
         .slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.createdAt || 0) - (b.createdAt || 0); });
-      var head = ["Datum", "Kategorie", "Unterkategorie", "Beschreibung", "Ort", "Betrag", "Währung", "Kurs", "Betrag in " + base, "Bezahlt mit", "Erstattet", "Vorab", "Geteilt mit", "Mein Anteil in " + base].map(str);
+      var head = ["Datum", "Kategorie", "Unterkategorie", "Beschreibung", "Ort", "Betrag", "Währung", "Kurs", "Betrag in " + base, "Bezahlt mit", "Erstattet", "Vorab", "Geteilt mit", "Mein Anteil in " + base].map(function (h) { return str(tr(h)); });
       var aoa = [head];
       exps.forEach(function (e) {
         var conv = R.convertFull(e);
         aoa.push([
-          dateCell(e.date), str(R.catFor(e.category).label), str(e.sub || ""), str(e.note || ""), str(e.place || ""),
+          dateCell(e.date), str(tr(R.catFor(e.category).label)), str(tr(e.sub || "")), str(e.note || ""), str(e.place || ""),
           num(Number(e.amount)), str(e.currency),
           { t: "n", v: e.currency === base ? 1 : (e.amount ? conv / e.amount : 0), z: "0.0000##" },
-          num(conv), str(e.cash ? "Bar" : "Karte"), str(e.reimbursed ? "ja" : ""), str(e.prepaid ? "ja" : ""),
+          num(conv), str(tr(e.cash ? "Bar" : "Kartenzahlung")), str(e.reimbursed ? tr("ja") : ""), str(e.prepaid ? tr("ja") : ""),
           str(e.split && e.split.name ? e.split.name : ""), num(R.convertExpense(e))
         ]);
       });
       if (exps.length) {
         var last = exps.length + 1;
         aoa.push([]);
-        aoa.push([str("Summe"), null, null, null, null, null, null, null,
+        aoa.push([str(tr("Summe")), null, null, null, null, null, null, null,
           { t: "n", f: "SUM(I2:I" + last + ")", v: exps.reduce(function (t, e) { return t + R.convertFull(e); }, 0), z: "#,##0.00" },
           null, null, null, null,
           { t: "n", f: "SUM(N2:N" + last + ")", v: exps.reduce(function (t, e) { return t + R.convertExpense(e); }, 0), z: "#,##0.00" }]);
       }
-      X.utils.book_append_sheet(wb, sheetFrom(X, aoa, [12, 13, 16, 32, 18, 12, 9, 10, 14, 11, 10, 8, 14, 16]), "Ausgaben");
+      X.utils.book_append_sheet(wb, sheetFrom(X, aoa, [12, 13, 16, 32, 18, 12, 9, 10, 14, 11, 10, 8, 14, 16]), (window.TripCashI18n && window.TripCashI18n.lang() === "en" ? "Expenses" : "Ausgaben"));
 
       // Blatt 2: Kategorien
       var d = R.computeDerived("all", true);
-      var catAoa = [[str("Kategorie"), str("Betrag in " + base), str("Anteil")]];
+      var catAoa = [[str(tr("Kategorie")), str(tr("Betrag in " + base)), str(tr("Anteil"))]];
       d.byCat.slice().sort(function (a, b) { return b.value - a.value; }).forEach(function (c) {
-        catAoa.push([str(c.label), num(c.value), { t: "n", v: d.totalBase ? c.value / d.totalBase : 0, z: "0.0%" }]);
+        catAoa.push([str(tr(c.label)), num(c.value), { t: "n", v: d.totalBase ? c.value / d.totalBase : 0, z: "0.0%" }]);
       });
       catAoa.push([]);
-      catAoa.push([str("Gesamt"), num(d.totalBase)]);
-      catAoa.push([str("Tage"), { t: "n", v: d.dayCount }]);
-      catAoa.push([str("Ø pro Tag"), num(d.avgPerDay)]);
+      catAoa.push([str(tr("Gesamt")), num(d.totalBase)]);
+      catAoa.push([str(tr("Tage")), { t: "n", v: d.dayCount }]);
+      catAoa.push([str(tr("Ø pro Tag")), num(d.avgPerDay)]);
       if (s.trip.budget > 0) {
-        catAoa.push([str("Budget"), num(s.trip.budget)]);
-        catAoa.push([str("Übrig"), num(s.trip.budget - R.computeDerived("all", false).totalBase)]);
+        catAoa.push([str(tr("Budget")), num(s.trip.budget)]);
+        catAoa.push([str(tr("Übrig")), num(s.trip.budget - R.computeDerived("all", false).totalBase)]);
       }
-      X.utils.book_append_sheet(wb, sheetFrom(X, catAoa, [16, 16, 10]), "Kategorien");
+      X.utils.book_append_sheet(wb, sheetFrom(X, catAoa, [16, 16, 10]), tr("Kategorien"));
 
       // Blatt 3: pro Tag
       var dayMap = {};
       exps.forEach(function (e) { dayMap[e.date] = (dayMap[e.date] || 0) + R.convertExpense(e); });
-      var dayAoa = [[str("Datum"), str("Ausgaben in " + base)]];
+      var dayAoa = [[str(tr("Datum")), str(tr("Ausgaben in " + base))]];
       Object.keys(dayMap).sort().forEach(function (k) { dayAoa.push([dateCell(k), num(dayMap[k])]); });
-      X.utils.book_append_sheet(wb, sheetFrom(X, dayAoa, [12, 18]), "Pro Tag");
+      X.utils.book_append_sheet(wb, sheetFrom(X, dayAoa, [12, 18]), tr("Pro Tag"));
 
       // Blatt 4: Bargeld (nur wenn genutzt)
       var wds = s.expenses.filter(function (e) { return e.kind === "withdrawal"; });
       if (wds.length) {
-        var wAoa = [[str("Datum"), str("Abgehoben"), str("Währung"), str("Notiz")]];
+        var wAoa = [[str(tr("Datum")), str(tr("Abgehoben")), str(tr("Währung")), str(tr("Notiz"))]];
         wds.slice().reverse().forEach(function (e) { wAoa.push([dateCell(e.date), num(e.amount), str(e.currency), str(e.note || "")]); });
-        X.utils.book_append_sheet(wb, sheetFrom(X, wAoa, [12, 12, 9, 30]), "Bargeld");
+        X.utils.book_append_sheet(wb, sheetFrom(X, wAoa, [12, 12, 9, 30]), tr("Bargeld"));
       }
 
       var name = (s.trip.name || "Reise").replace(/[^\wÀ-ſ -]/g, "").trim() || "Reise";

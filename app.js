@@ -53,7 +53,8 @@
 
   function fmtMoney(n, currency) {
     try {
-      return new Intl.NumberFormat("de-DE", { style: "currency", currency: currency, maximumFractionDigits: 2 }).format(n);
+      var loc = window.TripCashI18n ? window.TripCashI18n.locale() : "de-DE";
+      return new Intl.NumberFormat(loc, { style: "currency", currency: currency, maximumFractionDigits: 2 }).format(n);
     } catch (e) {
       return n.toFixed(2) + " " + currency;
     }
@@ -82,7 +83,7 @@
   }
 
   function defaultSettings() {
-    return { cardFee: 0, geo: false, pinHash: "", lastBackupPrompt: 0, favorites: [] };
+    return { cardFee: 0, geo: false, pinHash: "", lastBackupPrompt: 0, favorites: [], lang: "auto" };
   }
 
   function loadState() {
