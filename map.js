@@ -16,6 +16,7 @@
   })();
   var libP = null, geoP = null;
   var maps = {};          // id -> { map, layers }
+  var lastView = {};      // id -> { c: [lat, lng], z } — Ansicht über Neuzeichnen hinweg merken
   var NZ_BOX = [165, -48, 179.5, -33.5];
 
   function loadLib() {
@@ -42,13 +43,42 @@
     return true;
   }
 
+  /* ---- Ortsverzeichnis Neuseeland (GeoNames, CC-BY 4.0 + Touristenziele) ---- */
+  var places = null, placesP = null, placeKeys = null;
+  function normPlace(s) {
+    return String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[’`]/g, "'").replace(/\s+/g, " ").trim();
+  }
+  function loadPlaces() {
+    if (places) return Promise.resolve(places);
+    if (placesP) return placesP;
+    placesP = fetch(BASE + "vendor/geo/nz-places.json").then(function (r) { return r.json(); }).then(function (p) {
+      places = p;
+      placeKeys = Object.keys(p).filter(function (k) { return k.length >= 4; }).sort(function (a, b) { return b.length - a.length; });
+      return p;
+    }).catch(function (e) { placesP = null; throw e; });
+    return placesP;
+  }
+  // Findet einen bekannten Ort im Text ("Countdown Queenstown", "12 Gorge Rd, Queenstown") → { name, lat, lng }
+  function findPlace(text) {
+    if (!places || !text) return null;
+    var t = " " + normPlace(text).replace(/[^a-z0-9' -]/g, " ") + " ";
+    if (places[t.trim()]) { var d = places[t.trim()]; return { key: t.trim(), lat: d[0], lng: d[1] }; }
+    for (var i = 0; i < placeKeys.length; i++) {
+      var k = placeKeys[i];
+      if (t.indexOf(" " + k + " ") !== -1) return { key: k, lat: places[k][0], lng: places[k][1] };
+    }
+    return null;
+  }
+  function titleCase(k) { return k.replace(/(^|[\s-])([a-z])/g, function (m, a, b) { return a + b.toUpperCase(); }); }
+
   function loadGeo() {
     if (geoP) return geoP;
     geoP = Promise.all([
       fetch(BASE + "vendor/geo/world-land.json").then(function (r) { return r.json(); }),
+      loadPlaces().catch(function () { return null; }),
       fetch(BASE + "vendor/geo/nz.json").then(function (r) { return r.json(); })
     ]).then(function (res) {
-      var world = res[0], nz = res[1];
+      var world = res[0], nz = res[2];
       // Grobe Neuseeland-Umrisse aus der Weltkarte entfernen — die genauen liegen darüber
       world.features.forEach(function (f) {
         var g = f.geometry;
@@ -69,11 +99,13 @@
   function groupEntries(entries) {
     var R = window.Reisekasse, by = {}, list = [];
     entries.forEach(function (e) {
-      if (!e.geo || e.geo.length !== 2) return;
-      var key = e.geo[0].toFixed(3) + "," + e.geo[1].toFixed(3);
+      var pos = e.geo && e.geo.length === 2 ? e.geo : null;
+      if (!pos) { var f = findPlace(e.place); if (f) pos = [f.lat, f.lng]; }
+      if (!pos) return;
+      var key = pos[0].toFixed(3) + "," + pos[1].toFixed(3);
       if (!by[key]) { by[key] = { lat: 0, lng: 0, n: 0, total: 0, entries: [], first: e.date, place: "" }; list.push(by[key]); }
       var g = by[key];
-      g.lat += e.geo[0]; g.lng += e.geo[1]; g.n++;
+      g.lat += pos[0]; g.lng += pos[1]; g.n++;
       g.total += R.convertExpense(e);
       g.entries.push(e);
       if (e.date < g.first) g.first = e.date;
@@ -94,8 +126,16 @@
     var c = R.catFor(g.cat);
     var html = '<span class="mk" style="width:' + size + "px;height:" + size + "px;background:" + R.catColor(c.id) + '">' +
       K.icon(c.icon, Math.round(size * 0.52), "#fff") +
-      (g.n > 1 ? '<b class="mk-n">' + g.n + "</b>" : "") + "</span>";
+      (g.n > 1 ? '<b class="mk-n">' + g.n + "</b>" : "") +
+      '<b class="mk-amt">' + shortMoney(g.total) + "</b></span>";
     return L.divIcon({ className: "mk-wrap", html: html, iconSize: [size, size], iconAnchor: [size / 2, size / 2], popupAnchor: [0, -size / 2] });
+  }
+
+  function shortMoney(v) {
+    var R = window.Reisekasse, base = R.getState().trip.baseCurrency;
+    var loc = window.TripCashI18n ? window.TripCashI18n.locale() : "de-DE";
+    try { return new Intl.NumberFormat(loc, { style: "currency", currency: base, maximumFractionDigits: v < 100 ? 2 : 0, minimumFractionDigits: v < 100 ? 2 : 0 }).format(v); }
+    catch (e) { return Math.round(v) + " " + base; }
   }
 
   function popupHtml(g) {
@@ -133,11 +173,17 @@
         if (opts.fitTo === "nz") map.fitBounds([[-47.5, 166], [-34, 178.8]], { padding: [10, 10] });
         else map.setView([20, 10], 2);
       }
-      fit(); // Ausschnitt MUSS vor dem Hinzufügen von Linien/Flächen stehen
+      var keep = opts.keepView && lastView[id];
+      if (keep) map.setView(keep.c, keep.z, { animate: false }); else fit(); // Ausschnitt MUSS vor dem Hinzufügen von Linien/Flächen stehen
 
-      // Offline-Grundkarte
-      L.geoJSON(geo.world, { style: { className: "land", weight: 0.6 }, interactive: false }).addTo(map);
-      L.geoJSON(geo.nz, { style: { className: "land", weight: 0.8 }, interactive: false }).addTo(map);
+      // Offline-Grundkarte in eigener Ebene UNTER den Kacheln (tilePane = 200),
+      // damit Straßen und Ortsnamen von OpenStreetMap sichtbar bleiben
+      map.createPane("basePane");
+      map.getPane("basePane").style.zIndex = 150;
+      map.getPane("basePane").style.pointerEvents = "none";
+      var baseRenderer = L.svg({ pane: "basePane", padding: 0.5 });
+      L.geoJSON(geo.world, { pane: "basePane", renderer: baseRenderer, style: { className: "land", weight: 0.6 }, interactive: false }).addTo(map);
+      L.geoJSON(geo.nz, { pane: "basePane", renderer: baseRenderer, style: { className: "land", weight: 0.8 }, interactive: false }).addTo(map);
       // Detail-Kacheln (online; offline aus dem Cache, sonst transparent)
       L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
         maxZoom: 19, maxNativeZoom: 19, className: "osm", crossOrigin: true,
@@ -167,20 +213,29 @@
       }
 
       maps[id] = { map: map, fit: fit, count: groups.length };
-      setTimeout(function () { map.invalidateSize(); fit(); }, 80);
+      setTimeout(function () {
+        if (!maps[id] || maps[id].map !== map) return;
+        map.invalidateSize();
+        if (!keep) fit();
+      }, 80);
       return maps[id];
     });
   }
 
   function destroy(id) {
     if (id == null) { Object.keys(maps).forEach(destroy); return; }
-    if (maps[id]) { try { maps[id].map.remove(); } catch (e) {} delete maps[id]; }
+    if (maps[id]) {
+      try { var c = maps[id].map.getCenter(); lastView[id] = { c: [c.lat, c.lng], z: maps[id].map.getZoom() }; } catch (e) {}
+      try { maps[id].map.remove(); } catch (e) {}
+      delete maps[id];
+    }
   }
 
   window.TripCashMap = {
     mount: mount,
     destroy: destroy,
     get: function (id) { return maps[id] || null; },
+    forget: function (id) { delete lastView[id]; },
     zoom: function (id, d) { var m = maps[id]; if (m) m.map.setZoom(m.map.getZoom() + d); },
     fit: function (id) { var m = maps[id]; if (m) m.fit(); },
     locate: function (id) {
@@ -188,6 +243,10 @@
       if (!m || !navigator.geolocation) return;
       navigator.geolocation.getCurrentPosition(function (p) { m.map.setView([p.coords.latitude, p.coords.longitude], 15); }, function () {}, { timeout: 8000 });
     },
-    preload: function () { return Promise.all([loadLib(), loadGeo()]).catch(function () {}); }
+    preload: function () { return Promise.all([loadLib(), loadGeo()]).catch(function () {}); },
+    loadPlaces: loadPlaces,
+    findPlace: findPlace,
+    placeName: function (text) { var f = findPlace(text); return f ? titleCase(f.key) : ""; },
+    hasPosition: function (e) { return !!((e.geo && e.geo.length === 2) || findPlace(e.place)); }
   };
 })();

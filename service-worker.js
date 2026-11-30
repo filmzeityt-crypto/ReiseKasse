@@ -1,6 +1,6 @@
 // TripCash — Offline-Cache. Bei Änderungen an den App-Dateien CACHE_NAME
 // hochzählen, damit Geräte die neue Version laden statt einer alten Kopie.
-var CACHE_NAME = "tripcash-cache-v42";
+var CACHE_NAME = "tripcash-cache-v43";
 var CORE_ASSETS = [
   "./",
   "./index.html",
@@ -21,7 +21,8 @@ var CORE_ASSETS = [
   "./vendor/leaflet/leaflet.js",
   "./vendor/leaflet/leaflet.css",
   "./vendor/geo/world-land.json",
-  "./vendor/geo/nz.json"
+  "./vendor/geo/nz.json",
+  "./vendor/geo/nz-places.json"
 ];
 // Kartenkacheln, die man sich angesehen hat (für offline), max. ~3000 Stück
 var TILE_CACHE = "tripcash-tiles-v1";

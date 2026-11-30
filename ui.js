@@ -8,7 +8,7 @@
   "use strict";
   var R = window.Reisekasse;
   var appEl = document.getElementById("app");
-  var APP_VERSION = "42";
+  var APP_VERSION = "43";
 
   var ui = {
     view: "home",        // "home" | "trip"
@@ -983,6 +983,7 @@
 
   function startScan(file) {
     if (!file) return;
+    if (window.TripCashMap && window.TripCashMap.loadPlaces) window.TripCashMap.loadPlaces().catch(function () {});
     if (!qa || ui.sheet !== "add") { openAdd("expense"); }
     qa.details = true;
     qa.scan = { state: window.TripCashScan && window.TripCashScan.isLoaded() ? "read" : "load", p: 0 };
@@ -1004,6 +1005,11 @@
       if (r.currency && s.rates[r.currency]) qa.cur = r.currency;
       if (r.date) { qa.date = r.date; found.push(dDE(r.date, true)); }
       if (r.merchant && !qa.note) { qa.note = r.merchant; found.push(r.merchant); }
+      // Ort von der Adresse auf dem Bon (z. B. "Gorge Road, Queenstown")
+      if (!qa.place && window.TripCashMap && window.TripCashMap.placeName) {
+        var pn = window.TripCashMap.placeName(r.text || "");
+        if (pn) { qa.place = pn; found.push(pn); }
+      }
       if (r.category) qa.cat = r.category;
       if (r.sub) qa.sub = r.sub;
       qa.scan = r.amount > 0
@@ -1346,7 +1352,7 @@
   }
   function renderMapView(s) {
     var pick = ui.mapView === "pick";
-    var cats = R.CATEGORIES.filter(function (c) { return s.expenses.some(function (e) { return e.category === c.id && e.geo; }); });
+    var cats = R.CATEGORIES.filter(function (c) { return s.expenses.some(function (e) { return e.category === c.id && window.TripCashMap.hasPosition(e); }); });
     var chips = pick ? "" : '<div class="chips map-chips"><button class="chip' + (!ui.mapCat ? " on" : "") + '" data-a="map-cat" data-cat="">Alle</button>' +
       cats.map(function (c) { return '<button class="chip' + (ui.mapCat === c.id ? " on" : "") + '" data-a="map-cat" data-cat="' + c.id + '"><i style="background:' + R.catColor(c.id) + '"></i>' + esc(c.label) + "</button>"; }).join("") + "</div>";
     return '<div class="mapview" role="dialog" aria-label="Karte">' +
@@ -1362,6 +1368,8 @@
   }
   function mountMaps() {
     if (!window.TripCashMap) return;
+    var fresh = ui.mapFresh; ui.mapFresh = false;
+    if (fresh) window.TripCashMap.forget("full");
     var s = R.getState();
     var nz = s.trip.baseCurrency === "NZD" || /neuseeland|new\s*zealand|\bnz\b|aotearoa/i.test(s.trip.name || "") ||
       s.expenses.some(function (e) { return e.currency === "NZD"; });
@@ -1374,7 +1382,7 @@
       window.TripCashMap.mount("full", full, { entries: [], interactive: true, fitTo: nz ? "nz" : null,
         picker: { lat: g ? g[0] : null, lng: g ? g[1] : null, onPick: function (lat, lng) { mapPickTmp = [Math.round(lat * 1e4) / 1e4, Math.round(lng * 1e4) / 1e4]; } } }).catch(function () {});
     } else {
-      window.TripCashMap.mount("full", full, { entries: mapEntries(s, ui.mapCat), interactive: true, fitTo: nz ? "nz" : null }).catch(function () {});
+      window.TripCashMap.mount("full", full, { entries: mapEntries(s, ui.mapCat), interactive: true, fitTo: nz ? "nz" : null, keepView: !ui.mapFresh }).catch(function () {});
     }
   }
 
@@ -1650,11 +1658,11 @@
       case "share-image":
         shareImage().then(function () {}, function () { showToast("Bild konnte nicht erstellt werden"); render(); });
         return;
-      case "map-open": ui.mapView = "view"; ui.mapCat = null; render(); return;
+      case "map-open": ui.mapView = "view"; ui.mapCat = null; ui.mapFresh = true; render(); return;
       case "map-close":
         if (ui.mapView === "pick") { ui.mapView = null; render(); return; }
         ui.mapView = null; render(); return;
-      case "map-pick": ui.mapView = "pick"; mapPickTmp = qa && qa.geo ? qa.geo.slice() : null; render(); return;
+      case "map-pick": ui.mapView = "pick"; ui.mapFresh = true; mapPickTmp = qa && qa.geo ? qa.geo.slice() : null; render(); return;
       case "map-pick-ok": if (qa && mapPickTmp) qa.geo = mapPickTmp; ui.mapView = null; render(); return;
       case "map-pick-clear": if (qa) qa.geo = null; mapPickTmp = null; ui.mapView = null; render(); return;
       case "map-zoom": window.TripCashMap.zoom("full", +el.getAttribute("data-d")); return;
@@ -1972,12 +1980,14 @@
   window.ReisekasseUI = {
     init: function () {
       if (window.TripCashI18n) window.TripCashI18n.apply(R.getSettings().lang);
+      // Ortsverzeichnis früh laden (20 KB) — für Karte, Statistik und Bon-Scanner
+      if (window.TripCashMap && window.TripCashMap.loadPlaces) window.TripCashMap.loadPlaces().then(function () { if (ui.tab === "stats" && !ui.sheet) render(); }).catch(function () {});
       if (R.activeTripCode() && R.listTrips().length) ui.view = "trip";
       if (R.getSettings().pinHash) locked = true;
       if (R.isOnboarded()) maybePromptBackup();
       render(); dismissBoot();
     },
-    rerender: function () { if (ui.sheet || ui.photoView || ui.reportView) return; render(); },
+    rerender: function () { if (ui.sheet || ui.photoView || ui.reportView || ui.mapView) return; render(); },
     rerenderStatus: function () {},
     setView: function (v) { ui.view = v; render(); }
   };
