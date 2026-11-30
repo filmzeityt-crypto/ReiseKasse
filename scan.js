@@ -207,6 +207,45 @@
     ["einkauf", /(the\s*warehouse|warehouse\s*stationery|kmart|farmers|briscoes|mitre\s*10|bunnings|torpedo7|kathmandu|macpac|rebel\s*sport|hunting\s*&\s*fishing|noel\s*leeming|jb\s*hi-?fi|harvey\s*norman|chemist\s*warehouse|unichem|life\s*pharmacy|pharmacy|chemist|spark|one\s*nz|2degrees|vodafone|sim\s*card|souvenir|gift|clothing|apparel|outdoor|hardware|store|shop|mall|duty\s*free)/i]
   ];
 
+  // Unterkategorie aus Händler/Text (erste passende Regel gewinnt)
+  var NZ_SUBS = [
+    [/(z\s*energy|\bz\b\s*station|\bbp\b|mobil|caltex|gull|waitomo|npd|challenge|fuel|petrol|diesel|unleaded|octane)/i, "Sprit"],
+    [/(countdown|woolworths|new\s*world|pak\s*'?n\s*save|paknsave|four\s*square|fresh\s*choice|supervalue|super\s*value|supermarket|grocer)/i, "Supermarkt"],
+    [/(liquor|liquorland|bottle-?o|thirsty|wine|beer|brewery)/i, "Getränke"],
+    [/(cafe|café|coffee|espresso|flat\s*white|bakery)/i, "Café"],
+    [/(mcdonald|burger\s*king|kfc|subway|domino|hell\s*pizza|wendy|carl'?s\s*jr|fergburger|takeaway|take\s*away|fish\s*(and|&|n)\s*chips|kebab)/i, "Takeaway"],
+    [/(restaurant|bistro|eatery|diner|bar\s*&\s*grill|pub\b|tavern)/i, "Restaurant"],
+    [/(night\s*'?n\s*day|on\s*the\s*spot|7-?eleven|dairy)/i, "Snacks"],
+    [/(yha|bbh|base\s*backpackers|nomads|haka\s*lodge|hostel|backpackers)/i, "Hostel"],
+    [/(top\s*10|holiday\s*park|campground|camping|doc\s*(hut|campsite)|great\s*walk)/i, "Camping"],
+    [/(motel|motor\s*(inn|lodge)|hotel|novotel|ibis|rydges|millennium|copthorne|quest)/i, "Motel/Hotel"],
+    [/(airbnb)/i, "Airbnb"],
+    [/(intercity|naked\s*bus|skip\s*bus|at\s*hop|metlink|snapper|bee\s*card|bus\b|coach)/i, "Bus"],
+    [/(interislander|bluebridge|ferry|fullers)/i, "Fähre"],
+    [/(air\s*new\s*zealand|jetstar|airways|flight)/i, "Flug"],
+    [/(parking|park\s*mate|wilson|toll)/i, "Parken/Maut"],
+    [/(uber|taxi|ola\b|shuttle)/i, "Taxi/Uber"],
+    [/(jucy|apollo|britz|maui|spaceships|wicked|ezi\s*car|go\s*rentals|rental)/i, "Mietwagen/Camper"],
+    [/(chemist|pharmacy|unichem|life\s*pharmacy)/i, "Apotheke"],
+    [/(spark|one\s*nz|2degrees|vodafone|sim\s*card)/i, "SIM/Handy"],
+    [/(kathmandu|macpac|torpedo7|hunting\s*&\s*fishing|mitre\s*10|bunnings|outdoor)/i, "Ausrüstung"],
+    [/(souvenir|gift|duty\s*free)/i, "Souvenirs"],
+    [/(tour|cruise|milford|doubtful|hobbiton|whale\s*watch)/i, "Tour"],
+    [/(museum|te\s*papa|gallery|zoo|aquarium|admission|entry|hot\s*pools?|cinema)/i, "Eintritt"],
+    [/(bungy|bungee|skydive|jet\s*boat|kayak|rafting|luge|gondola|ski|lift\s*pass|dive|surf|golf)/i, "Aktivität"]
+  ];
+  var SUB_PARENT = { "Sprit": "transport", "Supermarkt": "essen", "Getränke": "essen", "Café": "essen", "Takeaway": "essen", "Restaurant": "essen", "Snacks": "essen",
+    "Hostel": "unterkunft", "Camping": "unterkunft", "Motel/Hotel": "unterkunft", "Airbnb": "unterkunft", "Bus": "transport", "Fähre": "transport", "Flug": "transport",
+    "Parken/Maut": "transport", "Taxi/Uber": "transport", "Mietwagen/Camper": "transport", "Apotheke": "einkauf", "SIM/Handy": "einkauf", "Ausrüstung": "einkauf",
+    "Souvenirs": "einkauf", "Tour": "freizeit", "Eintritt": "freizeit", "Aktivität": "freizeit" };
+
+  function nzSub(text, cat) {
+    for (var i = 0; i < NZ_SUBS.length; i++) {
+      if (NZ_SUBS[i][0].test(text) && (!cat || SUB_PARENT[NZ_SUBS[i][1]] === cat)) return NZ_SUBS[i][1];
+    }
+    return "";
+  }
+
   function nzCategory(text) {
     for (var i = 0; i < NZ_CATS.length; i++) if (NZ_CATS[i][1].test(text)) return NZ_CATS[i][0];
     return null;
@@ -250,7 +289,8 @@
     var head = words.slice(0, 14).join(" ");
     var guess = window.TripCashExcel ? window.TripCashExcel.guessCategory : function () { return null; };
     var category = nzCategory(merchant) || nzCategory(head) || guess(merchant) || null;
-    return { amount: total, how: how, currency: currency, date: detectDate(text), merchant: merchant, category: category, text: text };
+    var sub = nzSub(merchant, category) || nzSub(head, category);
+    return { sub: sub, amount: total, how: how, currency: currency, date: detectDate(text), merchant: merchant, category: category, text: text };
   }
 
   // Mehrere Lesemodi nacheinander, bis eine eindeutige Summe gefunden ist:

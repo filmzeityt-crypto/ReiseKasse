@@ -8,7 +8,7 @@
   "use strict";
   var R = window.Reisekasse;
   var appEl = document.getElementById("app");
-  var APP_VERSION = "37";
+  var APP_VERSION = "38";
 
   var ui = {
     view: "home",        // "home" | "trip"
@@ -47,6 +47,11 @@
   }
   function weekday(iso) { try { return new Date(iso + "T12:00:00").getDay(); } catch (e) { return 0; } }
   function daysBetween(a, b) { return Math.round((new Date(b + "T12:00:00") - new Date(a + "T12:00:00")) / 86400000); }
+  function addDays(iso, n) {
+    var d = new Date(iso + "T12:00:00");
+    d.setDate(d.getDate() + n);
+    return d.toISOString().slice(0, 10);
+  }
   function isExpense(e) { return e.kind !== "withdrawal" && e.kind !== "settlement"; }
 
   function icon(name, size, color) {
@@ -114,6 +119,20 @@
     return { total: total, current: cur, left: Math.max(0, daysBetween(today, t.endDate) + 1) };
   }
 
+  // Tageslimit: fest eingestellt oder aus Restbudget / Resttage
+  function dailyLimit(s) {
+    var t = s.trip;
+    if (t.dailyBudget > 0) return { limit: t.dailyBudget, fixed: true };
+    if (!(t.budget > 0) || !t.endDate) return null;
+    var today = R.todayISO();
+    if (today > t.endDate) return null;
+    var spentBefore = 0;
+    s.expenses.forEach(function (e) { if (isExpense(e) && !e.reimbursed && e.date !== today) spentBefore += R.convertExpense(e); });
+    var daysLeft = daysBetween(today < (t.startDate || today) ? t.startDate : today, t.endDate) + 1;
+    if (daysLeft <= 0) return null;
+    return { limit: Math.max(0, (t.budget - spentBefore) / daysLeft), fixed: false };
+  }
+
   function todaySum(s) {
     var t = R.todayISO(), sum = 0;
     s.expenses.forEach(function (e) { if (isExpense(e) && !e.reimbursed && e.date === t) sum += R.convertExpense(e); });
@@ -138,15 +157,17 @@
     }
     var cat = R.catFor(e.category);
     var meta = [];
-    if (e.note) meta.push(esc(cat.label));
+    if (e.note || e.sub) meta.push(esc(e.note && e.sub ? e.sub : e.note ? cat.label : cat.label));
     if (opts && opts.withDate) meta.push(WD[weekday(e.date)] + " " + dDE(e.date));
-    if (e.stayNights > 1) meta.push("Nacht " + (e.stayIndex + 1) + "/" + e.stayNights);
+    if (e.stayNights > 1) meta.push((e.category === "unterkunft" ? "Nacht " : "Tag ") + (e.stayIndex + 1) + "/" + e.stayNights);
     if (e.place) meta.push(esc(e.place));
     var tags = (e.cash ? '<span class="tag cash">bar</span>' : "") + (e.reimbursed ? '<span class="tag refund">erstattet</span>' : "") +
+      (e.prepaid ? '<span class="tag">vorab</span>' : "") + (e.split && e.split.name ? '<span class="tag">mit ' + esc(e.split.name) + "</span>" : "") +
       (e.photoIds && e.photoIds.length ? '<span class="tag">' + icon("image", 12) + e.photoIds.length + "</span>" : "");
-    var conv = e.currency !== base ? '<span>' + money(R.convertExpense(e), base) + "</span>" : "";
+    var shared = e.split && e.split.name;
+    var conv = e.currency !== base || shared ? '<span>' + (shared ? "dein Teil " : "") + money(R.convertExpense(e), base) + "</span>" : "";
     return '<button class="row" data-a="edit" data-id="' + esc(e.id) + '">' + pict(e.category) +
-      '<span class="row-main"><span class="row-title">' + esc(e.note || cat.label) + "</span>" +
+      '<span class="row-main"><span class="row-title">' + esc(e.note || e.sub || cat.label) + "</span>" +
       '<span class="row-meta">' + meta.join(" · ") + tags + "</span></span>" +
       '<span class="row-amt"><b>' + money(e.amount, e.currency) + "</b>" + conv + "</span></button>";
   }
@@ -182,6 +203,7 @@
   function render() {
     var s = R.getState();
     var html;
+    if (locked) { appEl.innerHTML = renderLock(); return; }
     if (!R.isOnboarded()) {
       html = renderOnboarding(s);
     } else if (ui.reportView) {
@@ -236,6 +258,16 @@
       : '<div class="empty" style="margin-bottom:16px"><div class="ob-sign" style="justify-content:center">' +
         '<div style="background:var(--signal)">' + icon("plane", 26, "var(--signal-ink)") + "</div></div>" +
         "<h3>Noch keine Reise</h3><p>Leg eine an — oder übernimm deine Excel-Tabelle.</p></div>";
+    var cmp = trips.filter(function (t) { return t.avgPerDay > 0; });
+    if (cmp.length >= 2) {
+      var mx = Math.max.apply(null, cmp.map(function (t) { return t.avgPerDay; }));
+      body += '<div class="sec"><div class="sec-head"><h2 class="sec-title">Reisen im Vergleich</h2><span class="hint">Ø pro Tag</span></div><div class="card">' +
+        cmp.sort(function (a, b) { return b.avgPerDay - a.avgPerDay; }).map(function (t) {
+          return '<div class="hbar"><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(t.name) + '</span><span class="trk"><i style="width:' + Math.max(2, t.avgPerDay / mx * 100) + '%;background:var(--bar)"></i></span><b>' + money(t.avgPerDay, t.base) + "</b></div>";
+        }).join("") +
+        (cmp.some(function (t) { return t.base !== cmp[0].base; }) ? '<p class="hint" style="margin-top:6px">Achtung: Die Reisen haben unterschiedliche Hauswährungen.</p>' : "") +
+        "</div></div>";
+    }
     body += '<div class="btn-row" style="margin-bottom:12px">' +
       '<button class="btn" data-a="new-trip">' + icon("plus", 20) + " Neue Reise</button></div>" +
       '<label class="btn ghost" style="margin-bottom:22px">' + icon("table", 20) + " Reise aus Excel übernehmen" + excelInput("new") + "</label>";
@@ -306,6 +338,28 @@
       "<div><span>" + dayStat.l + "</span><b>" + dayStat.v + "</b></div></div></div></header>";
   }
 
+  function weekRecap(s) {
+    var today = R.todayISO();
+    var from = addDays(today, -6), prevFrom = addDays(today, -13);
+    var cur = 0, prev = 0, cats = {}, subs = {};
+    s.expenses.forEach(function (e) {
+      if (!isExpense(e) || e.reimbursed || e.prepaid) return;
+      var v = R.convertExpense(e);
+      if (e.date >= from && e.date <= today) {
+        cur += v; cats[e.category] = (cats[e.category] || 0) + v;
+        if (e.sub) subs[e.sub] = (subs[e.sub] || 0) + v;
+      } else if (e.date >= prevFrom && e.date < from) prev += v;
+    });
+    if (!(cur > 0)) return "";
+    var topSub = Object.keys(subs).sort(function (a, b) { return subs[b] - subs[a]; })[0];
+    var topCat = Object.keys(cats).sort(function (a, b) { return cats[b] - cats[a]; })[0];
+    var change = prev > 0 ? Math.round((cur - prev) / prev * 100) : null;
+    return '<div class="sec"><div class="sec-head"><h2 class="sec-title">Letzte 7 Tage</h2><button class="sec-link" data-a="share-image">Als Bild teilen</button></div><div class="card recap">' +
+      '<div class="recap-main"><b class="num">' + money(cur) + "</b>" +
+      (change != null ? '<span class="amp ' + (change > 10 ? "stop" : change < -10 ? "go" : "warn") + '">' + (change > 0 ? "+" : "") + change + " % zur Woche davor</span>" : "") + "</div>" +
+      '<p class="hint" style="margin:6px 0 0">Ø ' + money(cur / 7) + " pro Tag · am meisten für <b>" + esc(topSub || R.catFor(topCat).label) + "</b> (" + money(topSub ? subs[topSub] : cats[topCat]) + ")</p></div></div>";
+  }
+
   function quickActions() {
     return '<div class="quick">' +
       '<label><span class="qi sig">' + icon("scan", 20) + "</span>Bon scannen" + scanInput() + "</label>" +
@@ -339,12 +393,35 @@
         }).join("") + "</div></div>";
     }
 
-    // Heute
+    // Heute mit Ampel
     var todays = s.expenses.filter(function (e) { return e.date === today && e.kind !== "settlement"; });
+    var tsum = todaySum(s), lim = dailyLimit(s), amp = "";
+    if (lim) {
+      var left = lim.limit - tsum, ratio = lim.limit > 0 ? tsum / lim.limit : 2;
+      var cls = ratio < 0.75 ? "go" : ratio <= 1 ? "warn" : "stop";
+      amp = '<span class="amp ' + cls + '">' + (left >= 0 ? "noch " + money(left) : money(-left) + " drüber") + "</span>";
+    }
     html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">Heute</h2>' +
-      (todays.length ? '<span class="num" style="font-weight:700">' + money(todaySum(s)) + "</span>" : "") + "</div>" +
+      (amp || (todays.length ? '<span class="num" style="font-weight:700">' + money(tsum) + "</span>" : "")) + "</div>" +
+      (lim ? '<div class="limit-line"><div class="limit-bar"><i class="' + (tsum > lim.limit ? "over" : tsum > lim.limit * 0.75 ? "warn" : "") + '" style="width:' + Math.min(100, lim.limit > 0 ? tsum / lim.limit * 100 : 100) + '%"></i></div>' +
+        '<span class="hint">' + money(tsum) + " von " + money(lim.limit) + (lim.fixed ? " Tageslimit" : " (Restbudget ÷ Resttage)") + "</span></div>" : "") +
       (todays.length ? '<div class="rows">' + todays.map(function (e) { return entryRow(e); }).join("") + "</div>"
         : '<div class="card hint">Heute noch nichts eingetragen. Tipp unten auf das gelbe +.</div>') + "</div>";
+
+    // Geteilte Ausgaben: wer schuldet wem?
+    var owed = R.splitBalances();
+    if (owed.length) {
+      html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">Offen mit anderen</h2></div><div class="rows">' + owed.map(function (o) {
+        return '<div class="row"><span class="pict" style="background:var(--bar)">' + icon("user", 20, "#fff") + '</span><span class="row-main"><span class="row-title">' + esc(o.name) + "</span>" +
+          '<span class="row-meta">' + (o.amount > 0 ? esc(o.name) + " schuldet dir" : "Du schuldest " + esc(o.name)) + "</span></span>" +
+          '<span class="row-amt"><b style="color:' + (o.amount > 0 ? "var(--good)" : "var(--bad)") + '">' + money(Math.abs(o.amount)) + "</b>" +
+          '<button class="link-btn" data-a="settle" data-name="' + esc(o.name) + '" data-amount="' + o.amount + '">Ausgeglichen</button></span></div>';
+      }).join("") + "</div></div>";
+    }
+
+    // Wochenrückblick
+    var wk = weekRecap(s);
+    if (wk) html += wk;
 
     // Wofür
     var d = R.computeDerived("all", false);
@@ -360,8 +437,11 @@
     }
 
     // Zuletzt
-    var recent = s.expenses.filter(function (e) { return e.date !== today && e.kind !== "settlement"; })
-      .sort(function (a, b) { return a.date !== b.date ? (a.date < b.date ? 1 : -1) : (b.createdAt || 0) - (a.createdAt || 0); }).slice(0, 5);
+    // Verteilte Kosten (Camper, Hotel …) nur einmal zeigen
+    var seenStay = {};
+    var recent = s.expenses.filter(function (e) { return e.date < today && e.kind !== "settlement"; })
+      .sort(function (a, b) { return a.date !== b.date ? (a.date < b.date ? 1 : -1) : (b.createdAt || 0) - (a.createdAt || 0); })
+      .filter(function (e) { if (!e.stayId) return true; if (seenStay[e.stayId]) return false; seenStay[e.stayId] = 1; return true; }).slice(0, 5);
     if (recent.length) {
       html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">Zuletzt</h2><button class="sec-link" data-a="tab" data-tab="list">Alle anzeigen</button></div>' +
         '<div class="rows">' + recent.map(function (e) { return entryRow(e, { withDate: true }); }).join("") + "</div></div>";
@@ -443,11 +523,22 @@
       item("report", "print", "Bericht ansehen / als PDF", "Zum Ausdrucken oder Teilen") +
       item("gallery", "image", "Belege &amp; Fotos", photos + (photos === 1 ? " Foto" : " Fotos")) +
       "</div></div>";
-    html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">Wechselkurse</h2></div><div class="group">' +
-      item("rates", "rate", "Kurse ansehen &amp; anpassen", esc(R.rateStatusText())) + "</div></div>";
+    var st = R.getSettings();
+    html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">Geld &amp; Kurse</h2></div><div class="group">' +
+      item("rates", "rate", "Kurse ansehen &amp; anpassen", esc(R.rateStatusText())) +
+      '<div class="item"><span class="ic">' + icon("wallet", 18) + '</span><span class="grow">Kartengebühr im Ausland<small>Wird bei Kartenzahlungen in Fremdwährung aufgeschlagen</small></span>' +
+      '<input class="inp mini-inp" id="set-fee" type="text" inputmode="decimal" value="' + (st.cardFee > 0 ? String(st.cardFee).replace(".", ",") : "") + '" placeholder="0" aria-label="Kartengebühr in Prozent" /><span class="val">%</span></div>' +
+      "</div></div>";
+    html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">Schneller eintragen</h2></div><div class="group">' +
+      item("favorites", "plus", "Favoriten", (st.favorites || []).length ? (st.favorites || []).length + " gespeichert — 1 Tipp im Eintragen-Fenster" : "Noch keine — beim Eintragen unter Details merken") +
+      '<button class="item" data-a="toggle-geo"><span class="ic">' + icon("pin", 18) + '</span><span class="grow">Standort mitspeichern<small>Für die Routen-Skizze in der Statistik</small></span><span class="switch' + (st.geo ? " on" : "") + '" role="switch" aria-checked="' + !!st.geo + '"></span></button>' +
+      "</div></div>";
+    html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">Teilen</h2></div><div class="group">' +
+      item("share-image", "image", "Reise in Zahlen als Bild", "Für Instagram, WhatsApp oder die Familie") + "</div></div>";
     html += backupGroup();
     html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">App</h2></div>' + themeSeg() + '<div class="group" style="margin-top:10px">' +
       item("profile", "user", "Profil", s.sync.person ? esc(s.sync.person) : "Name festlegen") +
+      item("pin", "shield", "PIN-Sperre", R.getSettings().pinHash ? "An — App fragt beim Öffnen nach der PIN" : "Aus") +
       scannerItem() + item("home", "plane", "Alle Reisen", R.listTrips().length + " Reise" + (R.listTrips().length === 1 ? "" : "n")) + "</div></div>";
     html += '<div class="sec"><div class="group"><button class="item danger" data-a="delete-trip"><span class="ic warn">' + icon("trash", 18) + '</span><span class="grow">Diese Reise löschen</span></button></div></div>';
     html += '<p class="hint" style="text-align:center">TripCash ' + APP_VERSION + " · alles bleibt auf diesem Gerät</p>";
@@ -501,6 +592,9 @@
       case "gallery": return renderGallery();
       case "converter": return renderConverter(s);
       case "profile": return renderProfile(s);
+      case "backup-due": return renderBackupDue();
+      case "pin": return renderPinSheet();
+      case "favorites": return renderFavorites();
       default: return "";
     }
   }
@@ -537,7 +631,8 @@
       mode: mode || "expense", id: null, amt: "", cur: cur,
       cat: lastPick.category && R.catFor(lastPick.category).id === lastPick.category ? lastPick.category : R.CATEGORIES[0].id,
       cash: false, refund: false, note: "", place: "", date: R.todayISO(), checkout: "",
-      details: false, photos: [], scan: null, confirmDel: false
+      details: false, photos: [], scan: null, confirmDel: false,
+      sub: "", prepaid: false, spreadTo: "", charged: "", splitName: "", splitMine: 0.5, splitPaidByMe: true, saveFav: false
     };
     if (entry) {
       qa.id = entry.id;
@@ -547,6 +642,10 @@
       qa.cash = !!entry.cash; qa.refund = !!entry.reimbursed;
       qa.note = entry.note || ""; qa.place = entry.place || "";
       qa.date = entry.checkIn || entry.date; qa.checkout = entry.checkOut || "";
+      qa.sub = entry.sub || ""; qa.prepaid = !!entry.prepaid;
+      qa.charged = entry.charged > 0 ? amountToStr(entry.charged) : "";
+      if (entry.split && entry.split.name) { qa.splitName = entry.split.name; qa.splitMine = entry.split.mine; qa.splitPaidByMe = entry.split.paidByMe !== false; }
+      if (entry.category !== "unterkunft" && entry.checkOut) { qa.spreadTo = addDays(entry.checkOut, -1); qa.checkout = ""; }
       qa.details = true;
     }
     ui.sheet = "add";
@@ -567,7 +666,12 @@
     var v = strToAmount(qa.amt);
     var base = s.trip.baseCurrency;
     if (!(v > 0) || qa.cur === base || !s.rates[qa.cur]) return "&nbsp;";
-    return "≈ " + money(v * s.rates[qa.cur], base);
+    var fee = !qa.cash && !(strToAmount(qa.charged) > 0) ? (R.getSettings().cardFee || 0) : 0;
+    var age = R.ratesAgeDays();
+    var charged = strToAmount(qa.charged);
+    return "≈ " + money(charged > 0 ? charged : v * s.rates[qa.cur] * (1 + fee / 100), base) +
+      (charged > 0 ? " laut Bank" : fee > 0 ? " inkl. " + String(fee).replace(".", ",") + " % Kartengebühr" : "") +
+      (charged > 0 ? "" : age == null ? ' · <span style="color:var(--bad)">Kurs nie aktualisiert</span>' : age > 3 ? ' · <span style="color:var(--bad)">Kurs ' + age + " Tage alt</span>" : "");
   }
 
   function renderAdd(s) {
@@ -592,6 +696,14 @@
       return '<button class="cat' + (qa.cat === c.id ? " on" : "") + '" style="--c:' + R.catColor(c.id) + '" data-a="qa-cat" data-cat="' + c.id + '" role="radio" aria-checked="' + (qa.cat === c.id) + '">' + pict(c.id) + esc(c.label) + "</button>";
     }).join("") + "</div>";
 
+    var subs = withdraw ? "" : '<div class="chips qa-subs" id="qa-subs">' + subChips() + "</div>";
+    var favs = R.getSettings().favorites || [];
+    var favRow = !withdraw && !editing && favs.length && !qa.amt && !qa.scan
+      ? '<div class="chips fav-row" aria-label="Favoriten">' + favs.map(function (f) {
+          return '<button class="chip fav" data-a="fav-use" data-id="' + esc(f.id) + '"><i style="background:' + R.catColor(f.cat) + '"></i>' + esc(f.note || f.sub || R.catFor(f.cat).label) +
+            ' <b>' + money(f.amount, f.cur) + "</b></button>";
+        }).join("") + "</div>" : "";
+
     var keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ",", "0", "del"];
     var pad = '<div class="pad">' + keys.map(function (k) {
       return '<button class="key' + (k === "," || k === "del" ? " soft" : "") + '" data-a="key" data-k="' + k + '" aria-label="' + (k === "del" ? "Löschen" : k) + '">' + (k === "del" ? icon("back", 24) : k) + "</button>";
@@ -614,9 +726,28 @@
           : '<div class="field"><label for="qa-date">Datum</label><input id="qa-date" data-qa="date" type="date" value="' + esc(qa.date) + '" /></div>') +
         (withdraw ? "" :
           '<div class="field"><label for="qa-place">Ort</label><input id="qa-place" data-qa="place" type="text" maxlength="40" placeholder="z. B. Chiang Mai" value="' + esc(qa.place) + '" /></div>' +
+          (stay ? "" : '<div class="field"><label for="qa-spread">Über mehrere Tage verteilen <span class="muted">(z. B. Mietwagen, Camper, SIM)</span></label>' +
+            '<input id="qa-spread" data-qa="spreadTo" type="date" value="' + esc(qa.spreadTo) + '" aria-describedby="qa-spread-hint" />' +
+            '<p class="hint" id="qa-spread-hint" style="margin:4px 2px 0">' + spreadText() + "</p></div>") +
+          (qa.cur !== s.trip.baseCurrency
+            ? '<div class="field"><label for="qa-charged">Laut Bank abgebucht (' + esc(s.trip.baseCurrency) + ', optional)</label><input id="qa-charged" data-qa="charged" type="text" inputmode="decimal" placeholder="z. B. 32,17" value="' + esc(qa.charged) + '" /></div>' : "") +
           '<div class="field"><span class="lbl">Wer zahlt am Ende?</span><div class="seg">' +
           '<button class="' + (!qa.refund ? "on" : "") + '" data-a="qa-refund" data-v="0">Ich selbst</button>' +
           '<button class="' + (qa.refund ? "on" : "") + '" data-a="qa-refund" data-v="1">Wird erstattet</button></div></div>' +
+          '<div class="field"><label for="qa-split">Geteilt mit (optional)</label><input id="qa-split" data-qa="splitName" type="text" maxlength="20" placeholder="Name, z. B. Tom" value="' + esc(qa.splitName) + '" />' +
+          '<div id="qa-split-opts" style="' + (qa.splitName ? "" : "display:none") + '">' +
+          '<div class="seg" style="margin-top:8px">' + [[0.5, "Halbe-halbe"], [1 / 3, "Mein Teil ⅓"], [0.25, "Mein Teil ¼"]].map(function (o) {
+            return '<button class="' + (Math.abs(qa.splitMine - o[0]) < 0.01 ? "on" : "") + '" data-a="qa-split-mine" data-v="' + o[0] + '">' + o[1] + "</button>";
+          }).join("") + "</div>" +
+          '<div class="seg" style="margin-top:6px"><button class="' + (qa.splitPaidByMe ? "on" : "") + '" data-a="qa-split-payer" data-v="1">Ich habe bezahlt</button>' +
+          '<button class="' + (!qa.splitPaidByMe ? "on" : "") + '" data-a="qa-split-payer" data-v="0">Die andere Person</button></div></div></div>' +
+          '<div class="field"><span class="lbl">Fixkosten vor der Reise?</span><div class="seg">' +
+          '<button class="' + (!qa.prepaid ? "on" : "") + '" data-a="qa-prepaid" data-v="0">Unterwegs</button>' +
+          '<button class="' + (qa.prepaid ? "on" : "") + '" data-a="qa-prepaid" data-v="1">Vorab (Flug, Versicherung)</button></div>' +
+          '<p class="hint" style="margin:4px 2px 0">Vorab-Kosten zählen zur Summe, verfälschen aber nicht deinen Tagesschnitt.</p></div>' +
+          (editing ? "" : '<div class="field"><span class="lbl">Als Favorit merken?</span><div class="seg">' +
+            '<button class="' + (!qa.saveFav ? "on" : "") + '" data-a="qa-fav" data-v="0">Nein</button>' +
+            '<button class="' + (qa.saveFav ? "on" : "") + '" data-a="qa-fav" data-v="1">Ja — beim nächsten Mal 1 Tipp</button></div></div>') +
           '<div class="field"><span class="lbl">Fotos &amp; Belege</span><div class="photos" id="qa-photos"></div>' +
           '<label class="btn ghost sm">' + icon("camera", 18) + ' Foto hinzufügen<input type="file" class="photo-input" accept="image/*" multiple hidden /></label></div>') +
         "</div>";
@@ -624,12 +755,26 @@
 
     var del = editing ? '<button class="btn danger sm" data-a="qa-delete" style="margin-top:10px">' + icon("trash", 18) + (qa.confirmDel ? " Wirklich löschen?" : " Löschen") + "</button>" : "";
 
-    var body = scan +
-      '<div class="qa-amount"><div class="qa-value' + (qa.amt ? "" : " empty") + '" id="qa-value" aria-live="polite">' + fmtTyped(qa.amt) + "</div>" +
+    var body = favRow + scan +
+      '<div class="qa-amount"><div class="qa-value' + (qa.amt ? "" : " blank") + '" id="qa-value" aria-live="polite">' + fmtTyped(qa.amt) + "</div>" +
       '<div class="qa-conv" id="qa-conv">' + convText(s) + "</div></div>" + curRow +
-      (withdraw ? "" : cats) + pad + opts + details + del;
+      (withdraw ? "" : cats + subs) + pad + opts + details + del;
     var foot = '<button class="btn" data-a="qa-save">' + icon("check", 20) + (editing ? " Änderungen speichern" : withdraw ? " Abhebung speichern" : " Speichern") + "</button>";
     return sheet(title, body, { full: true, headExtra: headScan, foot: foot });
+  }
+
+  function subChips() {
+    var list = (R.SUBCATS && R.SUBCATS[qa.cat]) || [];
+    return list.map(function (x) {
+      return '<button class="chip' + (qa.sub === x ? " on" : "") + '" data-a="qa-sub" data-v="' + esc(x) + '">' + esc(x) + "</button>";
+    }).join("");
+  }
+
+  function spreadText() {
+    if (!qa.spreadTo || qa.spreadTo <= qa.date) return "Leer lassen = einmalige Ausgabe am Datum oben.";
+    var n = daysBetween(qa.date, qa.spreadTo) + 1;
+    var v = strToAmount(qa.amt);
+    return n + " Tage" + (v > 0 ? " · " + money(v / n, qa.cur) + " pro Tag" : "");
   }
 
   function nightsText() {
@@ -649,11 +794,15 @@
   function updateAmountDom() {
     var s = R.getState();
     var v = document.getElementById("qa-value");
-    if (v) { v.textContent = fmtTyped(qa.amt); v.classList.toggle("empty", !qa.amt); }
+    if (v) { v.textContent = fmtTyped(qa.amt); v.classList.toggle("blank", !qa.amt); }
     var c = document.getElementById("qa-conv");
     if (c) c.innerHTML = convText(s);
     var n = document.getElementById("qa-nights");
     if (n) n.textContent = nightsText();
+    var sp = document.getElementById("qa-spread-hint");
+    if (sp) sp.textContent = spreadText();
+    var so = document.getElementById("qa-split-opts");
+    if (so) so.style.display = qa.splitName ? "" : "none";
   }
 
   function pressKey(k) {
@@ -710,25 +859,39 @@
       else created = R.addWithdrawal({ amount: amount, currency: qa.cur, date: qa.date || R.todayISO(), note: qa.note.trim(), person: s.sync.person || "Ich" });
       label = money(amount, qa.cur) + " in den Geldbeutel";
     } else {
-      var stay = qa.cat === "unterkunft" && qa.date && qa.checkout && qa.checkout > qa.date;
+      var isStayCat = qa.cat === "unterkunft";
+      var checkOut = isStayCat ? (qa.checkout || null) : (qa.spreadTo && qa.spreadTo > qa.date ? addDays(qa.spreadTo, 1) : null);
+      var stay = !!(qa.date && checkOut && checkOut > qa.date);
+      var charged = strToAmount(qa.charged);
+      var splitName = (qa.splitName || "").trim();
       var payload = {
         amount: amount, currency: qa.cur, category: qa.cat, person: s.sync.person || "Ich", shared: true,
-        reimbursed: qa.refund, cash: qa.cash,
-        checkIn: qa.cat === "unterkunft" ? qa.date : null, checkOut: qa.cat === "unterkunft" && qa.checkout ? qa.checkout : null,
+        reimbursed: qa.refund, cash: qa.cash, sub: qa.sub || "", prepaid: qa.prepaid,
+        charged: qa.cur !== s.trip.baseCurrency && charged > 0 ? charged : 0,
+        split: splitName ? { name: splitName, mine: qa.splitMine, paidByMe: qa.splitPaidByMe } : null,
+        checkIn: stay || isStayCat ? qa.date : null, checkOut: checkOut,
         date: qa.date || R.todayISO(), place: qa.place.trim(), note: qa.note.trim()
       };
+      if (!qa.id && qa.saveFav) R.addFavorite({ amount: amount, cur: qa.cur, cat: qa.cat, sub: qa.sub, note: qa.note.trim(), cash: qa.cash });
       var old = qa.id ? findExpense(qa.id) : null;
       if (old && old.stayId) R.replaceStay(old.stayId, payload);
-      else if (old && stay) { R.deleteExpense(old.id); R.addStay(payload); }
+      else if (old && stay) {
+        var keep = old.photoIds || []; old.photoIds = [];
+        R.deleteExpense(old.id);
+        var rs = R.addStay(payload);
+        if (keep.length) R.updateExpense(rs[0].id, { photoIds: keep });
+      }
       else if (old) R.updateExpense(old.id, payload);
       else if (stay) {
         var made = R.addStay(payload);
         qa.photos.forEach(function (u) { R.addPhoto(made[0].id, u); });
         created = { stayId: made[0].stayId };
+        tagLocation(made[0].id);
       } else {
         var e = R.addExpense(payload);
         qa.photos.forEach(function (u) { R.addPhoto(e.id, u); });
         created = { id: e.id };
+        tagLocation(e.id);
       }
       if (!qa.id) saveLastPick(qa.cat, qa.cur);
       label = money(amount, qa.cur) + " · " + R.catFor(qa.cat).label;
@@ -737,6 +900,32 @@
     qa = null;
     ui.sheet = null;
     showToast(wasEdit ? "Geändert: " + label : "Gespeichert: " + label, created);
+    render();
+  }
+
+  // Standort an den Eintrag hängen (nur wenn in den Einstellungen eingeschaltet)
+  function tagLocation(id) {
+    if (!R.getSettings().geo || !navigator.geolocation) return;
+    // Nur Einträge von heute — nachgetragene Ausgaben fanden woanders statt
+    var en = findExpense(id);
+    if (!en || en.date !== R.todayISO()) return;
+    try {
+      navigator.geolocation.getCurrentPosition(function (pos) {
+        R.setLocation(id, pos.coords.latitude, pos.coords.longitude);
+      }, function () {}, { timeout: 10000, maximumAge: 15 * 60000, enableHighAccuracy: false });
+    } catch (e) {}
+  }
+
+  function useFavorite(id) {
+    var f = (R.getSettings().favorites || []).filter(function (x) { return x.id === id; })[0];
+    if (!f) return;
+    var s = R.getState();
+    var cur = s.rates[f.cur] ? f.cur : s.trip.baseCurrency;
+    var e = R.addExpense({ amount: f.amount, currency: cur, category: f.cat, sub: f.sub || "", note: f.note || "", cash: !!f.cash,
+      person: s.sync.person || "Ich", shared: true, date: R.todayISO(), place: "" });
+    tagLocation(e.id);
+    qa = null; ui.sheet = null;
+    showToast("Gespeichert: " + money(f.amount, cur) + " · " + (f.note || R.catFor(f.cat).label), { id: e.id });
     render();
   }
 
@@ -773,6 +962,7 @@
       if (r.date) { qa.date = r.date; found.push(dDE(r.date, true)); }
       if (r.merchant && !qa.note) { qa.note = r.merchant; found.push(r.merchant); }
       if (r.category) qa.cat = r.category;
+      if (r.sub) qa.sub = r.sub;
       qa.scan = r.amount > 0
         ? { state: "done", msg: "<b>Erkannt:</b> " + esc(found.join(" · ")) + '<div class="hint">Kurz prüfen, dann speichern. Der Bon hängt als Foto am Eintrag.</div>' }
         : { state: "err", msg: "Summe nicht gefunden — bitte Betrag eintippen. Das Foto ist trotzdem angehängt." };
@@ -835,7 +1025,8 @@
       '<div class="field"><label for="t-base">Hauswährung</label><select id="t-base">' + curs.map(function (c) {
         return '<option value="' + c + '"' + (c === (t.baseCurrency || "EUR") ? " selected" : "") + ">" + flagFor(c) + " " + c + "</option>";
       }).join("") + "</select></div></div>" +
-      '<p class="hint" style="margin:-4px 2px 16px">Mit Zeitraum und Budget zeigt dir die Übersicht, wie viel du pro Tag noch ausgeben kannst.</p>' +
+      '<div class="field"><label for="t-daily">Tageslimit (optional)</label><input id="t-daily" type="text" inputmode="decimal" placeholder="leer = Restbudget ÷ Resttage" value="' + (t.dailyBudget > 0 ? String(t.dailyBudget).replace(".", ",") : "") + '" /></div>' +
+      '<p class="hint" style="margin:-4px 2px 16px">Mit Zeitraum und Budget zeigt dir die Übersicht jeden Tag mit Ampel, wie viel heute noch drin ist.</p>' +
       '<button class="btn" data-a="trip-save">' + icon("check", 20) + (isNew ? " Reise anlegen" : " Speichern") + "</button>";
     return sheet(isNew ? "Neue Reise" : "Reise bearbeiten", body);
   }
@@ -845,6 +1036,7 @@
     var name = (document.getElementById("t-name").value || "").trim();
     if (!name) { document.getElementById("t-name").focus(); return; }
     var bud = parseFloat(String(document.getElementById("t-budget").value || "").replace(/\./g, "").replace(",", ".")) || 0;
+    var daily = parseFloat(String(document.getElementById("t-daily").value || "").replace(/\./g, "").replace(",", ".")) || 0;
     var base = document.getElementById("t-base").value;
     var start = document.getElementById("t-start").value, end = document.getElementById("t-end").value;
     if (start && end && end < start) { var x = start; start = end; end = x; }
@@ -854,7 +1046,7 @@
     }
     s = R.getState();
     if (base !== s.trip.baseCurrency) rebase(base);
-    R.updateTrip({ name: name, startDate: start || (tripDraft && tripDraft.isNew ? R.todayISO() : ""), endDate: end, budget: bud > 0 ? bud : 0, baseCurrency: base });
+    R.updateTrip({ name: name, startDate: start || (tripDraft && tripDraft.isNew ? R.todayISO() : ""), endDate: end, budget: bud > 0 ? bud : 0, dailyBudget: daily > 0 ? daily : 0, baseCurrency: base });
     if (tripDraft && tripDraft.isNew && base !== "EUR") R.refreshRatesIfNeeded(true).then(function () { render(); });
     tripDraft = null;
     ui.sheet = null;
@@ -931,6 +1123,145 @@
       '<button class="btn" data-a="profile-save">' + icon("check", 20) + " Speichern</button>" +
       '<p class="hint" style="text-align:center;margin-top:12px">TripCash ' + APP_VERSION + " · offline</p>";
     return sheet("Profil & App", body);
+  }
+
+  /* ----- Sicherung fällig ----- */
+
+  function renderBackupDue() {
+    return sheet("Zeit für eine Sicherung", '<div class="notice" style="box-shadow:none;background:var(--card)">' + icon("shield", 26, "var(--bad)") +
+      '<div class="grow"><b>' + esc(backupAgeText()) + '</b><span class="hint">Deine Einträge liegen nur auf diesem Handy. Eine Sicherungsdatei dauert 10 Sekunden — schick sie dir per Mail oder leg sie in iCloud/Google Drive.</span></div></div>' +
+      '<div class="btn-row" style="margin-top:6px"><button class="btn ghost" data-a="backup-later">Später</button><button class="btn" data-a="backup">' + icon("download", 20) + " Jetzt sichern</button></div>");
+  }
+  function maybePromptBackup() {
+    var st = R.getSettings();
+    if (ui.sheet || locked || !backupDue()) return;
+    if (Date.now() - (st.lastBackupPrompt || 0) < 86400000) return;
+    R.setSetting("lastBackupPrompt", Date.now());
+    ui.sheet = "backup-due";
+  }
+
+  /* ----- PIN-Sperre ----- */
+
+  var locked = false, pinEntry = "", pinDraft = null, pinError = "";
+  function hashPin(pin) {
+    var salted = "tripcash:" + pin;
+    if (window.crypto && crypto.subtle && window.TextEncoder) {
+      return crypto.subtle.digest("SHA-256", new TextEncoder().encode(salted)).then(function (buf) {
+        return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
+      });
+    }
+    var h = 0;
+    for (var i = 0; i < salted.length; i++) h = (h * 31 + salted.charCodeAt(i)) | 0;
+    return Promise.resolve("x" + h);
+  }
+  function pinPad(action) {
+    return '<div class="pad pin-pad">' + ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "del"].map(function (k) {
+      if (!k) return "<span></span>";
+      return '<button class="key' + (k === "del" ? " soft" : "") + '" data-a="' + action + '" data-k="' + k + '" aria-label="' + (k === "del" ? "Löschen" : k) + '">' + (k === "del" ? icon("back", 24) : k) + "</button>";
+    }).join("") + "</div>";
+  }
+  function pinDots() {
+    return '<div class="pin-dots" aria-label="' + pinEntry.length + ' von 4 Ziffern">' + [0, 1, 2, 3].map(function (i) { return '<i class="' + (i < pinEntry.length ? "on" : "") + '"></i>'; }).join("") + "</div>";
+  }
+  function renderLock() {
+    return '<div class="ob lock"><div class="ob-stage" style="align-items:center;text-align:center">' +
+      '<div class="boot-mark">' + icon("wallet", 36, "#1C1500") + '</div><h1 style="font-size:30px">TripCash</h1>' +
+      "<p>PIN eingeben</p>" + pinDots() + '<p class="pin-err" role="alert">' + esc(pinError) + "</p></div>" + pinPad("lock-key") + "</div>";
+  }
+  function renderPinSheet() {
+    var has = !!R.getSettings().pinHash;
+    var title = pinDraft === null ? (has ? "PIN ändern oder ausschalten" : "PIN festlegen") : "PIN wiederholen";
+    var body = '<p class="hint" style="text-align:center">' + (pinDraft === null ? "Wähle eine 4-stellige PIN." : "Zur Sicherheit nochmal eingeben.") + "</p>" +
+      pinDots() + '<p class="pin-err" role="alert">' + esc(pinError) + "</p>" + pinPad("pin-key") +
+      (has && pinDraft === null ? '<button class="btn danger sm" data-a="pin-off">PIN-Sperre ausschalten</button>' : "") +
+      '<p class="hint" style="margin-top:12px">Schützt vor neugierigen Blicken. Die Daten selbst sind damit nicht verschlüsselt. PIN vergessen? Dann hilft nur App-Daten löschen und eine Sicherung wiederherstellen.</p>';
+    return sheet(title, body);
+  }
+  function pressPin(k, mode) {
+    if (k === "del") pinEntry = pinEntry.slice(0, -1);
+    else if (pinEntry.length < 4) pinEntry += k;
+    pinError = "";
+    if (pinEntry.length < 4) { render(); return; }
+    var entered = pinEntry;
+    pinEntry = "";
+    if (mode === "lock") {
+      hashPin(entered).then(function (h) {
+        if (h === R.getSettings().pinHash) { locked = false; pinError = ""; maybePromptBackup(); }
+        else pinError = "Falsche PIN";
+        render();
+      });
+      return;
+    }
+    if (pinDraft === null) { pinDraft = entered; render(); return; }
+    if (pinDraft !== entered) { pinDraft = null; pinError = "Die PINs waren unterschiedlich — nochmal."; render(); return; }
+    hashPin(entered).then(function (h) {
+      R.setSetting("pinHash", h);
+      pinDraft = null; ui.sheet = null; showToast("PIN-Sperre ist an"); render();
+    });
+  }
+  var hiddenAt = 0;
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "hidden") hiddenAt = Date.now();
+    else if (R.getSettings().pinHash && hiddenAt && Date.now() - hiddenAt > 60000) { locked = true; pinEntry = ""; render(); }
+  });
+
+  /* ----- Favoriten verwalten ----- */
+
+  function renderFavorites() {
+    var favs = R.getSettings().favorites || [];
+    var body = favs.length ? '<div class="rows">' + favs.map(function (f) {
+      return '<div class="row">' + pict(f.cat) + '<span class="row-main"><span class="row-title">' + esc(f.note || f.sub || R.catFor(f.cat).label) + "</span>" +
+        '<span class="row-meta">' + esc(R.catFor(f.cat).label) + (f.sub ? " · " + esc(f.sub) : "") + (f.cash ? " · bar" : "") + "</span></span>" +
+        '<span class="row-amt"><b>' + money(f.amount, f.cur) + '</b><button class="link-btn" data-a="fav-del" data-id="' + esc(f.id) + '">Entfernen</button></span></div>';
+    }).join("") + "</div>" : '<div class="empty"><h3>Noch keine Favoriten</h3><p>Beim Eintragen unter „Details“ → „Als Favorit merken“. Danach reicht ein Tipp — z. B. für den täglichen Flat White.</p></div>';
+    return sheet("Favoriten", body);
+  }
+
+  /* ----- Reise in Zahlen als Bild ----- */
+
+  function shareImage() {
+    var s = R.getState();
+    var d = R.computeDerived("all", false);
+    var W = 1080, H = 1350;
+    var c = document.createElement("canvas"); c.width = W; c.height = H;
+    var x = c.getContext("2d");
+    var fonts = document.fonts && document.fonts.load ? Promise.all([document.fonts.load('800 120px "Bricolage Grotesque"'), document.fonts.load('600 40px "Hanken Grotesk"')]).catch(function () {}) : Promise.resolve();
+    return fonts.then(function () {
+      var disp = '"Bricolage Grotesque", system-ui, sans-serif', body = '"Hanken Grotesk", system-ui, sans-serif';
+      x.fillStyle = "#0E2240"; x.fillRect(0, 0, W, H);
+      // Rollbahn-Streifen
+      x.fillStyle = "#16305A"; x.fillRect(0, 300, W, 18);
+      x.fillStyle = "rgba(255,255,255,0.35)";
+      for (var i = 40; i < W; i += 60) x.fillRect(i, 307, 32, 4);
+      x.fillStyle = "#A9B8CF"; x.font = "600 40px " + body;
+      x.fillText("Meine Reise in Zahlen", 80, 130);
+      x.fillStyle = "#FFFFFF"; x.font = "800 84px " + disp;
+      x.fillText((s.trip.name || "Meine Reise").slice(0, 22), 80, 230);
+      x.fillStyle = "#A9B8CF"; x.font = "600 38px " + body; x.fillText("Ausgegeben", 80, 420);
+      x.fillStyle = "#FFC629"; x.font = "800 150px " + disp; x.fillText(money(d.totalBase), 76, 560);
+      var stats = [["Ø pro Tag", money(d.avgPerDay)], ["Tage", String(d.dayCount)], ["Ausgaben", String(s.expenses.filter(isExpense).length)]];
+      stats.forEach(function (st, i) {
+        var sx = 80 + i * 320;
+        x.fillStyle = "#A9B8CF"; x.font = "600 34px " + body; x.fillText(st[0], sx, 660);
+        x.fillStyle = "#FFFFFF"; x.font = "700 56px " + disp; x.fillText(st[1], sx, 730);
+      });
+      var cats = d.byCat.slice().sort(function (a, b) { return b.value - a.value; }).slice(0, 5);
+      var max = cats.length ? cats[0].value : 1;
+      cats.forEach(function (ct, i) {
+        var y = 830 + i * 92;
+        x.fillStyle = "#FFFFFF"; x.font = "600 36px " + body; x.fillText(ct.label, 80, y + 30);
+        x.fillStyle = R.catFor(ct.id).color;
+        var bw = Math.max(12, (W - 80 - 360 - 150) * ct.value / max);
+        x.beginPath(); if (x.roundRect) x.roundRect(360, y + 4, bw, 34, [0, 10, 10, 0]); else x.rect(360, y + 4, bw, 34); x.fill();
+        x.fillStyle = "#FFFFFF"; x.font = "700 32px " + disp; x.textAlign = "right"; x.fillText(Math.round(ct.value / d.totalBase * 100) + " %", W - 80, y + 32); x.textAlign = "left";
+      });
+      x.fillStyle = "#FFC629"; x.beginPath(); if (x.roundRect) x.roundRect(80, H - 140, 64, 64, 18); else x.rect(80, H - 140, 64, 64); x.fill();
+      x.strokeStyle = "#1C1500"; x.lineWidth = 4; x.strokeRect(94, H - 122, 36, 28); x.beginPath(); x.moveTo(94, H - 112); x.lineTo(130, H - 112); x.stroke();
+      x.fillStyle = "#FFFFFF"; x.font = "800 44px " + disp; x.fillText("TripCash", 166, H - 92);
+      return new Promise(function (res) { c.toBlob(res, "image/png"); });
+    }).then(function (blob) {
+      return saveFile(blob, (s.trip.name || "Reise").replace(/[^\w\u00C0-\u017F -]/g, "") + " in Zahlen.png");
+    });
   }
 
   /* ----- Galerie ----- */
@@ -1149,7 +1480,7 @@
       case "close": closeSheet(); return;
       case "tab": ui.tab = el.getAttribute("data-tab"); ui.sheet = null; render(); var m = document.getElementById("main"); if (m) m.scrollTop = 0; return;
       case "home": ui.view = "home"; ui.sheet = null; render(); return;
-      case "open-trip": R.switchTrip(el.getAttribute("data-code")); ui.view = "trip"; ui.tab = "overview"; ui.catFilter = null; ui.search = ""; render(); return;
+      case "open-trip": R.switchTrip(el.getAttribute("data-code")); ui.view = "trip"; ui.tab = "overview"; ui.catFilter = null; ui.search = ""; maybePromptBackup(); render(); return;
       case "new-trip": tripDraft = { isNew: true }; ui.sheet = "trip"; render(); setTimeout(function () { var n = document.getElementById("t-name"); if (n) n.focus(); }, 50); return;
       case "edit-trip": tripDraft = { isNew: false }; ui.sheet = "trip"; render(); return;
       case "trip-save": saveTripSheet(); return;
@@ -1159,17 +1490,50 @@
       case "key": pressKey(el.getAttribute("data-k")); return;
       case "qa-cur":
         qa.cur = el.getAttribute("data-cur");
+        if (qa.details) { render(); return; }
         el.parentNode.querySelectorAll(".chip").forEach(function (c) { c.classList.toggle("on", c === el); });
         updateAmountDom(); return;
       case "qa-cat":
         var prevStay = qa.cat === "unterkunft";
+        if (qa.cat !== el.getAttribute("data-cat")) qa.sub = "";
         qa.cat = el.getAttribute("data-cat");
         if ((qa.cat === "unterkunft") !== prevStay && qa.details) { render(); return; }
+        var subsEl = document.getElementById("qa-subs");
+        if (subsEl) subsEl.innerHTML = subChips();
         el.parentNode.querySelectorAll(".cat").forEach(function (c) { c.classList.toggle("on", c === el); c.setAttribute("aria-checked", c === el); });
         return;
-      case "qa-cash": qa.cash = el.getAttribute("data-v") === "1"; el.parentNode.querySelectorAll("button").forEach(function (b) { b.classList.toggle("on", b === el); }); return;
+      case "qa-cash": qa.cash = el.getAttribute("data-v") === "1"; el.parentNode.querySelectorAll("button").forEach(function (b) { b.classList.toggle("on", b === el); }); updateAmountDom(); return;
       case "qa-refund": qa.refund = el.getAttribute("data-v") === "1"; el.parentNode.querySelectorAll("button").forEach(function (b) { b.classList.toggle("on", b === el); }); return;
       case "qa-details": qa.details = !qa.details; render(); return;
+      case "qa-sub":
+        var sv = el.getAttribute("data-v");
+        qa.sub = qa.sub === sv ? "" : sv;
+        el.parentNode.querySelectorAll(".chip").forEach(function (c) { c.classList.toggle("on", c.getAttribute("data-v") === qa.sub); });
+        return;
+      case "qa-prepaid": qa.prepaid = el.getAttribute("data-v") === "1"; el.parentNode.querySelectorAll("button").forEach(function (b) { b.classList.toggle("on", b === el); }); return;
+      case "qa-fav": qa.saveFav = el.getAttribute("data-v") === "1"; el.parentNode.querySelectorAll("button").forEach(function (b) { b.classList.toggle("on", b === el); }); return;
+      case "qa-split-mine": qa.splitMine = parseFloat(el.getAttribute("data-v")); el.parentNode.querySelectorAll("button").forEach(function (b) { b.classList.toggle("on", b === el); }); return;
+      case "qa-split-payer": qa.splitPaidByMe = el.getAttribute("data-v") === "1"; el.parentNode.querySelectorAll("button").forEach(function (b) { b.classList.toggle("on", b === el); }); return;
+      case "backup-later": ui.sheet = null; render(); return;
+      case "pin": pinDraft = null; pinEntry = ""; pinError = ""; ui.sheet = "pin"; render(); return;
+      case "pin-key": pressPin(el.getAttribute("data-k"), "set"); return;
+      case "lock-key": pressPin(el.getAttribute("data-k"), "lock"); return;
+      case "pin-off": R.setSetting("pinHash", ""); ui.sheet = null; showToast("PIN-Sperre ist aus"); render(); return;
+      case "favorites": ui.sheet = "favorites"; render(); return;
+      case "fav-del": R.removeFavorite(el.getAttribute("data-id")); render(); return;
+      case "toggle-geo":
+        var ng = !R.getSettings().geo;
+        R.setSetting("geo", ng);
+        if (ng && navigator.geolocation) { try { navigator.geolocation.getCurrentPosition(function () {}, function () {}, { timeout: 8000 }); } catch (e) {} }
+        render(); return;
+      case "share-image":
+        shareImage().then(function () {}, function () { showToast("Bild konnte nicht erstellt werden"); render(); });
+        return;
+      case "settle":
+        var sn = el.getAttribute("data-name"), sa = parseFloat(el.getAttribute("data-amount"));
+        R.settleWith(sn, sa);
+        showToast("Mit " + sn + " ausgeglichen"); render(); return;
+      case "fav-use": useFavorite(el.getAttribute("data-id")); return;
       case "qa-save": saveQa(); return;
       case "qa-delete":
         if (!qa.confirmDel) { qa.confirmDel = true; el.innerHTML = icon("trash", 18) + " Wirklich löschen?"; return; }
@@ -1222,7 +1586,7 @@
           .catch(function () { showToast("Export fehlgeschlagen — bitte nochmal"); render(); });
         return;
       case "import-go": runImport(); return;
-      case "backup": doBackup(); return;
+      case "backup": if (ui.sheet === "backup-due") ui.sheet = null; doBackup(); return;
       case "prep-scanner": prepScanner(); return;
       case "delete-trip":
         if (el.getAttribute("data-armed") !== "1") {
@@ -1282,6 +1646,10 @@
       calc.from = document.getElementById("c-from").value; calc.to = document.getElementById("c-to").value; saveCalc(); updateCalc();
     } else if (t.getAttribute("data-qa") && qa) {
       qa[t.getAttribute("data-qa")] = t.value; updateAmountDom();
+    } else if (t.id === "set-fee") {
+      var fv = parseFloat(String(t.value).replace(",", ".")) || 0;
+      R.setSetting("cardFee", Math.max(0, Math.min(10, fv)));
+      showToast(fv > 0 ? "Kartengebühr " + String(fv).replace(".", ",") + " % — gilt für neue Einträge" : "Keine Kartengebühr"); render();
     }
   });
 
@@ -1320,6 +1688,7 @@
 
   // Physische Tastatur im Schnell-Eintrag (Desktop)
   document.addEventListener("keydown", function (evt) {
+    if (locked && /^[0-9]$/.test(evt.key)) { pressPin(evt.key, "lock"); return; }
     if (ui.sheet !== "add" || !qa) return;
     var tag = (evt.target.tagName || "").toLowerCase();
     if (tag === "input" || tag === "select" || tag === "textarea") return;
@@ -1463,6 +1832,8 @@
   window.ReisekasseUI = {
     init: function () {
       if (R.activeTripCode() && R.listTrips().length) ui.view = "trip";
+      if (R.getSettings().pinHash) locked = true;
+      if (R.isOnboarded()) maybePromptBackup();
       render(); dismissBoot();
     },
     rerender: function () { if (ui.sheet || ui.photoView || ui.reportView) return; render(); },

@@ -108,6 +108,28 @@
       '<span class="hint"><b style="color:var(--ink)">━</b> ausgegeben</span><span class="hint">┅ Plan, um genau im Budget zu landen</span></div>';
   }
 
+  function routeSketch(pts, conv) {
+    var k = K();
+    var lats = pts.map(function (p) { return p.geo[0]; }), lngs = pts.map(function (p) { return p.geo[1]; });
+    var minLa = Math.min.apply(null, lats), maxLa = Math.max.apply(null, lats), minLo = Math.min.apply(null, lngs), maxLo = Math.max.apply(null, lngs);
+    var midLat = (minLa + maxLa) / 2 * Math.PI / 180;
+    var wSpan = Math.max(0.01, (maxLo - minLo) * Math.cos(midLat)), hSpan = Math.max(0.01, maxLa - minLa);
+    var W = 320, pad = 24, scale = Math.min((W - 2 * pad) / wSpan, 260 / hSpan);
+    var H = Math.max(120, hSpan * scale + 2 * pad);
+    function xy(p) { return [pad + (p.geo[1] - minLo) * Math.cos(midLat) * scale + (W - 2 * pad - wSpan * scale) / 2, pad + (maxLa - p.geo[0]) * scale]; }
+    var maxV = Math.max.apply(null, pts.map(conv));
+    var line = pts.map(function (p, i) { var c = xy(p); return (i ? "L" : "M") + c[0].toFixed(1) + "," + c[1].toFixed(1); }).join("");
+    var seen = {};
+    var dots = pts.map(function (p) {
+      var c = xy(p), r = 3 + 9 * Math.sqrt(conv(p) / maxV);
+      var label = p.place && !seen[p.place] ? (seen[p.place] = 1, '<text x="' + (c[0] + r + 3) + '" y="' + (c[1] + 4) + '">' + k.esc(p.place) + "</text>") : "";
+      return '<circle cx="' + c[0].toFixed(1) + '" cy="' + c[1].toFixed(1) + '" r="' + r.toFixed(1) + '" style="fill:' + window.Reisekasse.catColor(p.category) + ';stroke:var(--card);stroke-width:1.5" data-tip="' +
+        k.esc((p.note || window.Reisekasse.catFor(p.category).label) + " · " + k.dDE(p.date)) + '" data-tip2="' + k.esc(k.money(conv(p))) + '" />' + label;
+    }).join("");
+    return '<svg class="chart route" viewBox="0 0 ' + W + " " + H.toFixed(0) + '" role="img" aria-label="Skizze deiner Route">' +
+      '<path d="' + line + '" fill="none" style="stroke:var(--muted);stroke-width:1.5;stroke-dasharray:3 4" />' + dots + "</svg>";
+  }
+
   function hbars(items, colorFn, valueFmt, action) {
     var k = K();
     var max = Math.max.apply(null, items.map(function (i) { return i.v; }).concat([0.0001]));
@@ -141,7 +163,9 @@
 
     // ---- Tagesreihe (alle Tage von Start bis heute/Ende, auch leere)
     var byDay = {};
-    ex.forEach(function (e) { byDay[e.date] = (byDay[e.date] || 0) + conv(e); });
+    var daily = ex.filter(function (e) { return !e.prepaid; });
+    ex.forEach(function (e) { if (!e.prepaid) byDay[e.date] = (byDay[e.date] || 0) + conv(e); });
+    if (!Object.keys(byDay).length) byDay[ex[0].date] = 0;
     var dates = Object.keys(byDay).sort();
     var start = s.trip.startDate && s.trip.startDate < dates[0] ? s.trip.startDate : dates[0];
     var today = R.todayISO();
@@ -155,7 +179,7 @@
     }
 
     // ---- Kennzahlen
-    var biggest = ex.slice().sort(function (a, b) { return conv(b) - conv(a); })[0];
+    var biggest = (daily.length ? daily : ex).slice().sort(function (a, b) { return conv(b) - conv(a); })[0];
     var topDay = dates.slice().sort(function (a, b) { return byDay[b] - byDay[a]; })[0];
     var spendDays = days.filter(function (x) { return x.v > 0; });
     var cheapDay = spendDays.slice().sort(function (a, b) { return a.v - b.v; })[0];
@@ -173,6 +197,8 @@
       kpi("Günstigster Tag", cheapDay ? k.money(cheapDay.v) : "—", cheapDay ? k.WD[k.weekday(cheapDay.date)] + " " + k.dDE(cheapDay.date, true) : "") +
       kpi("Größte Ausgabe", k.money(conv(biggest)), k.esc(biggest.note || R.catFor(biggest.category).label)) +
       kpi("Ø pro Ausgabe", k.money(d.totalBase / ex.length), (days.length - spendDays.length) + " Tage ohne Ausgaben") +
+      (d.prepaidTotal > 0 ? kpi("Vorab-Fixkosten", k.money(d.prepaidTotal), "Flug, Versicherung … — nicht im Tagesschnitt") +
+        kpi("Unterwegs ausgegeben", k.money(d.totalBase - d.prepaidTotal), "ohne Vorab-Kosten") : "") +
       "</div></div>";
 
     // ---- Budget
@@ -197,10 +223,35 @@
         "filter-cat") +
       '<p class="hint" style="margin-top:6px">Antippen zeigt alle Einträge der Kategorie.</p>');
 
+    // ---- Genauer: Unterkategorien
+    var bySub = {}, subCat = {};
+    ex.forEach(function (e) { if (e.sub) { bySub[e.sub] = (bySub[e.sub] || 0) + conv(e); subCat[e.sub] = e.category; } });
+    var subKeys = Object.keys(bySub).sort(function (a, b) { return bySub[b] - bySub[a]; }).slice(0, 10);
+    if (subKeys.length) {
+      html += section("Genauer hingeschaut", hbars(subKeys.map(function (x) { return { id: x, label: x, v: bySub[x], cat: subCat[x] }; }),
+        function (i) { return R.catColor(i.cat); }, function (i) { return k.money(i.v); }) +
+        '<p class="hint" style="margin-top:6px">Unterkategorien wie Sprit, Supermarkt oder Café — beim Eintragen unter der Kategorie wählbar.</p>');
+    }
+
     // ---- Verlauf
     html += section("Verlauf pro Tag", dailyChart(days, d.avgPerDay) +
       '<p class="hint" style="margin-top:6px">Gelb = teuerster Tag, gestrichelt = dein Schnitt. Balken antippen für Details.</p>' +
       tableToggle("days", days.map(function (x) { return [k.WD[k.weekday(x.date)] + " " + k.dDE(x.date, true), k.money(x.v)]; })));
+
+    // ---- Pro Woche (Montag bis Sonntag)
+    var weeks = {};
+    days.forEach(function (x) {
+      var w = k.weekday(x.date), monday = x.date;
+      var back = (w + 6) % 7;
+      var dd = new Date(x.date + "T12:00:00"); dd.setDate(dd.getDate() - back); monday = dd.toISOString().slice(0, 10);
+      weeks[monday] = (weeks[monday] || 0) + x.v;
+    });
+    var wkKeys = Object.keys(weeks).sort();
+    if (wkKeys.length >= 2) {
+      var wkMax = Math.max.apply(null, wkKeys.map(function (x) { return weeks[x]; }));
+      html += section("Pro Woche", hbars(wkKeys.map(function (x) { return { id: x, label: "ab " + k.dDE(x), v: weeks[x] }; }),
+        function (i) { return i.v === wkMax ? "var(--signal)" : "var(--bar)"; }, function (i) { return k.money(i.v); }));
+    }
 
     // ---- Wochentage (Durchschnitt je Wochentag, Mo zuerst)
     var wdSum = [0, 0, 0, 0, 0, 0, 0], wdCnt = [0, 0, 0, 0, 0, 0, 0];
@@ -247,6 +298,11 @@
     if (places.length) {
       html += section("Nach Ort", hbars(places.map(function (p) { return { id: p, label: p, v: byPlace[p] }; }), function () { return "var(--bar)"; }, function (i) { return k.money(i.v); }));
     }
+
+    // ---- Route (Skizze aus gespeicherten Standorten, keine Landkarte)
+    var geo = ex.filter(function (e) { return e.geo && e.geo.length === 2; }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.createdAt || 0) - (b.createdAt || 0); });
+    if (geo.length >= 2) html += section("Deine Route", routeSketch(geo, conv) +
+      '<p class="hint" style="margin-top:6px">Skizze aus den Standorten deiner Einträge — Kreisgröße = Betrag. Antippen für Details.</p>');
 
     // ---- Top 5
     var top = ex.slice().sort(function (a, b) { return conv(b) - conv(a); }).slice(0, 5);

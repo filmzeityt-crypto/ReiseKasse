@@ -35,7 +35,9 @@
     place: ["ort", "place", "location", "wo", "stadt", "land", "laden", "geschäft", "shop", "city"],
     cash: ["bar", "bezahlt mit", "zahlungsart", "zahlung", "payment", "bezahlt", "karte/bar"],
     reimbursed: ["erstattet", "erstattung", "reimbursed"],
-    rate: ["kurs", "rate", "wechselkurs"]
+    rate: ["kurs", "rate", "wechselkurs"],
+    sub: ["unterkategorie", "subkategorie", "subcategory", "sub category"],
+    prepaid: ["vorab", "fixkosten", "prepaid"]
   };
 
   function norm(v) {
@@ -58,7 +60,7 @@
   function mapHeader(row) {
     var map = {};
     var used = {};
-    var order = ["date", "amount", "currency", "category", "note", "place", "reimbursed", "rate", "cash"];
+    var order = ["date", "sub", "amount", "currency", "category", "note", "place", "reimbursed", "prepaid", "rate", "cash"];
     order.forEach(function (field) {
       var bestCol = -1, bestScore = 0;
       row.forEach(function (cell, ci) {
@@ -308,6 +310,8 @@
         place: String(col("place") == null ? "" : col("place")).trim(),
         cash: map.cash !== undefined ? truthy(col("cash")) : false,
         reimbursed: map.reimbursed !== undefined ? truthy(col("reimbursed")) : false,
+        prepaid: map.prepaid !== undefined ? truthy(col("prepaid")) : false,
+        sub: map.sub !== undefined ? String(col("sub") == null ? "" : col("sub")).trim() : "",
         rate: rate > 0 && cur !== base ? rate : 0
       });
     });
@@ -374,24 +378,27 @@
       // Blatt 1: Ausgaben (älteste zuerst, wie man es in Excel führt)
       var exps = s.expenses.filter(function (e) { return e.kind !== "settlement" && e.kind !== "withdrawal"; })
         .slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.createdAt || 0) - (b.createdAt || 0); });
-      var head = ["Datum", "Kategorie", "Beschreibung", "Ort", "Betrag", "Währung", "Kurs", "Betrag in " + base, "Bezahlt mit", "Erstattet"].map(str);
+      var head = ["Datum", "Kategorie", "Unterkategorie", "Beschreibung", "Ort", "Betrag", "Währung", "Kurs", "Betrag in " + base, "Bezahlt mit", "Erstattet", "Vorab", "Geteilt mit", "Mein Anteil in " + base].map(str);
       var aoa = [head];
       exps.forEach(function (e) {
-        var conv = R.convertExpense(e);
+        var conv = R.convertFull(e);
         aoa.push([
-          dateCell(e.date), str(R.catFor(e.category).label), str(e.note || ""), str(e.place || ""),
+          dateCell(e.date), str(R.catFor(e.category).label), str(e.sub || ""), str(e.note || ""), str(e.place || ""),
           num(Number(e.amount)), str(e.currency),
           { t: "n", v: e.currency === base ? 1 : (e.amount ? conv / e.amount : 0), z: "0.0000##" },
-          num(conv), str(e.cash ? "Bar" : "Karte"), str(e.reimbursed ? "ja" : "")
+          num(conv), str(e.cash ? "Bar" : "Karte"), str(e.reimbursed ? "ja" : ""), str(e.prepaid ? "ja" : ""),
+          str(e.split && e.split.name ? e.split.name : ""), num(R.convertExpense(e))
         ]);
       });
       if (exps.length) {
         var last = exps.length + 1;
         aoa.push([]);
-        aoa.push([str("Summe"), null, null, null, null, null, null,
-          { t: "n", f: "SUM(H2:H" + last + ")", v: exps.reduce(function (t, e) { return t + R.convertExpense(e); }, 0), z: "#,##0.00" }]);
+        aoa.push([str("Summe"), null, null, null, null, null, null, null,
+          { t: "n", f: "SUM(I2:I" + last + ")", v: exps.reduce(function (t, e) { return t + R.convertFull(e); }, 0), z: "#,##0.00" },
+          null, null, null, null,
+          { t: "n", f: "SUM(N2:N" + last + ")", v: exps.reduce(function (t, e) { return t + R.convertExpense(e); }, 0), z: "#,##0.00" }]);
       }
-      X.utils.book_append_sheet(wb, sheetFrom(X, aoa, [12, 13, 32, 18, 12, 9, 10, 14, 11, 10]), "Ausgaben");
+      X.utils.book_append_sheet(wb, sheetFrom(X, aoa, [12, 13, 16, 32, 18, 12, 9, 10, 14, 11, 10, 8, 14, 16]), "Ausgaben");
 
       // Blatt 2: Kategorien
       var d = R.computeDerived("all", true);
