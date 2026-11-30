@@ -8,7 +8,7 @@
   "use strict";
   var R = window.Reisekasse;
   var appEl = document.getElementById("app");
-  var APP_VERSION = "46";
+  var APP_VERSION = "47";
 
   var ui = {
     view: "home",        // "home" | "trip"
@@ -46,6 +46,10 @@
     if (isEn()) return p[2] + "/" + p[1] + (withYear ? "/" + p[0] : "");
     return p[2] + "." + p[1] + "." + (withYear ? p[0] : "");
   }
+  function monthName(ym) {
+    var d = new Date(ym + "-15T12:00:00");
+    try { return d.toLocaleDateString(isEn() ? "en-NZ" : "de-DE", { month: "long", year: "numeric" }); } catch (e) { return ym; }
+  }
   function isEn() { return !!(window.TripCashI18n && window.TripCashI18n.lang() === "en"); }
   function tr(s) { return window.TripCashI18n ? window.TripCashI18n.t(s) : s; }
   // Eigene Texte (Beschreibung, Ort, Namen) nie übersetzen
@@ -60,7 +64,7 @@
   function addDays(iso, n) {
     var d = new Date(iso + "T12:00:00");
     d.setDate(d.getDate() + n);
-    return d.toISOString().slice(0, 10);
+    return window.tcISO(d);
   }
   function isExpense(e) { return e.kind !== "withdrawal" && e.kind !== "settlement"; }
 
@@ -231,6 +235,8 @@
     if (ui.toast) html += '<div class="toast" role="status"><span class="grow">' + esc(ui.toast.text) + "</span>" +
       (ui.toast.undo ? '<button data-a="undo">Rückgängig</button>' : "") + "</div>";
     appEl.innerHTML = html;
+    // Lange Diagramme beim neuesten Tag anzeigen
+    Array.prototype.forEach.call(appEl.querySelectorAll(".chart-scroll[data-end]"), function (el) { el.scrollLeft = el.scrollWidth; });
     afterRender();
   }
 
@@ -663,7 +669,7 @@
       cat: lastPick.category && R.catFor(lastPick.category).id === lastPick.category ? lastPick.category : R.CATEGORIES[0].id,
       cash: false, refund: false, note: "", place: "", date: R.todayISO(), checkout: "",
       details: false, photos: [], scan: null, confirmDel: false,
-      sub: "", prepaid: false, spreadTo: "", charged: "", splitName: "", splitMine: 0.5, splitPaidByMe: true, saveFav: false
+      sub: "", prepaid: false, spreadTo: "", items: [], splitOn: false, charged: "", splitName: "", splitMine: 0.5, splitPaidByMe: true, saveFav: false
     };
     if (entry) {
       qa.id = entry.id;
@@ -717,6 +723,7 @@
       var sc = qa.scan;
       scan += '<div class="scan-state' + (sc.state === "err" ? " err" : "") + '" id="scan-state">' + scanStateHtml(sc) + "</div>";
     }
+    var splitBox = !withdraw && !editing && qa.splitOn ? splitBoxHtml() : "";
 
     var curs = currencyChoices(s);
     var curRow = '<div class="qa-cur" role="radiogroup" aria-label="Währung">' + curs.map(function (c) {
@@ -757,6 +764,7 @@
             '<p class="hint" id="qa-nights" style="margin:-6px 2px 12px">' + nightsText() + "</p>"
           : '<div class="field"><label for="qa-date">Datum</label><input id="qa-date" data-qa="date" type="date" value="' + esc(qa.date) + '" /></div>') +
         (withdraw ? "" :
+          (editing || qa.splitOn ? "" : '<button class="btn ghost sm" data-a="split-on" style="margin:0 0 12px">' + icon("list", 18) + " In mehrere Posten aufteilen</button>") +
           '<div class="field"><label for="qa-place">Ort</label><div class="place-row"><input id="qa-place" data-qa="place" type="text" maxlength="40" placeholder="z. B. Queenstown" value="' + esc(qa.place) + '" />' +
           '<button class="pin-btn' + (qa.geo ? " on" : "") + '" data-a="map-pick" aria-label="Ort auf Karte wählen">' + icon("pin", 20) + "</button></div>" +
           '<p class="hint" style="margin:4px 2px 0">' + (qa.geo ? "Auf der Karte gesetzt ✓" : "Tipp aufs Pin-Symbol, um den Ort auf der Karte zu setzen.") + "</p></div>" +
@@ -791,7 +799,7 @@
 
     var body = favRow + scan +
       '<div class="qa-amount"><div class="qa-value' + (qa.amt ? "" : " blank") + '" id="qa-value" aria-live="polite">' + fmtTyped(qa.amt) + "</div>" +
-      '<div class="qa-conv" id="qa-conv">' + convText(s) + "</div></div>" + curRow +
+      '<div class="qa-conv" id="qa-conv">' + convText(s) + "</div></div>" + curRow + splitBox +
       (withdraw ? "" : cats + subs) + pad + opts + details + del;
     var foot = '<button class="btn" data-a="qa-save">' + icon("check", 20) + (editing ? " Änderungen speichern" : withdraw ? " Abhebung speichern" : " Speichern") + "</button>";
     return sheet(title, body, { full: true, headExtra: headScan, foot: foot });
@@ -809,6 +817,66 @@
     var n = daysBetween(qa.date, qa.spreadTo) + 1;
     var v = strToAmount(qa.amt);
     return n + " Tage" + (v > 0 ? " · " + money(v / n, qa.cur) + " pro Tag" : "");
+  }
+
+  /* ----- Bon aufteilen: mehrere Posten mit eigener Kategorie ----- */
+  function splitBoxHtml() {
+    var catOpts = function (sel) {
+      return R.CATEGORIES.map(function (c) { return '<option value="' + c.id + '"' + (c.id === sel ? " selected" : "") + ">" + esc(c.label) + "</option>"; }).join("");
+    };
+    return '<div class="split-box" id="split-box"><div class="split-head"><b>Aufteilen nach Artikeln</b>' +
+      '<button class="chip" data-a="split-off">Eine Summe</button></div>' +
+      qa.items.map(function (it, i) {
+        return '<div class="split-row" style="--c:' + R.catColor(it.cat) + '">' +
+          '<input type="text" data-split="name" data-i="' + i + '" maxlength="50" value="' + esc(it.name) + '" placeholder="Artikel" translate="no" aria-label="Artikel" />' +
+          '<input type="text" data-split="amt" data-i="' + i + '" inputmode="decimal" value="' + esc(fmtTyped(it.amt)) + '" placeholder="0,00" aria-label="Betrag" />' +
+          '<select data-split="cat" data-i="' + i + '" aria-label="Kategorie">' + catOpts(it.cat) + "</select>" +
+          '<button class="split-x" data-a="split-del" data-i="' + i + '" aria-label="Posten entfernen">×</button>' +
+          (R.SUBCATS[it.cat] ? '<div class="split-subs">' + R.SUBCATS[it.cat].map(function (x) {
+            return '<button class="chip' + (it.sub === x ? " on" : "") + '" data-a="split-sub" data-i="' + i + '" data-v="' + esc(x) + '">' + esc(x) + "</button>";
+          }).join("") + "</div>" : "") +
+          "</div>";
+      }).join("") +
+      '<button class="chip add" data-a="split-add">+ Posten</button>' +
+      '<p class="hint" id="split-sum">' + splitSumText() + "</p></div>";
+  }
+  function splitSum() { return qa.items.reduce(function (a, it) { return a + strToAmount(it.amt); }, 0); }
+  function splitSumText() {
+    var total = strToAmount(qa.amt), sum = splitSum(), rest = Math.round((total - sum) * 100) / 100;
+    if (!(total > 0)) return "Oben die Gesamtsumme eintippen.";
+    if (Math.abs(rest) < 0.01) return '<span style="color:var(--good)">✓ Posten ergeben genau die Summe</span>';
+    if (rest > 0) return "Noch offen: <b>" + money(rest, qa.cur) + "</b> — wird als eigener Posten in der gewählten Kategorie gespeichert.";
+    return '<span style="color:var(--bad)">Posten sind ' + money(-rest, qa.cur) + " mehr als die Summe</span>";
+  }
+  function updateSplitDom() {
+    var el = document.getElementById("split-sum");
+    if (el) el.innerHTML = splitSumText();
+  }
+  function saveSplit(s) {
+    var total = strToAmount(qa.amt);
+    var list = qa.items.map(function (it) { return { name: (it.name || "").trim(), amount: strToAmount(it.amt), cat: it.cat, sub: it.sub || "" }; })
+      .filter(function (it) { return it.amount > 0; });
+    var sum = list.reduce(function (a, it) { return a + it.amount; }, 0);
+    if (!list.length || sum > total + 0.005) return false;
+    var rest = Math.round((total - sum) * 100) / 100;
+    if (rest >= 0.01) list.push({ name: "", amount: rest, cat: qa.cat, sub: qa.sub || "" });
+    var shop = qa.note.trim(), first = null;
+    list.forEach(function (it) {
+      var e = R.addExpense(Object.assign({
+        amount: it.amount, currency: qa.cur, category: it.cat, sub: it.sub, person: s.sync.person || "Ich", shared: true,
+        reimbursed: qa.refund, cash: qa.cash, prepaid: qa.prepaid, charged: 0, split: null,
+        date: qa.date || R.todayISO(), place: qa.place.trim(),
+        note: (shop && it.name ? shop + ": " + it.name : it.name || shop).slice(0, 60)
+      }, qa.geo ? { geo: qa.geo } : {}));
+      if (!first) { first = e; qa.photos.forEach(function (u) { R.addPhoto(e.id, u); }); }
+      tagLocation(e.id);
+    });
+    saveLastPick(qa.cat, qa.cur);
+    var n = list.length;
+    qa = null; ui.sheet = null;
+    showToast("Gespeichert: " + n + " Posten · " + money(total, list.length ? first.currency : ""));
+    render();
+    return true;
   }
 
   function nightsText() {
@@ -835,6 +903,7 @@
     if (n) n.textContent = nightsText();
     var sp = document.getElementById("qa-spread-hint");
     if (sp) sp.textContent = spreadText();
+    if (qa.splitOn) updateSplitDom();
     var so = document.getElementById("qa-split-opts");
     if (so) so.style.display = qa.splitName ? "" : "none";
   }
@@ -888,6 +957,12 @@
       return;
     }
     var created = null, label;
+    if (qa.splitOn && qa.mode !== "withdraw" && !qa.id) {
+      if (saveSplit(s)) return;
+      var sb = document.getElementById("split-sum");
+      if (sb) { sb.classList.remove("shake"); void sb.offsetWidth; sb.classList.add("shake"); }
+      return;
+    }
     if (qa.mode === "withdraw") {
       if (qa.id) R.updateExpense(qa.id, { amount: amount, currency: qa.cur, date: qa.date || R.todayISO(), note: qa.note.trim() });
       else created = R.addWithdrawal({ amount: amount, currency: qa.cur, date: qa.date || R.todayISO(), note: qa.note.trim(), person: s.sync.person || "Ich" });
@@ -1012,6 +1087,11 @@
       }
       if (r.category) qa.cat = r.category;
       if (r.sub) qa.sub = r.sub;
+      if (r.items && r.items.length >= 2) {
+        qa.items = r.items.map(function (it) { return { name: it.name, amt: amountToStr(it.amount), cat: it.category || qa.cat, sub: it.sub || "" }; });
+        qa.splitOn = true;
+        found.push(r.items.length + (isEn() ? " items" : " Artikel"));
+      }
       qa.scan = r.amount > 0
         ? { state: "done", msg: "<b>Erkannt:</b> " + esc(found.join(" · ")) + '<div class="hint">Kurz prüfen, dann speichern. Der Bon hängt als Foto am Eintrag.</div>' }
         : { state: "err", msg: "Summe nicht gefunden — bitte Betrag eintippen. Das Foto ist trotzdem angehängt." };
@@ -1495,6 +1575,9 @@
     });
     return out;
   }
+  var COUNTRY_CUR = { neuseeland: "NZD", australien: "AUD", thailand: "THB", malaysia: "MYR", singapur: "SGD", deutschland: "EUR", österreich: "EUR",
+    usa: "USD", kanada: "CAD", japan: "JPY", indonesien: "IDR", bali: "IDR", vietnam: "VND", fidschi: "FJD", england: "GBP", großbritannien: "GBP",
+    schweiz: "CHF", kambodscha: "USD", philippinen: "PHP", indien: "INR", "sri lanka": "LKR", südafrika: "ZAR", "new zealand": "NZD", australia: "AUD" };
   function wbCountries(rows) {
     var seen = [];
     rows.forEach(function (e) { if (e.country && seen.indexOf(e.country) === -1) seen.push(e.country); });
@@ -1518,6 +1601,11 @@
       d.otherSheets = dailies.length > 1;
     }
     if (!d.cur) d.cur = r.currency || "EUR";
+    // Nur ein Land ausgewählt, Zellen aber in anderer Währung formatiert (z. B. € in einer NZ-Tabelle)?
+    // Dann ist meist die Landeswährung gemeint → vorschlagen, Nutzer kann umstellen.
+    var oneC = wbCountries(wbRows(d));
+    var localCur = oneC.length === 1 ? COUNTRY_CUR[oneC[0].toLowerCase()] : null;
+    if (!d.curTouched) d.cur = localCur && localCur !== (r.currency || "EUR") && s.rates[localCur] ? localCur : (r.currency || "EUR");
     if (d.perCountry == null) d.perCountry = d.target === "new" && wbCountries(wbRows(d)).length > 1;
     var all = splitDuplicates(wbRows(d));
     var rows = all.fresh;
@@ -1547,8 +1635,13 @@
       '<div class="hint">Nicht übernommen: Summen, Tagesbilanzen, Einnahmen und leere Tage.</div></div>' +
       '<div class="field"><span class="lbl">Was übernehmen?</span><div class="group">' + blocks + "</div>" +
       (d.otherSheets ? '<p class="hint" style="margin:6px 2px 0">Mehrere Blätter gefunden — vorausgewählt ist das mit den neuesten Daten. Andere Blätter (z. B. eine frühere Reise) bei Bedarf antippen.</p>' : "") + "</div>" +
-      '<div class="field"><label for="imp-cur">Beträge in der Tabelle sind in</label><select id="imp-cur">' +
-      curs.map(function (c) { return '<option value="' + c + '"' + (c === d.cur ? " selected" : "") + ">" + flagFor(c) + " " + c + "</option>"; }).join("") + "</select></div>" +
+      '<div class="field"><span class="lbl">Beträge in der Tabelle sind in</span><div class="seg">' +
+      [r.currency || "EUR", localCur].filter(function (c, i, a) { return c && a.indexOf(c) === i; }).map(function (c) {
+        return '<button class="' + (c === d.cur ? "on" : "") + '" data-a="imp-cur" data-v="' + c + '">' + flagFor(c) + " " + c + "</button>";
+      }).join("") + "</div>" +
+      (localCur && localCur !== (r.currency || "EUR") ? '<p class="hint" style="margin:6px 2px 0"><span>Die Zellen sind als</span> ' + esc(r.currency || "EUR") + " <span>formatiert, die Reise war aber in</span> <span translate=\"no\">" + esc(oneC[0]) + "</span><span>. Bitte prüfen, welche Währung du eingetippt hast.</span></p>" : "") +
+      '<select id="imp-cur" style="margin-top:8px"><option value="">Andere Währung …</option>' +
+      curs.map(function (c) { return '<option value="' + c + '">' + flagFor(c) + " " + c + "</option>"; }).join("") + "</select></div>" +
       (multi ? '<div class="field"><span class="lbl">Reisen anlegen</span><div class="seg">' +
         '<button class="' + (!d.perCountry ? "on" : "") + '" data-a="imp-split" data-v="0">Eine Reise</button>' +
         '<button class="' + (d.perCountry ? "on" : "") + '" data-a="imp-split" data-v="1">Je Land eine (' + selCountries.length + ")</button></div>" +
@@ -1569,6 +1662,7 @@
     function makeTrip(name, list) {
       if (!list.length) return;
       R.createTrip(name);
+      if (d.cur !== R.getState().trip.baseCurrency && R.getState().rates[d.cur]) { rebase(d.cur); R.updateTrip({ baseCurrency: d.cur }); }
       var rg = wbRange(list);
       R.updateTrip({ startDate: rg.start, endDate: rg.end });
       added += R.importExpenses(list).added;
@@ -1761,6 +1855,14 @@
         qa.sub = qa.sub === sv ? "" : sv;
         el.parentNode.querySelectorAll(".chip").forEach(function (c) { c.classList.toggle("on", c.getAttribute("data-v") === qa.sub); });
         return;
+      case "split-on":
+        qa.splitOn = true;
+        if (!qa.items.length) qa.items = [{ name: "", amt: qa.amt, cat: qa.cat, sub: qa.sub }, { name: "", amt: "", cat: qa.cat, sub: "" }];
+        render(); return;
+      case "split-off": qa.splitOn = false; render(); return;
+      case "split-add": qa.items.push({ name: "", amt: "", cat: qa.cat, sub: "" }); render(); return;
+      case "split-del": qa.items.splice(+el.getAttribute("data-i"), 1); if (!qa.items.length) qa.splitOn = false; render(); return;
+      case "split-sub": (function (it) { var v = el.getAttribute("data-v"); it.sub = it.sub === v ? "" : v; })(qa.items[+el.getAttribute("data-i")]); render(); return;
       case "qa-prepaid": qa.prepaid = el.getAttribute("data-v") === "1"; el.parentNode.querySelectorAll("button").forEach(function (b) { b.classList.toggle("on", b === el); }); return;
       case "qa-fav": qa.saveFav = el.getAttribute("data-v") === "1"; el.parentNode.querySelectorAll("button").forEach(function (b) { b.classList.toggle("on", b === el); }); return;
       case "qa-split-mine": qa.splitMine = parseFloat(el.getAttribute("data-v")); el.parentNode.querySelectorAll("button").forEach(function (b) { b.classList.toggle("on", b === el); }); return;
@@ -1854,6 +1956,7 @@
           .catch(function () { showToast("Export fehlgeschlagen — bitte nochmal"); render(); });
         return;
       case "import-go": runImport(); return;
+      case "imp-cur": if (importDraft) { importDraft.cur = el.getAttribute("data-v"); importDraft.curTouched = true; render(); } return;
       case "imp-block":
         var bid = el.getAttribute("data-id");
         importDraft.sel[bid] = importDraft.sel[bid] === false;
@@ -1914,11 +2017,14 @@
       t.value = "";
       if (file) doRestore(file);
     } else if (t.id === "imp-cur" && importDraft) {
-      importDraft.cur = t.value; render();
+      if (t.value) { importDraft.cur = t.value; importDraft.curTouched = true; } render();
     } else if (t.id === "qa-cur-sel" && t.value) {
       qa.cur = t.value; render();
     } else if (t.id === "c-from" || t.id === "c-to") {
       calc.from = document.getElementById("c-from").value; calc.to = document.getElementById("c-to").value; saveCalc(); updateCalc();
+    } else if (t.getAttribute("data-split") && qa) {
+      var it = qa.items[+t.getAttribute("data-i")];
+      if (it && t.getAttribute("data-split") === "cat") { it.cat = t.value; it.sub = ""; render(); }
     } else if (t.getAttribute("data-qa") && qa) {
       qa[t.getAttribute("data-qa")] = t.value; updateAmountDom();
     } else if (t.id === "set-fee") {
@@ -1934,6 +2040,10 @@
       ui.search = t.value;
       var lb = document.getElementById("list-body");
       if (lb) lb.innerHTML = renderListBody(R.getState());
+    } else if (t.getAttribute("data-split") && qa) {
+      var si = qa.items[+t.getAttribute("data-i")], f = t.getAttribute("data-split");
+      if (si && f === "name") si.name = t.value;
+      if (si && f === "amt") { si.amt = t.value; updateSplitDom(); }
     } else if (t.getAttribute("data-qa") && qa) {
       qa[t.getAttribute("data-qa")] = t.value;
       if (t.getAttribute("data-qa") !== "note" && t.getAttribute("data-qa") !== "place") updateAmountDom();
@@ -2102,7 +2212,7 @@
 
   // Für die Statistik-Seite
   window.TripCashKit = { own: own, tr: tr, isEn: isEn, esc: esc, money: money, icon: icon, pict: pict, flagFor: flagFor, dDE: dDE, weekday: weekday, WD: WD, WD_LONG: WD_LONG,
-    daysBetween: daysBetween, isExpense: isExpense, entryRow: entryRow, tripDays: tripDays };
+    daysBetween: daysBetween, monthName: monthName, isExpense: isExpense, entryRow: entryRow, tripDays: tripDays };
 
   if (window.TripCashStats) window.TripCashStats.scope = function (v) { ui.scope = v; render(); };
 

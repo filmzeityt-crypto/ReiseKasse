@@ -49,7 +49,12 @@
   };
 
   function uid() { return Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8); }
-  function todayISO() { return new Date().toISOString().slice(0, 10); }
+  // Datum als JJJJ-MM-TT in ORTSZEIT (toISOString wäre UTC — in Neuseeland bis 13 Uhr der Vortag)
+  window.tcISO = function (d) {
+    d = d || new Date();
+    return d.getFullYear() + "-" + (d.getMonth() < 9 ? "0" : "") + (d.getMonth() + 1) + "-" + (d.getDate() < 10 ? "0" : "") + d.getDate();
+  };
+  function todayISO() { return window.tcISO(new Date()); }
 
   function fmtMoney(n, currency) {
     try {
@@ -611,7 +616,7 @@
   function addDaysISO(iso, n) {
     var d = new Date(iso + "T12:00:00");
     d.setDate(d.getDate() + n);
-    return d.toISOString().slice(0, 10);
+    return window.tcISO(d);
   }
 
   // Übernachtung über mehrere Nächte: Betrag durch Nächte teilen und

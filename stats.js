@@ -41,34 +41,46 @@
       (open ? '<table class="dtable">' + rows.map(function (r) { return "<tr><td>" + k.esc(r[0]) + "</td><td>" + k.esc(r[1]) + "</td></tr>"; }).join("") + "</table>" : "");
   }
 
-  /* --- Verlauf pro Tag (vertikale Balken + Ø-Linie) --- */
+  /* --- Verlauf pro Tag (vertikale Balken + Ø-Linie) ---
+     Lange Reisen: feste Balkenbreite, seitlich wischbar, startet beim neuesten Tag.
+     Einzelne Ausreißer (z. B. Auto) drücken die Skala nicht platt, sie werden oben gekappt. */
   function dailyChart(days, avg) {
     var k = K();
     var n = days.length;
-    var padL = 34, padB = 22, padT = 10, h = 170;
+    var padL = 34, padB = 22, padT = 16, h = 180;
     var gap = n > 40 ? 3 : n > 15 ? 4 : 8;
-    var bw = Math.max(5, Math.min(28, (300 - padL - 8) / n - gap));
+    var bw = n > 40 ? 7 : Math.max(5, Math.min(28, (300 - padL - 8) / n - gap));
     var w = Math.max(300, padL + n * (bw + gap) + 8);
-    var max = niceMax(Math.max.apply(null, days.map(function (d) { return d.v; }).concat([avg, 1])));
+    var vals = days.map(function (d) { return d.v; }).filter(function (v) { return v > 0; }).sort(function (a, b) { return a - b; });
+    var maxV = vals.length ? vals[vals.length - 1] : 0;
+    var p95 = vals.length ? vals[Math.min(vals.length - 1, Math.floor(vals.length * 0.95))] : 0;
+    var top = maxV > p95 * 2.5 && vals.length >= 10 ? Math.max(p95 * 1.3, avg * 1.2) : maxV;
+    var max = niceMax(Math.max(top, avg, 1));
     var ih = h - padB - padT;
-    function y(v) { return padT + ih - v / max * ih; }
+    function y(v) { return padT + ih - Math.min(v, max) / max * ih; }
     var grid = [0, 0.5, 1].map(function (f) {
       var yy = y(max * f);
       return '<line class="grid" x1="' + padL + '" x2="' + w + '" y1="' + yy + '" y2="' + yy + '" /><text x="' + (padL - 6) + '" y="' + (yy + 4) + '" text-anchor="end">' + short(max * f) + "</text>";
     }).join("");
-    var maxV = Math.max.apply(null, days.map(function (d) { return d.v; }));
-    var step = Math.max(1, Math.ceil(36 / (bw + gap)));
+    var step = Math.max(1, Math.ceil(40 / (bw + gap)));
+    if (n > 40) step = 7; // wöchentliche Beschriftung
     var bars = days.map(function (d, i) {
       var x = padL + 4 + i * (bw + gap);
-      var hh = d.v > 0 ? Math.max(3, ih * d.v / max) : 0;
+      var cut = d.v > max;
+      var hh = d.v > 0 ? Math.max(3, ih * Math.min(d.v, max) / max) : 0;
       var fill = d.v === maxV && d.v > 0 ? "var(--signal)" : "var(--bar)";
       var tip = k.WD[k.weekday(d.date)] + " " + k.dDE(d.date, true);
-      return (hh ? '<path d="' + barPath(x, y(0) - hh, bw, hh, 3) + '" style="fill:' + fill + '" />' : "") +
+      return (hh ? '<path d="' + barPath(x, y(0) - hh, bw, hh, Math.min(3, bw / 2)) + '" style="fill:' + fill + '" />' : "") +
+        (cut ? '<path d="M' + (x - 1) + "," + (padT + 5) + " l" + (bw / 2 + 1) + ",-5 l" + (bw / 2 + 1) + ',5 z" style="fill:var(--signal)" />' : "") +
         '<rect x="' + (x - gap / 2) + '" y="' + padT + '" width="' + (bw + gap) + '" height="' + ih + '" fill="transparent" data-tip="' + k.esc(tip) + '" data-tip2="' + k.esc(k.money(d.v)) + '" />' +
         (i % step === 0 ? '<text x="' + (x + bw / 2) + '" y="' + (h - 6) + '" text-anchor="middle">' + d.date.slice(8, 10) + "." + d.date.slice(5, 7) + "</text>" : "");
     }).join("");
     var avgLine = avg > 0 ? '<line class="avg" x1="' + padL + '" x2="' + w + '" y1="' + y(avg) + '" y2="' + y(avg) + '" /><text x="' + (w - 2) + '" y="' + (y(avg) - 5) + '" text-anchor="end" style="fill:var(--ink);font-weight:600">Ø ' + short(avg) + "</text>" : "";
-    return '<div class="chart-scroll"><svg class="chart" viewBox="0 0 ' + w + " " + h + '" width="' + w + '" height="' + h + '" role="img" aria-label="Ausgaben pro Tag">' + grid + bars + avgLine + "</svg></div>";
+    var wide = w > 300;
+    return '<div class="chart-scroll"' + (wide ? " data-end" : "") + '><svg class="chart" viewBox="0 0 ' + w + " " + h + '" width="' + w + '" height="' + h + '"' +
+      (wide ? ' style="width:' + w + 'px;max-width:none"' : "") + ' role="img" aria-label="Ausgaben pro Tag">' + grid + bars + avgLine + "</svg></div>" +
+      (top < maxV ? '<p class="hint" style="margin-top:4px">▲ = <span>Tag über</span> ' + k.money(max) + " <span>(Balken gekappt, damit der Rest lesbar bleibt)</span></p>" : "") +
+      (wide ? '<p class="hint" style="margin-top:4px">← Wischen für frühere Tage</p>' : "");
   }
 
   /* --- Kumuliert vs. Budget (eine Achse, zwei Linien gleicher Einheit) --- */
@@ -158,7 +170,7 @@
     var days = [];
     for (var i = 0, dt = start; i < 400 && dt <= end; i++) {
       days.push({ date: dt, v: byDay[dt] || 0 });
-      var nd = new Date(dt + "T12:00:00"); nd.setDate(nd.getDate() + 1); dt = nd.toISOString().slice(0, 10);
+      var nd = new Date(dt + "T12:00:00"); nd.setDate(nd.getDate() + 1); dt = window.tcISO(nd);
     }
 
     // ---- Kennzahlen
@@ -226,11 +238,19 @@
     days.forEach(function (x) {
       var w = k.weekday(x.date), monday = x.date;
       var back = (w + 6) % 7;
-      var dd = new Date(x.date + "T12:00:00"); dd.setDate(dd.getDate() - back); monday = dd.toISOString().slice(0, 10);
+      var dd = new Date(x.date + "T12:00:00"); dd.setDate(dd.getDate() - back); monday = window.tcISO(dd);
       weeks[monday] = (weeks[monday] || 0) + x.v;
     });
     var wkKeys = Object.keys(weeks).sort();
-    if (wkKeys.length >= 2) {
+    var months = {};
+    days.forEach(function (x) { var m = x.date.slice(0, 7); months[m] = (months[m] || 0) + x.v; });
+    var moKeys = Object.keys(months).sort();
+    if (wkKeys.length > 16 && moKeys.length >= 2) {
+      var moMax = Math.max.apply(null, moKeys.map(function (x) { return months[x]; }));
+      html += section("Pro Monat", hbars(moKeys.map(function (x) { return { id: x, label: k.monthName(x), v: months[x] }; }),
+        function (i) { return i.v === moMax ? "var(--signal)" : "var(--bar)"; }, function (i) { return k.money(i.v); }) +
+        '<p class="hint" style="margin-top:6px">Ohne Vorab-Kosten. Angefangene Monate zählen nur bis heute.</p>');
+    } else if (wkKeys.length >= 2) {
       var wkMax = Math.max.apply(null, wkKeys.map(function (x) { return weeks[x]; }));
       html += section("Pro Woche", hbars(wkKeys.map(function (x) { return { id: x, label: "ab " + k.dDE(x), v: weeks[x] }; }),
         function (i) { return i.v === wkMax ? "var(--signal)" : "var(--bar)"; }, function (i) { return k.money(i.v); }));
