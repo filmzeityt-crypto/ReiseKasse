@@ -270,7 +270,9 @@
       "Each day row becomes one expense per category (Tank → Transport/Fuel). The day’s note goes on the biggest expense, the place comes from the “Ort” column.",
     "Nichts ausgewählt — schließen": "Nothing selected — close", "Reisen angelegt": "trips created", "Weitere Ausgaben": "Other expenses",
     "Tagesausgaben": "Daily expenses", "Extra Ausgaben": "Extra expenses", "Geteilte Ausgaben": "Shared expenses",
-    "Besondere Anschaffungen": "Special purchases", "Flüge": "Flights", "Rückerstattung": "Refund", "Ausgaben erkannt": "expenses found", "von 4 Ziffern": "of 4 digits", "Ausgabe eintragen ": "Log expense "
+    "Besondere Anschaffungen": "Special purchases",
+    "Anschaffungen vor Reisebeginn → als Vorab-Kosten (nicht im Tagesschnitt)": "purchases before the trip → prepaid costs (not in daily average)",
+    "Mehrere Blätter gefunden — vorausgewählt ist das mit den neuesten Daten. Andere Blätter (z. B. eine frühere Reise) bei Bedarf antippen.": "Several sheets found — the one with the newest data is preselected. Tap other sheets (e.g. an earlier trip) if needed.", "Flüge": "Flights", "Rückerstattung": "Refund", "Ausgaben erkannt": "expenses found", "von 4 Ziffern": "of 4 digits", "Ausgabe eintragen ": "Log expense "
   };
 
   // Wochentage kurz (nur als ganzer Text-Baustein, z. B. "Mo 28.11.")
