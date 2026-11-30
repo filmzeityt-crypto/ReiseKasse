@@ -108,28 +108,6 @@
       '<span class="hint"><b style="color:var(--ink)">━</b> ausgegeben</span><span class="hint">┅ Plan, um genau im Budget zu landen</span></div>';
   }
 
-  function routeSketch(pts, conv) {
-    var k = K();
-    var lats = pts.map(function (p) { return p.geo[0]; }), lngs = pts.map(function (p) { return p.geo[1]; });
-    var minLa = Math.min.apply(null, lats), maxLa = Math.max.apply(null, lats), minLo = Math.min.apply(null, lngs), maxLo = Math.max.apply(null, lngs);
-    var midLat = (minLa + maxLa) / 2 * Math.PI / 180;
-    var wSpan = Math.max(0.01, (maxLo - minLo) * Math.cos(midLat)), hSpan = Math.max(0.01, maxLa - minLa);
-    var W = 320, pad = 24, scale = Math.min((W - 2 * pad) / wSpan, 260 / hSpan);
-    var H = Math.max(120, hSpan * scale + 2 * pad);
-    function xy(p) { return [pad + (p.geo[1] - minLo) * Math.cos(midLat) * scale + (W - 2 * pad - wSpan * scale) / 2, pad + (maxLa - p.geo[0]) * scale]; }
-    var maxV = Math.max.apply(null, pts.map(conv));
-    var line = pts.map(function (p, i) { var c = xy(p); return (i ? "L" : "M") + c[0].toFixed(1) + "," + c[1].toFixed(1); }).join("");
-    var seen = {};
-    var dots = pts.map(function (p) {
-      var c = xy(p), r = 3 + 9 * Math.sqrt(conv(p) / maxV);
-      var label = p.place && !seen[p.place] ? (seen[p.place] = 1, '<text x="' + (c[0] + r + 3) + '" y="' + (c[1] + 4) + '">' + k.esc(p.place) + "</text>") : "";
-      return '<circle cx="' + c[0].toFixed(1) + '" cy="' + c[1].toFixed(1) + '" r="' + r.toFixed(1) + '" style="fill:' + window.Reisekasse.catColor(p.category) + ';stroke:var(--card);stroke-width:1.5" data-tip="' +
-        k.esc((p.note || window.Reisekasse.catFor(p.category).label) + " · " + k.dDE(p.date)) + '" data-tip2="' + k.esc(k.money(conv(p))) + '" />' + label;
-    }).join("");
-    return '<svg class="chart route" viewBox="0 0 ' + W + " " + H.toFixed(0) + '" role="img" aria-label="Skizze deiner Route">' +
-      '<path d="' + line + '" fill="none" style="stroke:var(--muted);stroke-width:1.5;stroke-dasharray:3 4" />' + dots + "</svg>";
-  }
-
   function hbars(items, colorFn, valueFmt, action) {
     var k = K();
     var max = Math.max.apply(null, items.map(function (i) { return i.v; }).concat([0.0001]));
@@ -299,10 +277,14 @@
       html += section("Nach Ort", hbars(places.map(function (p) { return { id: p, label: p, v: byPlace[p] }; }), function () { return "var(--bar)"; }, function (i) { return k.money(i.v); }));
     }
 
-    // ---- Route (Skizze aus gespeicherten Standorten, keine Landkarte)
-    var geo = ex.filter(function (e) { return e.geo && e.geo.length === 2; }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.createdAt || 0) - (b.createdAt || 0); });
-    if (geo.length >= 2) html += section("Deine Route", routeSketch(geo, conv) +
-      '<p class="hint" style="margin-top:6px">Skizze aus den Standorten deiner Einträge — Kreisgröße = Betrag. Antippen für Details.</p>');
+    // ---- Karte (Vorschau; antippen öffnet die große, zoombare Karte)
+    var geoN = ex.filter(function (e) { return e.geo && e.geo.length === 2; }).length;
+    html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">Karte</h2><button class="sec-link" data-a="map-open">Groß öffnen</button></div>' +
+      '<button class="map-box" data-a="map-open" aria-label="Karte groß öffnen"><div id="map-preview" class="map-el"></div>' +
+      '<span class="map-badge">' + k.icon("pin", 16) + (geoN ? geoN + (geoN === 1 ? " Ort" : " Einträge mit Ort") : "Noch keine Orte") + "</span></button>" +
+      '<p class="hint" style="margin:8px 4px 0">' + (geoN < ex.length
+        ? (ex.length - geoN) + " Ausgaben ohne Ort. Standort automatisch speichern: Mehr → Standort mitspeichern. Nachträglich: Eintrag öffnen → Details → Ort auf Karte wählen."
+        : "Alle Ausgaben haben einen Ort.") + "</p></div>";
 
     // ---- Top 5
     var top = ex.slice().sort(function (a, b) { return conv(b) - conv(a); }).slice(0, 5);

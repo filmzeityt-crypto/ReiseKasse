@@ -8,7 +8,7 @@
   "use strict";
   var R = window.Reisekasse;
   var appEl = document.getElementById("app");
-  var APP_VERSION = "38";
+  var APP_VERSION = "39";
 
   var ui = {
     view: "home",        // "home" | "trip"
@@ -203,6 +203,7 @@
   function render() {
     var s = R.getState();
     var html;
+    if (window.TripCashMap) window.TripCashMap.destroy();
     if (locked) { appEl.innerHTML = renderLock(); return; }
     if (!R.isOnboarded()) {
       html = renderOnboarding(s);
@@ -215,6 +216,7 @@
       html = renderTrip(s);
     }
     html += renderSheet(s);
+    if (ui.mapView && !locked) html += renderMapView(s);
     if (ui.photoView) html += renderViewer();
     if (ui.toast) html += '<div class="toast" role="status"><span class="grow">' + esc(ui.toast.text) + "</span>" +
       (ui.toast.undo ? '<button data-a="undo">Rückgängig</button>' : "") + "</div>";
@@ -223,6 +225,7 @@
   }
 
   function afterRender() {
+    mountMaps();
     if (ui.sheet === "add") loadThumbs();
     if (ui.sheet === "gallery") loadGallery();
     if (ui.photoView) {
@@ -364,7 +367,8 @@
     return '<div class="quick">' +
       '<label><span class="qi sig">' + icon("scan", 20) + "</span>Bon scannen" + scanInput() + "</label>" +
       '<button data-a="withdraw"><span class="qi">' + icon("cash", 20) + "</span>Bargeld</button>" +
-      '<button data-a="converter"><span class="qi">' + icon("swap", 20) + "</span>Umrechner</button></div>";
+      '<button data-a="converter"><span class="qi">' + icon("swap", 20) + "</span>Umrechner</button>" +
+      '<button data-a="map-open"><span class="qi">' + icon("pin", 20) + "</span>Karte</button></div>";
   }
 
   function renderOverview(s) {
@@ -531,7 +535,7 @@
       "</div></div>";
     html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">Schneller eintragen</h2></div><div class="group">' +
       item("favorites", "plus", "Favoriten", (st.favorites || []).length ? (st.favorites || []).length + " gespeichert — 1 Tipp im Eintragen-Fenster" : "Noch keine — beim Eintragen unter Details merken") +
-      '<button class="item" data-a="toggle-geo"><span class="ic">' + icon("pin", 18) + '</span><span class="grow">Standort mitspeichern<small>Für die Routen-Skizze in der Statistik</small></span><span class="switch' + (st.geo ? " on" : "") + '" role="switch" aria-checked="' + !!st.geo + '"></span></button>' +
+      '<button class="item" data-a="toggle-geo"><span class="ic">' + icon("pin", 18) + '</span><span class="grow">Standort mitspeichern<small>Zeigt deine Ausgaben auf der Karte</small></span><span class="switch' + (st.geo ? " on" : "") + '" role="switch" aria-checked="' + !!st.geo + '"></span></button>' +
       "</div></div>";
     html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">Teilen</h2></div><div class="group">' +
       item("share-image", "image", "Reise in Zahlen als Bild", "Für Instagram, WhatsApp oder die Familie") + "</div></div>";
@@ -643,6 +647,7 @@
       qa.note = entry.note || ""; qa.place = entry.place || "";
       qa.date = entry.checkIn || entry.date; qa.checkout = entry.checkOut || "";
       qa.sub = entry.sub || ""; qa.prepaid = !!entry.prepaid;
+      qa.geo = entry.geo && entry.geo.length === 2 ? entry.geo.slice() : null;
       qa.charged = entry.charged > 0 ? amountToStr(entry.charged) : "";
       if (entry.split && entry.split.name) { qa.splitName = entry.split.name; qa.splitMine = entry.split.mine; qa.splitPaidByMe = entry.split.paidByMe !== false; }
       if (entry.category !== "unterkunft" && entry.checkOut) { qa.spreadTo = addDays(entry.checkOut, -1); qa.checkout = ""; }
@@ -725,7 +730,9 @@
             '<p class="hint" id="qa-nights" style="margin:-6px 2px 12px">' + nightsText() + "</p>"
           : '<div class="field"><label for="qa-date">Datum</label><input id="qa-date" data-qa="date" type="date" value="' + esc(qa.date) + '" /></div>') +
         (withdraw ? "" :
-          '<div class="field"><label for="qa-place">Ort</label><input id="qa-place" data-qa="place" type="text" maxlength="40" placeholder="z. B. Chiang Mai" value="' + esc(qa.place) + '" /></div>' +
+          '<div class="field"><label for="qa-place">Ort</label><div class="place-row"><input id="qa-place" data-qa="place" type="text" maxlength="40" placeholder="z. B. Queenstown" value="' + esc(qa.place) + '" />' +
+          '<button class="pin-btn' + (qa.geo ? " on" : "") + '" data-a="map-pick" aria-label="Ort auf Karte wählen">' + icon("pin", 20) + "</button></div>" +
+          '<p class="hint" style="margin:4px 2px 0">' + (qa.geo ? "Auf der Karte gesetzt ✓" : "Tipp aufs Pin-Symbol, um den Ort auf der Karte zu setzen.") + "</p></div>" +
           (stay ? "" : '<div class="field"><label for="qa-spread">Über mehrere Tage verteilen <span class="muted">(z. B. Mietwagen, Camper, SIM)</span></label>' +
             '<input id="qa-spread" data-qa="spreadTo" type="date" value="' + esc(qa.spreadTo) + '" aria-describedby="qa-spread-hint" />' +
             '<p class="hint" id="qa-spread-hint" style="margin:4px 2px 0">' + spreadText() + "</p></div>") +
@@ -872,6 +879,7 @@
         checkIn: stay || isStayCat ? qa.date : null, checkOut: checkOut,
         date: qa.date || R.todayISO(), place: qa.place.trim(), note: qa.note.trim()
       };
+      if (qa.geo) payload.geo = qa.geo;
       if (!qa.id && qa.saveFav) R.addFavorite({ amount: amount, cur: qa.cur, cat: qa.cat, sub: qa.sub, note: qa.note.trim(), cash: qa.cash });
       var old = qa.id ? findExpense(qa.id) : null;
       if (old && old.stayId) R.replaceStay(old.stayId, payload);
@@ -906,6 +914,8 @@
   // Standort an den Eintrag hängen (nur wenn in den Einstellungen eingeschaltet)
   function tagLocation(id) {
     if (!R.getSettings().geo || !navigator.geolocation) return;
+    var pre = findExpense(id);
+    if (pre && pre.geo) return; // Ort wurde von Hand gesetzt
     // Nur Einträge von heute — nachgetragene Ausgaben fanden woanders statt
     var en = findExpense(id);
     if (!en || en.date !== R.todayISO()) return;
@@ -1264,6 +1274,45 @@
     });
   }
 
+  /* ----- Karte ----- */
+
+  var mapPickTmp = null;
+  function mapEntries(s, cat) {
+    return s.expenses.filter(function (e) { return isExpense(e) && (!cat || e.category === cat); });
+  }
+  function renderMapView(s) {
+    var pick = ui.mapView === "pick";
+    var cats = R.CATEGORIES.filter(function (c) { return s.expenses.some(function (e) { return e.category === c.id && e.geo; }); });
+    var chips = pick ? "" : '<div class="chips map-chips"><button class="chip' + (!ui.mapCat ? " on" : "") + '" data-a="map-cat" data-cat="">Alle</button>' +
+      cats.map(function (c) { return '<button class="chip' + (ui.mapCat === c.id ? " on" : "") + '" data-a="map-cat" data-cat="' + c.id + '"><i style="background:' + R.catColor(c.id) + '"></i>' + esc(c.label) + "</button>"; }).join("") + "</div>";
+    return '<div class="mapview" role="dialog" aria-label="Karte">' +
+      '<header class="board map-head"><div class="board-top"><button class="board-btn" data-a="map-close" aria-label="Zurück">' + icon("back", 22) + "</button>" +
+      '<div class="grow"><div class="board-title">' + (pick ? "Ort wählen" : "Karte") + '</div><div class="board-sub">' +
+      (pick ? "Tipp auf die Karte, wo die Ausgabe war" : esc(s.trip.name) + " · zum Vergrößern zoomen") + "</div></div></div>" + chips + "</header>" +
+      '<div id="map-full" class="map-el"></div>' +
+      '<div class="map-ctrl"><button data-a="map-zoom" data-d="1" aria-label="Hineinzoomen">' + icon("plus", 22) + '</button><button data-a="map-zoom" data-d="-1" aria-label="Herauszoomen"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M5 12h14"/></svg></button>' +
+      (pick ? "" : '<button data-a="map-fit" aria-label="Alle Orte zeigen">' + icon("grid", 20) + "</button>") +
+      '<button data-a="map-locate" aria-label="Mein Standort">' + icon("pin", 20) + "</button></div>" +
+      (pick ? '<div class="map-foot"><button class="btn ghost" data-a="map-pick-clear">Ort entfernen</button><button class="btn" data-a="map-pick-ok">' + icon("check", 20) + " Übernehmen</button></div>" : "") +
+      "</div>";
+  }
+  function mountMaps() {
+    if (!window.TripCashMap) return;
+    var s = R.getState();
+    var nz = s.trip.baseCurrency === "NZD" || s.expenses.some(function (e) { return e.currency === "NZD"; });
+    var prev = document.getElementById("map-preview");
+    if (prev && !ui.mapView) window.TripCashMap.mount("preview", prev, { entries: mapEntries(s), interactive: false, fitTo: nz ? "nz" : null }).catch(function () {});
+    var full = document.getElementById("map-full");
+    if (!full) return;
+    if (ui.mapView === "pick") {
+      var g = mapPickTmp || (qa && qa.geo);
+      window.TripCashMap.mount("full", full, { entries: [], interactive: true, fitTo: nz ? "nz" : null,
+        picker: { lat: g ? g[0] : null, lng: g ? g[1] : null, onPick: function (lat, lng) { mapPickTmp = [Math.round(lat * 1e4) / 1e4, Math.round(lng * 1e4) / 1e4]; } } }).catch(function () {});
+    } else {
+      window.TripCashMap.mount("full", full, { entries: mapEntries(s, ui.mapCat), interactive: true, fitTo: nz ? "nz" : null }).catch(function () {});
+    }
+  }
+
   /* ----- Galerie ----- */
 
   function renderGallery() {
@@ -1529,6 +1578,19 @@
       case "share-image":
         shareImage().then(function () {}, function () { showToast("Bild konnte nicht erstellt werden"); render(); });
         return;
+      case "map-open": ui.mapView = "view"; ui.mapCat = null; render(); return;
+      case "map-close":
+        if (ui.mapView === "pick") { ui.mapView = null; render(); return; }
+        ui.mapView = null; render(); return;
+      case "map-pick": ui.mapView = "pick"; mapPickTmp = qa && qa.geo ? qa.geo.slice() : null; render(); return;
+      case "map-pick-ok": if (qa && mapPickTmp) qa.geo = mapPickTmp; ui.mapView = null; render(); return;
+      case "map-pick-clear": if (qa) qa.geo = null; mapPickTmp = null; ui.mapView = null; render(); return;
+      case "map-zoom": window.TripCashMap.zoom("full", +el.getAttribute("data-d")); return;
+      case "map-fit": window.TripCashMap.fit("full"); return;
+      case "map-locate": window.TripCashMap.locate("full"); return;
+      case "map-cat":
+        var mc = el.getAttribute("data-cat") || null;
+        ui.mapCat = ui.mapCat === mc ? null : mc; render(); return;
       case "settle":
         var sn = el.getAttribute("data-name"), sa = parseFloat(el.getAttribute("data-amount"));
         R.settleWith(sn, sa);
@@ -1689,6 +1751,7 @@
   // Physische Tastatur im Schnell-Eintrag (Desktop)
   document.addEventListener("keydown", function (evt) {
     if (locked && /^[0-9]$/.test(evt.key)) { pressPin(evt.key, "lock"); return; }
+    if (ui.mapView && evt.key === "Escape") { ui.mapView = null; render(); return; }
     if (ui.sheet !== "add" || !qa) return;
     var tag = (evt.target.tagName || "").toLowerCase();
     if (tag === "input" || tag === "select" || tag === "textarea") return;

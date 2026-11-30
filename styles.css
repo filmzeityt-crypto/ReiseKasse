@@ -570,3 +570,87 @@ label.btn { cursor: pointer; }
 .lock .key.soft { background: transparent; }
 .lock .pin-dots i { border-color: var(--board-muted); }
 .pin-pad .key { height: 56px; }
+
+/* ---------- v39: Karte ---------- */
+:root { --water: #D6E1EC; --land: #F7F9FC; --coast: #8FA3BE; --tile-filter: saturate(0.35) contrast(0.96) brightness(1.03); }
+:root[data-theme="dark"] { --water: #0A1628; --land: #15253D; --coast: #2F4A70; --tile-filter: invert(1) hue-rotate(180deg) saturate(0.3) brightness(0.82) contrast(0.95); }
+
+.map-box { position: relative; display: block; width: 100%; height: 260px; padding: 0; border: none; border-radius: var(--r-md); overflow: hidden; box-shadow: var(--shadow); background: var(--water); cursor: pointer; }
+.map-box .map-el { pointer-events: none; }
+.map-el { width: 100%; height: 100%; background: var(--water); }
+.map-badge {
+  position: absolute; left: 10px; bottom: 10px; z-index: 500; display: inline-flex; align-items: center; gap: 6px;
+  background: var(--board); color: var(--board-ink); font-size: 13px; font-weight: 700; padding: 6px 10px; border-radius: 10px;
+}
+.map-badge svg { stroke: var(--signal); }
+
+.map-el.leaflet-container { background: var(--water); font-family: var(--f-body); }
+.leaflet-container .land { fill: var(--land); fill-opacity: 1; stroke: var(--coast); }
+.leaflet-container .osm { filter: var(--tile-filter); }
+.leaflet-container .route-casing { stroke: var(--board); stroke-opacity: 0.55; fill: none; }
+.leaflet-container .route-line { stroke: var(--signal); stroke-opacity: 1; fill: none; stroke-linecap: round; }
+.leaflet-control-attribution { font-size: 10px; background: color-mix(in srgb, var(--card) 85%, transparent) !important; color: var(--muted); }
+.leaflet-control-attribution a { color: var(--muted); }
+
+.mk-wrap { background: none; border: none; }
+.mk {
+  display: grid; place-items: center; border-radius: 30%; position: relative;
+  box-shadow: 0 0 0 2.5px var(--card), 0 4px 12px -2px rgba(8, 17, 31, 0.5);
+}
+.mk svg { stroke: #fff; }
+.mk-n {
+  position: absolute; top: -7px; right: -7px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px;
+  background: var(--signal); color: var(--signal-ink); font: 800 11.5px/20px var(--f-body); text-align: center;
+  box-shadow: 0 0 0 2px var(--card);
+}
+.mk-pick { width: 28px; height: 28px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: var(--signal); box-shadow: 0 0 0 3px var(--board), 0 6px 14px -4px rgba(0,0,0,.6); }
+
+.mpop .leaflet-popup-content-wrapper { background: var(--card); color: var(--ink); border-radius: 14px; box-shadow: 0 10px 30px -8px rgba(8,17,31,.5); }
+.mpop .leaflet-popup-tip { background: var(--card); }
+.mpop .leaflet-popup-content { margin: 12px 14px; font-size: 13.5px; line-height: 1.35; }
+.mpop a.leaflet-popup-close-button { color: var(--muted); }
+.mp-head b { display: block; font-family: var(--f-display); font-size: 16px; }
+.mp-head span { color: var(--muted); font-size: 12.5px; }
+.mp-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); margin-top: 6px; }
+.mp-row i { width: 9px; height: 9px; border-radius: 3px; flex-shrink: 0; }
+.mp-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-row small { display: block; color: var(--muted); font-size: 11.5px; }
+.mp-row b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mp-more { color: var(--muted); font-size: 12px; padding-top: 4px; }
+
+.mapview { position: absolute; inset: 0; z-index: 35; display: flex; flex-direction: column; background: var(--water); }
+.mapview .map-head { border-radius: 0 0 var(--r-lg) var(--r-lg); padding-bottom: 10px; z-index: 600; }
+.mapview .map-el { flex: 1; margin-top: -24px; }
+.map-chips { margin: 10px -18px 0; padding-left: 18px; padding-right: 18px; }
+.map-chips .chip { background: var(--board-2); border-color: transparent; color: var(--board-ink); }
+.map-chips .chip.on { background: var(--signal); color: var(--signal-ink); }
+.map-ctrl { position: absolute; right: 12px; bottom: calc(env(safe-area-inset-bottom, 0px) + 96px); z-index: 600; display: grid; gap: 8px; }
+.map-ctrl button {
+  width: 46px; height: 46px; border-radius: 14px; border: none; background: var(--board); color: var(--signal);
+  display: grid; place-items: center; box-shadow: 0 6px 18px -6px rgba(8,17,31,.6);
+}
+.map-ctrl button svg { stroke: var(--signal); }
+.map-foot { position: absolute; left: 12px; right: 12px; bottom: calc(env(safe-area-inset-bottom, 0px) + 14px); z-index: 600; display: flex; gap: 8px; }
+.map-foot .btn { box-shadow: 0 8px 20px -8px rgba(8,17,31,.6); }
+.place-row { display: flex; gap: 8px; }
+.place-row input { flex: 1; min-width: 0; }
+.pin-btn { width: 48px; flex-shrink: 0; border: none; border-radius: 12px; background: var(--board); display: grid; place-items: center; }
+.pin-btn svg { stroke: var(--board-muted); }
+.pin-btn.on svg { stroke: var(--signal); }
+
+/* ---------- v39: einheitliche Wegweiser-Schilder ---------- */
+/* Alle Funktions-Symbole = nachtblaues Schild mit gelbem Symbol (wie Flughafen-Beschilderung).
+   Kategorien behalten ihre eigene Farbe (Piktogramm-Kacheln). */
+.quick { grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.quick button, .quick label { padding: 12px 4px 10px; font-size: 12.5px; gap: 7px; }
+.quick .qi, .quick .qi.sig, .item .ic, .item .ic.sig, .ob-feat .qi {
+  background: var(--board); color: var(--signal); border-radius: 11px;
+}
+.quick .qi svg, .item .ic svg, .ob-feat .qi svg { stroke: var(--signal); }
+.quick .qi.sig { background: var(--signal); }
+.quick .qi.sig svg { stroke: var(--signal-ink); }
+.item .ic.warn { background: var(--bad); }
+.item .ic.warn svg { stroke: #fff; }
+.item.danger .ic { background: color-mix(in srgb, var(--bad) 16%, transparent); }
+.item.danger .ic svg { stroke: var(--bad); }
+:root[data-theme="dark"] .quick .qi:not(.sig), :root[data-theme="dark"] .item .ic:not(.warn) { background: var(--board-2); }

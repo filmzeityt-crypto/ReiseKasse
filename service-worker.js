@@ -1,6 +1,6 @@
 // TripCash — Offline-Cache. Bei Änderungen an den App-Dateien CACHE_NAME
 // hochzählen, damit Geräte die neue Version laden statt einer alten Kopie.
-var CACHE_NAME = "tripcash-cache-v38";
+var CACHE_NAME = "tripcash-cache-v39";
 var CORE_ASSETS = [
   "./",
   "./index.html",
@@ -15,8 +15,16 @@ var CORE_ASSETS = [
   "./icon-512.png",
   "./icon-512-maskable.png",
   "./apple-touch-icon.png",
-  "./vendor/xlsx.core.min.js"
+  "./vendor/xlsx.core.min.js",
+  "./map.js",
+  "./vendor/leaflet/leaflet.js",
+  "./vendor/leaflet/leaflet.css",
+  "./vendor/geo/world-land.json",
+  "./vendor/geo/nz.json"
 ];
+// Kartenkacheln, die man sich angesehen hat (für offline), max. ~3000 Stück
+var TILE_CACHE = "tripcash-tiles-v1";
+var TILE_MAX = 3000;
 // Scanner-Dateien (~9 MB) liegen in einem eigenen Cache, der Updates überlebt
 var OCR_CACHE = "tripcash-ocr-v2";
 var FONT_HOSTS = ["fonts.googleapis.com", "fonts.gstatic.com"];
@@ -34,12 +42,21 @@ self.addEventListener("activate", function (event) {
   event.waitUntil(
     caches.keys().then(function (keys) {
       return Promise.all(
-        keys.filter(function (k) { return k !== CACHE_NAME && k !== OCR_CACHE; }).map(function (k) { return caches.delete(k); })
+        keys.filter(function (k) { return k !== CACHE_NAME && k !== OCR_CACHE && k !== TILE_CACHE; }).map(function (k) { return caches.delete(k); })
       );
     })
   );
   self.clients.claim();
 });
+
+var trimCount = 0;
+function trimTiles(cache) {
+  if (++trimCount % 50) return; // nur gelegentlich aufräumen
+  cache.keys().then(function (keys) {
+    var extra = keys.length - TILE_MAX;
+    for (var i = 0; i < extra; i++) cache.delete(keys[i]);
+  });
+}
 
 self.addEventListener("fetch", function (event) {
   var req = event.request;
@@ -47,6 +64,24 @@ self.addEventListener("fetch", function (event) {
   var url = new URL(req.url);
   var sameOrigin = url.origin === self.location.origin;
   var isFont = FONT_HOSTS.indexOf(url.hostname) !== -1;
+
+  // OpenStreetMap-Kacheln: erst Cache, sonst Netz (und merken)
+  if (url.hostname === "tile.openstreetmap.org") {
+    event.respondWith(
+      caches.open(TILE_CACHE).then(function (cache) {
+        return cache.match(req).then(function (hit) {
+          if (hit) return hit;
+          return fetch(req).then(function (res) {
+            if (res && (res.ok || res.type === "opaque")) {
+              cache.put(req, res.clone()).then(function () { trimTiles(cache); });
+            }
+            return res;
+          });
+        });
+      })
+    );
+    return;
+  }
 
   // Wechselkurs-APIs u. Ä. nie cachen — die App speichert die Kurse selbst.
   if (!sameOrigin && !isFont) return;

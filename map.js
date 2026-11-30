@@ -123,6 +123,18 @@
       });
       map.attributionControl.setPrefix(false);
 
+      var groups = groupEntries(opts.entries || []);
+      var maxTotal = Math.max.apply(null, groups.map(function (g) { return g.total; }).concat([1]));
+      var pts = groups.map(function (g) { return [g.lat, g.lng]; });
+      function fit() {
+        if (opts.picker && opts.picker.lat != null) { map.setView([opts.picker.lat, opts.picker.lng], 13); return; }
+        if (pts.length === 1) { map.setView(pts[0], 12); return; }
+        if (pts.length > 1) { map.fitBounds(L.latLngBounds(pts), { padding: [40, 40], maxZoom: 14 }); return; }
+        if (opts.fitTo === "nz") map.fitBounds([[-47.5, 166], [-34, 178.8]], { padding: [10, 10] });
+        else map.setView([20, 10], 2);
+      }
+      fit(); // Ausschnitt MUSS vor dem Hinzufügen von Linien/Flächen stehen
+
       // Offline-Grundkarte
       L.geoJSON(geo.world, { style: { className: "land", weight: 0.6 }, interactive: false }).addTo(map);
       L.geoJSON(geo.nz, { style: { className: "land", weight: 0.8 }, interactive: false }).addTo(map);
@@ -132,10 +144,6 @@
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
         errorTileUrl: "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="
       }).addTo(map);
-
-      var groups = groupEntries(opts.entries || []);
-      var maxTotal = Math.max.apply(null, groups.map(function (g) { return g.total; }).concat([1]));
-      var pts = groups.map(function (g) { return [g.lat, g.lng]; });
 
       // Route: dunkle Kontur + gelbe gestrichelte Linie
       if (pts.length > 1) {
@@ -158,16 +166,8 @@
         });
       }
 
-      function fit() {
-        if (opts.picker && opts.picker.lat != null) { map.setView([opts.picker.lat, opts.picker.lng], 13); return; }
-        if (pts.length === 1) { map.setView(pts[0], 12); return; }
-        if (pts.length > 1) { map.fitBounds(L.latLngBounds(pts), { padding: [40, 40], maxZoom: 14 }); return; }
-        if (opts.fitTo === "nz") map.fitBounds([[-47.5, 166], [-34, 178.8]], { padding: [10, 10] });
-        else map.setView([20, 10], 2);
-      }
-      fit();
       maps[id] = { map: map, fit: fit, count: groups.length };
-      setTimeout(function () { map.invalidateSize(); }, 60);
+      setTimeout(function () { map.invalidateSize(); fit(); }, 80);
       return maps[id];
     });
   }
