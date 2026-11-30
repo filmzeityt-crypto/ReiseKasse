@@ -8,7 +8,7 @@
   "use strict";
   var R = window.Reisekasse;
   var appEl = document.getElementById("app");
-  var APP_VERSION = "47";
+  var APP_VERSION = "48";
 
   var ui = {
     view: "home",        // "home" | "trip"
@@ -563,7 +563,7 @@
     html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">App</h2></div>' + themeSeg() + '<div style="margin-top:8px">' + langSeg() + "</div>" + '<div class="group" style="margin-top:10px">' +
       item("profile", "user", "Profil", s.sync.person ? esc(s.sync.person) : "Name festlegen") +
       item("pin", "shield", "PIN-Sperre", R.getSettings().pinHash ? "An — App fragt beim Öffnen nach der PIN" : "Aus") +
-      scannerItem() + item("home", "plane", "Alle Reisen", R.listTrips().length + " Reise" + (R.listTrips().length === 1 ? "" : "n")) + "</div></div>";
+      scannerItem() + item("news", "rate", "Was ist neu?", (isEn() ? "Version " + APP_VERSION + " — all changes" : "Version " + APP_VERSION + " — alle Neuerungen")) + item("home", "plane", "Alle Reisen", R.listTrips().length + " Reise" + (R.listTrips().length === 1 ? "" : "n")) + "</div></div>";
     html += '<div class="sec"><div class="group"><button class="item danger" data-a="delete-trip"><span class="ic warn">' + icon("trash", 18) + '</span><span class="grow">Diese Reise löschen</span></button></div></div>';
     html += '<p class="hint" style="text-align:center">TripCash ' + APP_VERSION + " · alles bleibt auf diesem Gerät</p>";
     return html;
@@ -627,6 +627,7 @@
       case "backup-due": return renderBackupDue();
       case "pin": return renderPinSheet();
       case "favorites": return renderFavorites();
+      case "news": return renderNews();
       default: return "";
     }
   }
@@ -1255,6 +1256,52 @@
     return sheet("Profil & App", body);
   }
 
+  /* ----- Was ist neu? (einmal nach jedem Update) ----- */
+  // Neueste Version oben. Texte direkt zweisprachig, "todo" = was der Nutzer selbst tun sollte.
+  var NEWS = [
+    { v: "48", date: "2026-11-30", items: [
+      { ic: "✦", de: ["Was ist neu?", "Nach jedem Update zeigt TripCash einmal kurz, was sich geändert hat. Nachlesen unter Mehr → Was ist neu?"],
+                 en: ["What's new?", "After every update TripCash shows once what changed. Read it again under More → What's new?"] }
+    ] },
+    { v: "47", date: "2026-11-30", items: [
+      { ic: "📅", todo: true, de: ["Datum stimmt jetzt in Neuseeland", "Vorher bekamen Einträge vor 13 Uhr den Vortag und Excel-Daten rutschten einen Tag zurück. Bitte die Excel-Reise löschen und neu importieren."],
+                              en: ["Dates are now right in New Zealand", "Entries before 1 pm used to get the previous day and Excel dates slipped back one day. Please delete the Excel trip and import it again."] },
+      { ic: "🧾", de: ["Bon nach Artikeln aufteilen", "Der Scanner erkennt die einzelnen Artikel. Jeder bekommt seine eigene Kategorie, z. B. Gaskartusche → Ausrüstung, Sonnenbrille → Kleidung."],
+                 en: ["Split a receipt by item", "The scanner finds the single items. Each gets its own category, e.g. gas canister → gear, sunglasses → clothing."] },
+      { ic: "💱", de: ["Excel-Import in NZ$", "Ist die Tabelle aus einem Land, schlägt der Import dessen Währung vor, auch wenn die Zellen als € formatiert sind."],
+                 en: ["Excel import in NZ$", "If the sheet is from one country, the import suggests its currency, even if the cells are formatted as €."] },
+      { ic: "📊", de: ["Statistik für lange Reisen", "Die Tageskurve lässt sich wischen, Ausreißer werden gekappt, dazu kommt „Pro Monat“."],
+                 en: ["Stats for long trips", "The daily chart scrolls, outliers are capped, plus a new “Per month” view."] }
+    ] }
+  ];
+  function newsItemsHtml(rel) {
+    return rel.items.map(function (it) {
+      var t = isEn() ? it.en : it.de;
+      return '<div class="news-item' + (it.todo ? " todo" : "") + '" translate="no"><span class="news-ic">' + it.ic + "</span><div><b>" + esc(t[0]) + "</b><p>" + esc(t[1]) + "</p>" +
+        (it.todo ? '<span class="news-todo">' + (isEn() ? "Please do" : "Bitte erledigen") + "</span>" : "") + "</div></div>";
+    }).join("");
+  }
+  function renderNews() {
+    var cur = NEWS[0], prev = NEWS.slice(1);
+    var seen = ui.newsFrom || "";
+    // Alles zeigen, was seit der zuletzt gesehenen Version dazukam
+    var fresh = NEWS.filter(function (r) { return !seen || +r.v > +seen; });
+    if (!fresh.length) fresh = [cur];
+    var body = '<div class="news-hero"><span class="news-badge">TripCash ' + esc(APP_VERSION) + "</span><h3>" + (isEn() ? "Fresh update" : "Frisch aktualisiert") + "</h3></div>" +
+      fresh.map(function (r, i) { return (i ? '<div class="news-ver">' + (isEn() ? "Version " : "Version ") + esc(r.v) + "</div>" : "") + newsItemsHtml(r); }).join("") +
+      (ui.newsAll ? prev.filter(function (r) { return fresh.indexOf(r) === -1; }).map(function (r) { return '<div class="news-ver">Version ' + esc(r.v) + "</div>" + newsItemsHtml(r); }).join("") : "");
+    return sheet("Was ist neu?", body, { foot: '<button class="btn" data-a="news-ok">' + icon("check", 20) + " Alles klar</button>" });
+  }
+  function maybeShowNews() {
+    var st = R.getSettings();
+    if (!R.isOnboarded()) { R.setSetting("seenVersion", APP_VERSION); return; }
+    if (st.seenVersion === APP_VERSION || ui.sheet || locked) return;
+    ui.newsFrom = st.seenVersion || "46";
+    ui.newsAll = false;
+    R.setSetting("seenVersion", APP_VERSION);
+    ui.sheet = "news";
+  }
+
   /* ----- Sicherung fällig ----- */
 
   function renderBackupDue() {
@@ -1346,7 +1393,7 @@
     pinEntry = "";
     if (mode === "lock") {
       hashPin(entered).then(function (h) {
-        if (h === R.getSettings().pinHash) { locked = false; pinError = ""; maybePromptBackup(); }
+        if (h === R.getSettings().pinHash) { locked = false; pinError = ""; maybeShowNews(); maybePromptBackup(); }
         else pinError = "Falsche PIN";
         render();
       });
@@ -1934,6 +1981,8 @@
         render(); return;
       case "gallery": ui.sheet = "gallery"; render(); return;
       case "rates": ui.sheet = "rates"; render(); return;
+      case "news": ui.sheet = "news"; ui.newsFrom = ""; ui.newsAll = true; ui.newsFrom = String(+APP_VERSION - 1); render(); return;
+      case "news-ok": ui.sheet = null; render(); return;
       case "rates-refresh":
         el.disabled = true;
         R.refreshRatesIfNeeded(true).then(function () { render(); });
@@ -2223,6 +2272,7 @@
       if (window.TripCashMap && window.TripCashMap.loadPlaces) window.TripCashMap.loadPlaces().then(function () { if (ui.tab === "stats" && !ui.sheet) render(); }).catch(function () {});
       if (R.activeTripCode() && R.listTrips().length) ui.view = "trip";
       if (R.getSettings().pinHash) locked = true;
+      maybeShowNews();
       if (R.isOnboarded()) maybePromptBackup();
       render(); dismissBoot();
     },
