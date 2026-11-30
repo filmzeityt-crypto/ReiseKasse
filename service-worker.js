@@ -1,6 +1,6 @@
 // TripCash — Offline-Cache. Bei Änderungen an den App-Dateien CACHE_NAME
 // hochzählen, damit Geräte die neue Version laden statt einer alten Kopie.
-var CACHE_NAME = "tripcash-cache-v43";
+var CACHE_NAME = "tripcash-cache-v44";
 var CORE_ASSETS = [
   "./",
   "./index.html",
@@ -34,7 +34,8 @@ var FONT_HOSTS = ["fonts.googleapis.com", "fonts.gstatic.com"];
 self.addEventListener("install", function (event) {
   event.waitUntil(
     caches.open(CACHE_NAME).then(function (cache) {
-      return cache.addAll(CORE_ASSETS);
+      // cache: "reload" = am HTTP-Cache von GitHub Pages (bis 10 Min.) vorbei, immer frische Dateien
+      return cache.addAll(CORE_ASSETS.map(function (u) { return new Request(u, { cache: "reload" }); }));
     })
   );
   self.skipWaiting();
@@ -95,6 +96,26 @@ self.addEventListener("fetch", function (event) {
         return hit || fetch(req).then(function (res) {
           if (res && res.ok) { var c = res.clone(); caches.open(OCR_CACHE).then(function (cache) { cache.put(req, c); }); }
           return res;
+        });
+      })
+    );
+    return;
+  }
+
+  // App-Dateien (Seite, JS, CSS, Manifest): mit Internet immer die neueste Version,
+  // offline aus dem Speicher. Große, unveränderliche Dateien (vendor/) weiter aus dem Speicher.
+  var isAppFile = sameOrigin && (req.mode === "navigate" || /\/(index\.html)?$|\.(js|css|json)$/.test(url.pathname)) && url.pathname.indexOf("/vendor/") === -1;
+  if (isAppFile) {
+    event.respondWith(
+      fetch(req, { cache: "no-cache" }).then(function (res) {
+        if (res && res.ok) {
+          var copy = res.clone();
+          caches.open(CACHE_NAME).then(function (cache) { cache.put(req, copy); });
+        }
+        return res;
+      }).catch(function () {
+        return caches.match(req, { ignoreSearch: true }).then(function (hit) {
+          return hit || caches.match("./index.html");
         });
       })
     );

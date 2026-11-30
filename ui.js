@@ -8,7 +8,7 @@
   "use strict";
   var R = window.Reisekasse;
   var appEl = document.getElementById("app");
-  var APP_VERSION = "43";
+  var APP_VERSION = "44";
 
   var ui = {
     view: "home",        // "home" | "trip"
