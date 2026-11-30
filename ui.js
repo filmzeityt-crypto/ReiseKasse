@@ -8,7 +8,7 @@
   "use strict";
   var R = window.Reisekasse;
   var appEl = document.getElementById("app");
-  var APP_VERSION = "40";
+  var APP_VERSION = "41";
 
   var ui = {
     view: "home",        // "home" | "trip"
@@ -380,7 +380,8 @@
         "<h3>Los geht’s</h3><p>Trag deine erste Ausgabe ein — Betrag tippen, Kategorie antippen, fertig.</p>" +
         '<div class="stack"><button class="btn" data-a="add">' + icon("plus", 20) + " Erste Ausgabe eintragen</button>" +
         '<label class="btn ghost">' + icon("scan", 20) + " Kassenbon scannen" + scanInput() + "</label>" +
-        '<label class="btn ghost">' + icon("table", 20) + " Aus Excel importieren" + excelInput("current") + "</label></div></div>";
+        '<label class="btn ghost">' + icon("table", 20) + " Aus Excel importieren" + excelInput("current") + "</label>" +
+        '<button class="btn ghost" data-a="map-open">' + icon("pin", 20) + " Karte ansehen</button></div></div>";
     }
     var html = quickActions();
     var today = R.todayISO();
@@ -526,6 +527,7 @@
       '<button class="item" data-a="export-xlsx"><span class="ic sig">' + icon("download", 18) + '</span><span class="grow">Als Excel-Datei exportieren<small>Ausgaben, Kategorien, pro Tag — fertig formatiert</small></span>' + icon("chev", 18) + "</button>" +
       itemLabel("upload", "Aus Excel importieren", ".xlsx, .xls oder .csv in diese Reise", excelInput("current")) +
       item("report", "print", "Bericht ansehen / als PDF", "Zum Ausdrucken oder Teilen") +
+      item("map-open", "pin", "Karte", "Ausgaben auf der Karte — auch zum Vorladen für offline") +
       item("gallery", "image", "Belege &amp; Fotos", photos + (photos === 1 ? " Foto" : " Fotos")) +
       "</div></div>";
     var st = R.getSettings();
@@ -1336,7 +1338,8 @@
   function mountMaps() {
     if (!window.TripCashMap) return;
     var s = R.getState();
-    var nz = s.trip.baseCurrency === "NZD" || s.expenses.some(function (e) { return e.currency === "NZD"; });
+    var nz = s.trip.baseCurrency === "NZD" || /neuseeland|new\s*zealand|\bnz\b|aotearoa/i.test(s.trip.name || "") ||
+      s.expenses.some(function (e) { return e.currency === "NZD"; });
     var prev = document.getElementById("map-preview");
     if (prev && !ui.mapView) window.TripCashMap.mount("preview", prev, { entries: mapEntries(s), interactive: false, fitTo: nz ? "nz" : null }).catch(function () {});
     var full = document.getElementById("map-full");
