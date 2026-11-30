@@ -152,11 +152,11 @@
 
   var CAT_WORDS = {
     unterkunft: ["unterkunft", "hotel", "hostel", "airbnb", "übernachtung", "uebernachtung", "zimmer", "camping", "accommodation", "resort", "pension", "guesthouse", "gästehaus", "bungalow", "homestay", "lodge"],
-    transport: ["transport", "taxi", "grab", "uber", "bolt", "bus", "bahn", "zug", "train", "flug", "flight", "fähre", "faehre", "ferry", "boot", "roller", "scooter", "mietwagen", "benzin", "tanken", "sprit", "maut", "parken", "tuk", "metro", "u-bahn", "ubahn", "fahrt", "transfer", "visum", "visa"],
+    transport: ["rego", "wof", "carjam", "auto", "repairs", "repair", "werkstatt", "reifen", "tyre", "battery", "fuel cap", "aa-member", "parken", "parking", "transport", "taxi", "grab", "uber", "bolt", "bus", "bahn", "zug", "train", "flug", "flight", "fähre", "faehre", "ferry", "boot", "roller", "scooter", "mietwagen", "benzin", "tanken", "sprit", "maut", "parken", "tuk", "metro", "u-bahn", "ubahn", "fahrt", "transfer", "visum", "visa"],
     essen: ["essen", "food", "restaurant", "café", "cafe", "kaffee", "coffee", "frühstück", "fruehstueck", "mittag", "abendessen", "dinner", "lunch", "breakfast", "snack", "bier", "beer", "drinks", "getränk", "getraenk", "streetfood", "imbiss", "lebensmittel", "supermarkt", "7-eleven", "eis", "wasser", "bar"],
     freizeit: ["freizeit", "eintritt", "tour", "ausflug", "museum", "tempel", "temple", "massage", "aktivität", "aktivitaet", "tauchen", "diving", "schnorcheln", "party", "kino", "spa", "nationalpark", "sightseeing", "activity", "ticket", "kurs", "show"],
-    einkauf: ["einkauf", "shopping", "kleidung", "souvenir", "geschenk", "apotheke", "drogerie", "sim", "kosmetik", "shop", "markt", "klamotten", "medizin", "einkaufen"],
-    sonstiges: ["sonstiges", "sonstige", "other", "misc", "diverses", "gebühr", "gebuehr", "trinkgeld"]
+    einkauf: ["2degrees", "handyvertrag", "handyvertag", "kmart", "warehouse", "ikea", "einkauf", "shopping", "kleidung", "souvenir", "geschenk", "apotheke", "drogerie", "sim", "kosmetik", "shop", "markt", "klamotten", "medizin", "einkaufen"],
+    sonstiges: ["sonstiges", "sonstige", "other", "misc", "diverses", "gebühr", "gebuehr", "trinkgeld", "insurance", "versicherung", "fotobuch"]
   };
 
   function guessCategory(text) {
@@ -224,9 +224,16 @@
     return readFileBuffer(file).then(function (buf) {
       if (isCsv) return [{ name: file.name, rows: splitCsv(decodeText(buf)) }];
       return loadLib().then(function (X) {
-        var wb = X.read(new Uint8Array(buf), { type: "array", cellDates: true });
+        var wb = X.read(new Uint8Array(buf), { type: "array", cellDates: true, cellNF: true });
         return wb.SheetNames.map(function (n) {
-          return { name: n, rows: X.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: "" }) };
+          var ws = wb.Sheets[n];
+          var start = ws["!ref"] ? X.utils.decode_range(ws["!ref"]).s : { r: 0, c: 0 };
+          return {
+            name: n,
+            rows: X.utils.sheet_to_json(ws, { header: 1, raw: true, defval: "" }),
+            // Zahlenformat einer Zelle (z. B. '#,##0.00 "€"') — verrät die Währung
+            fmt: function (i, c) { var cell = ws[X.utils.encode_cell({ r: start.r + i, c: start.c + c })]; return (cell && cell.z) || ""; }
+          };
         });
       });
     });
@@ -338,9 +345,228 @@
       reason: rowsOut.length ? "" : "Keine Zeilen mit Datum und Betrag gefunden." };
   }
 
+  /* ---------------- Tagesformat & Zusatztabellen ----------------
+     Typisches Reise-Excel: eine Zeile pro Tag, je Kategorie eine Spalte
+     (Sonstige | Tank | Transport | Unterkunft | Aktivitäten | Essen | Einkauf),
+     dazu Land, Ort, Anmerkungen — und daneben kleine Listen
+     ("Besondere Anschaffungen", "Flüge", "Extra Ausgaben" …). */
+
+  var DAY_CATS = [
+    [/^(sonstige|sonstiges|sonst\.?|other|misc|diverses)$/, "sonstiges", ""],
+    [/^(tank|tanken|sprit|benzin|diesel|fuel|petrol)$/, "transport", "Sprit"],
+    [/^(transport|fahrten|fahrt|verkehr|travel|transportation)$/, "transport", ""],
+    [/^(unterkunft|unterkünfte|übernachtung|uebernachtung|hotel|hostel|accommodation|stay)$/, "unterkunft", ""],
+    [/^(aktivitäten|aktivitaeten|aktivität|freizeit|ausflüge|activities|activity|fun)$/, "freizeit", ""],
+    [/^(essen|food|lebensmittel|verpflegung|restaurant|essen & trinken|essen und trinken)$/, "essen", ""],
+    [/^(einkauf|einkäufe|einkaeufe|shopping|einkaufen)$/, "einkauf", ""]
+  ];
+  function dayCat(h) {
+    var t = norm(h);
+    for (var i = 0; i < DAY_CATS.length; i++) if (DAY_CATS[i][0].test(t)) return { cat: DAY_CATS[i][1], sub: DAY_CATS[i][2] };
+    return null;
+  }
+
+  function curFromFmt(z) {
+    z = String(z || "");
+    if (/€|EUR/i.test(z)) return "EUR";
+    if (/\$-1409|NZ\$|NZD/i.test(z)) return "NZD";
+    if (/\$-C09|A\$|AUD/i.test(z)) return "AUD";
+    if (/£|GBP/.test(z)) return "GBP";
+    if (/฿|THB/.test(z)) return "THB";
+    if (/\$-409|US\$|USD/.test(z)) return "USD";
+    return null;
+  }
+
+  var COUNTRY_FIX = { austalien: "Australien", australia: "Australien", "new zealand": "Neuseeland", "neu seeland": "Neuseeland", singapore: "Singapur", thailand: "Thailand", malaysia: "Malaysia" };
+  function cleanCountry(v) {
+    var s = String(v == null ? "" : v).split(/[\/,]| - /)[0].trim();
+    if (!s) return "";
+    var k = s.toLowerCase();
+    if (COUNTRY_FIX[k]) return COUNTRY_FIX[k];
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  }
+  // "Bangkok (14.30)--> (Ayutthaya) --> Chiang Mai (8.45)" → "Chiang Mai"
+  function cleanPlace(v) {
+    var s = String(v == null ? "" : v).replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim();
+    if (!s) return "";
+    var parts = s.split(/\s*(?:-+>|→|=>|>>)\s*/).map(function (x) { return x.trim(); }).filter(Boolean);
+    var last = parts.length ? parts[parts.length - 1] : s;
+    return last.replace(/^(bei|in|nach|to)\s+/i, "").slice(0, 40);
+  }
+
+  function findDailyHeader(rows) {
+    var best = null;
+    for (var i = 0; i < Math.min(rows.length, 40); i++) {
+      var r = rows[i] || [], cats = [], date = -1, note = -1, place = -1, country = -1;
+      r.forEach(function (v, c) {
+        if (typeof v !== "string") return;
+        var t = norm(v), dc = dayCat(v);
+        if (dc) cats.push({ col: c, cat: dc.cat, sub: dc.sub, label: v.trim() });
+        else if (date < 0 && /^(datum|date)$/.test(t)) date = c;
+        else if (note < 0 && /^(anmerkung|anmerkungen|notiz|notizen|bemerkung|bemerkungen|kommentar|notes?|comments?)$/.test(t)) note = c;
+        else if (place < 0 && /^(ort|orte|route|wo|place|location|strecke)$/.test(t)) place = c;
+        else if (country < 0 && /^(land|country|länder)$/.test(t)) country = c;
+      });
+      // Kategorien nur aus dem zusammenhängenden Block (nicht aus Listen weiter rechts)
+      if (cats.length >= 3) {
+        cats.sort(function (a, b) { return a.col - b.col; });
+        var block = [cats[0]];
+        for (var k = 1; k < cats.length; k++) if (cats[k].col - block[block.length - 1].col <= 2) block.push(cats[k]); else break;
+        if (block.length >= 3 && (!best || block.length > best.cats.length)) {
+          if (date < 0) date = block[0].col - 1;
+          best = { index: i, cats: block, date: date, note: note, place: place, country: country };
+        }
+      }
+    }
+    return best;
+  }
+
+  function parseDaily(sh, h, year) {
+    var rows = sh.rows, out = [], cur = null, dayCountry = {};
+    for (var i = h.index + 1; i < rows.length; i++) {
+      var r = rows[i] || [];
+      var date = parseDate(r[h.date], year);
+      if (!date) continue;
+      // Land für JEDEN Tag merken — auch Tage ohne Ausgaben (z. B. Ankunft in Auckland)
+      if (h.country >= 0 && cleanCountry(r[h.country])) dayCountry[date] = cleanCountry(r[h.country]);
+      var dayRows = [];
+      h.cats.forEach(function (c) {
+        var v = r[c.col];
+        var amt = typeof v === "number" ? v : parseAmount(v);
+        if (!amt || !isFinite(amt)) return;
+        if (!cur) cur = curFromFmt(sh.fmt(i, c.col));
+        // negative Beträge = Geld zurück (z. B. Kaution) → als Rückerstattung übernehmen
+        dayRows.push({ date: date, amount: Math.round(amt * 100) / 100, category: c.cat, sub: c.sub, note: amt < 0 ? "Rückerstattung" : "", place: "" });
+      });
+      if (!dayRows.length) continue;
+      var place = h.place >= 0 ? cleanPlace(r[h.place]) : "";
+      var country = h.country >= 0 ? cleanCountry(r[h.country]) : "";
+      var note = h.note >= 0 ? String(r[h.note] == null ? "" : r[h.note]).trim() : "";
+      dayRows.sort(function (a, b) { return b.amount - a.amount; });
+      if (note) dayRows[0].note = (dayRows[0].note ? dayRows[0].note + ": " : "") + note.slice(0, 120); // Tages-Anmerkung an die größte Ausgabe
+      dayRows.forEach(function (e) { e.place = place; e.country = country; out.push(e); });
+    }
+    return { rows: out, currency: cur, dayCountry: dayCountry };
+  }
+
+  var ITEM_HEAD = /^(was|besondere anschaffungen|anschaffungen|artikel|items?|gekauft|beschreibung|description)$/;
+  var FLIGHT_HEAD = /^(flüge|fluege|flights?)$/;
+  function cellStr(rows, i, c) { var v = (rows[i] || [])[c]; return typeof v === "string" ? v.trim() : ""; }
+
+  function findListBlocks(sh, daily, year) {
+    var rows = sh.rows, blocks = [];
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i] || [];
+      for (var c = 0; c < r.length; c++) {
+        var v = r[c];
+        if (typeof v !== "string") continue;
+        var t = norm(v);
+        if (daily && i === daily.index && c >= daily.cats[0].col && c <= daily.cats[daily.cats.length - 1].col + 3) continue;
+        var flight = FLIGHT_HEAD.test(t), item = ITEM_HEAD.test(t);
+        if (!flight && !item) continue;
+        var dateCol, textCol, amtCol;
+        if (flight) {
+          dateCol = c; textCol = c + 1; amtCol = c + 2;
+          for (var k = c + 1; k <= c + 3; k++) if (/^(preis|price|betrag|kosten|amount)$/.test(norm(r[k]))) amtCol = k;
+        } else {
+          textCol = c; dateCol = c - 1;
+          // Betragsspalte: rechts daneben die mit den meisten Zahlen (umgerechneter Betrag statt "1690THB")
+          var bestN = 0; amtCol = c + 1;
+          for (var k2 = c + 1; k2 <= c + 3; k2++) {
+            var n = 0;
+            for (var j = i + 1; j < Math.min(rows.length, i + 25); j++) if (typeof (rows[j] || [])[k2] === "number") n++;
+            if (n > bestN || (n === bestN && n > 0)) { bestN = n; amtCol = k2; }
+          }
+          if (!bestN) continue;
+        }
+        // Titel: Beschriftung darüber ("Henning", "Extra Ausgaben") oder der Kopf selbst
+        var l1 = cellStr(rows, i - 1, textCol) || cellStr(rows, i - 1, c), l2 = cellStr(rows, i - 2, textCol) || cellStr(rows, i - 2, c);
+        var title = flight ? "Flüge" : ([l2.replace(/\s+/g, " "), l1.replace(/\s+/g, " ")].filter(function (x) { return x && !/^(gesamt|summe)$/i.test(x); }).join(" – ") || String(v).trim());
+        var out = [], empty = 0, lastDate = null;
+        for (var j2 = i + 1; j2 < rows.length && empty < 4; j2++) {
+          var rr = rows[j2] || [];
+          var text = String(rr[textCol] == null ? "" : rr[textCol]).trim();
+          var av = rr[amtCol], amt = typeof av === "number" ? av : parseAmount(av);
+          var d = dateCol >= 0 ? parseDate(rr[dateCol], year) : null;
+          if (!text && !(amt > 0) && !d) { empty++; continue; }
+          empty = 0;
+          if (d) lastDate = d;
+          if (!(amt > 0) || !text || ITEM_HEAD.test(norm(text))) continue;
+          var cat = flight ? "transport" : (guessCategory(text) || "einkauf");
+          out.push({ date: d || lastDate, amount: Math.round(amt * 100) / 100, category: cat, sub: flight ? "Flug" : "", note: text.slice(0, 80), place: "", country: "" });
+        }
+        out = out.filter(function (e) { return e.date; });
+        fixYears(out);
+        if (out.length) blocks.push({ title: title, rows: out, currency: curFromFmt(sh.fmt(i + 1, amtCol)) });
+      }
+    }
+    return blocks;
+  }
+
+  // Jahresdreher korrigieren: "31.12.2026" zwischen 24.12.2025 und 04.01.2026 → 2025
+  function fixYears(list) {
+    var today = new Date().toISOString().slice(0, 10);
+    for (var i = 0; i < list.length; i++) {
+      var d = list[i].date, prev = i > 0 ? list[i - 1].date : null, next = null;
+      for (var j = i + 1; j < list.length; j++) if (list[j].date !== d) { next = list[j].date; break; }
+      var outOfOrder = (next && d > next) || d > today;
+      if (!outOfOrder) continue;
+      var cand = (parseInt(d.slice(0, 4), 10) - 1) + d.slice(4);
+      if ((!prev || cand >= prev) && (!next || cand <= next)) list[i].date = cand;
+    }
+  }
+
+  function analyzeWorkbook(sheets, opts) {
+    var year = opts.year || new Date().getFullYear();
+    var blocks = [], anyDaily = false, byDate = {};
+    sheets.forEach(function (sh) {
+      if (!sh.fmt) sh.fmt = function () { return ""; };
+      var h = findDailyHeader(sh.rows);
+      if (!h) return;
+      anyDaily = true;
+      var d = parseDaily(sh, h, year);
+      Object.keys(d.dayCountry).forEach(function (k) { byDate[k] = d.dayCountry[k]; });
+      if (d.rows.length) blocks.push({ id: sh.name + ":daily", kind: "daily", sheet: sh.name, title: sh.name + " · Tagesausgaben", rows: d.rows, currency: d.currency, hasCountry: h.country >= 0 });
+      findListBlocks(sh, h, year).forEach(function (b, n) {
+        blocks.push({ id: sh.name + ":list" + n, kind: "list", sheet: sh.name, title: sh.name + " · " + b.title, rows: b.rows, currency: b.currency });
+      });
+    });
+    if (!anyDaily || !blocks.length) return null;
+
+    // Land für Zeilen ohne Land-Spalte: nach Datum aus den Tageszeilen übernehmen
+    blocks.forEach(function (b) { b.rows.forEach(function (e) { if (e.country && !byDate[e.date]) byDate[e.date] = e.country; }); });
+    var dates = Object.keys(byDate).sort();
+    function countryAt(d) {
+      if (!dates.length) return "";
+      if (byDate[d]) return byDate[d];
+      var prev = "";
+      for (var i = 0; i < dates.length; i++) { if (dates[i] <= d) prev = byDate[dates[i]]; else break; }
+      return prev || byDate[dates[0]];
+    }
+    var countries = [];
+    blocks.forEach(function (b) {
+      b.rows.forEach(function (e) { if (!e.country) e.country = countryAt(e.date); });
+      b.total = b.rows.reduce(function (s, e) { return s + e.amount; }, 0);
+      var ds = b.rows.map(function (e) { return e.date; }).sort();
+      b.from = ds[0]; b.to = ds[ds.length - 1];
+    });
+    blocks.forEach(function (b) { b.rows.forEach(function (e) { if (e.country && countries.indexOf(e.country) === -1) countries.push(e.country); }); });
+    // Länder in Reihenfolge des ersten Auftretens
+    countries.sort(function (a, b) {
+      function first(c) { var m = "9999"; blocks.forEach(function (bl) { bl.rows.forEach(function (e) { if (e.country === c && e.date < m) m = e.date; }); }); return m; }
+      return first(a) < first(b) ? -1 : 1;
+    });
+    var curCount = {};
+    blocks.forEach(function (b) { if (b.currency) curCount[b.currency] = (curCount[b.currency] || 0) + b.rows.length; });
+    var currency = Object.keys(curCount).sort(function (a, b) { return curCount[b] - curCount[a]; })[0] || opts.baseCurrency || "EUR";
+    return { ok: true, kind: "workbook", blocks: blocks, countries: countries, currency: currency };
+  }
+
   // Bestes Blatt einer Datei auswerten
   function parseFile(file, opts) {
     return fileToSheets(file).then(function (sheets) {
+      var wbRes = analyzeWorkbook(sheets, opts || {});
+      if (wbRes) return wbRes;
       var best = null;
       sheets.forEach(function (sh) {
         var res = analyzeSheet(sh.rows, opts);
