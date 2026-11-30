@@ -1259,7 +1259,8 @@
       return (b.createdAt || 0) - (a.createdAt || 0);
     });
     // Reisebeginn vorziehen, falls importierte Daten früher liegen
-    var earliest = state.expenses.reduce(function (m, e) { return !m || e.date < m ? e.date : m; }, "");
+    // (Vorab-Kosten wie Flug oder Auto vor Reisebeginn zählen nicht)
+    var earliest = state.expenses.reduce(function (m, e) { return e.prepaid || (m && e.date >= m) ? m : e.date; }, "");
     if (earliest && (!state.trip.startDate || earliest < state.trip.startDate)) state.trip.startDate = earliest;
     save();
     return { added: added, newCurrencies: newCurrencies };

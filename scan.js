@@ -153,7 +153,16 @@
   var MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, nov: 11, dec: 12 };
   function pad2(n) { return (n < 10 ? "0" : "") + n; }
 
+  // Lesefehler in Zahlen glätten: "3O/11/2O26" → "30/11/2026", "30 / 11 / 2026" → "30/11/2026"
+  function fixDigits(text) {
+    return String(text || "")
+      .replace(/(\d)[oO](?=\d|\b)/g, "$10").replace(/\b[oO](?=\d)/g, "0")
+      .replace(/(\d)[lI|](?=\d)/g, "$11").replace(/(\d)[lI|](?=[\/.\-])/g, "$11").replace(/([\/.\-])[lI|](?=\d)/g, "$11")
+      .replace(/(\d)\s*([\/.\-])\s*(?=\d)/g, "$1$2");
+  }
+
   function detectDate(text) {
+    text = fixDigits(text);
     var today = new Date();
     var cands = [];
     function add(y, mo, d, prio) {
@@ -170,8 +179,8 @@
     // Nov 28, 2026
     re = /\b(jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\.?\s+(\d{1,2}),?\s+(\d{4})\b/gi;
     while ((m = re.exec(text))) add(+m[3], MONTHS[m[1].toLowerCase()], +m[2], 3);
-    // 2026-11-28
-    re = /\b(\d{4})-(\d{1,2})-(\d{1,2})\b/g;
+    // 2026-11-28 · 2026/11/28 · 2026.11.28
+    re = /\b(20\d{2})[\-\/.](\d{1,2})[\-\/.](\d{1,2})\b/g;
     while ((m = re.exec(text))) add(+m[1], +m[2], +m[3], 2);
     // 28/11/2026 · 28/11/26 · 28.11.2026 (NZ: Tag zuerst)
     re = /\b(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{2,4})\b/g;
@@ -186,7 +195,49 @@
 
   var NOT_MERCHANT = /(tax\s*invoice|receipt|invoice|gst|welcome|thank|customer|copy|date|time|tel\b|ph\b|phone|fax|www|http|\.co\.nz|\.com|store\s*#|store\s*no|terminal|operator|cashier|server|table|order|^\W*$|rechnung|beleg|kassenbon|quittung)/i;
 
+  // Bekannte Geschäfte in NZ — oft steht der Name nur als Logo oben, im Text aber
+  // irgendwo als Webadresse, Firmenname oder in der Fußzeile
+  var CHAINS = [
+    ["Countdown", /countdown/i], ["Woolworths", /woolworths/i], ["New World", /new\s*world/i], ["Pak'nSave", /pak\s*'?\s*n\s*save|paknsave/i],
+    ["Four Square", /four\s*square|foursquare/i], ["FreshChoice", /fresh\s*choice/i], ["SuperValue", /super\s*value/i], ["Night 'n Day", /night\s*'?n\s*day/i],
+    ["Z", /\bz\s*energy\b|\bz\.co\.nz/i], ["BP", /\bbp\b(?!\w)|bp\s*connect/i], ["Mobil", /\bmobil\b/i], ["Caltex", /caltex/i], ["Gull", /\bgull\b/i],
+    ["Waitomo", /waitomo\s*(fuel|group)/i], ["NPD", /\bnpd\b/i], ["Challenge", /\bchallenge\b/i], ["Allied", /allied\s*petroleum/i],
+    ["The Warehouse", /the\s*warehouse|thewarehouse/i], ["Warehouse Stationery", /warehouse\s*stationery/i], ["Kmart", /\bkmart\b/i], ["Farmers", /\bfarmers\b/i],
+    ["Briscoes", /briscoes/i], ["Mitre 10", /mitre\s*10/i], ["Bunnings", /bunnings/i], ["Supercheap Auto", /super\s*cheap/i], ["Repco", /\brepco\b/i],
+    ["Torpedo7", /torpedo\s*7/i], ["Kathmandu", /kathmandu/i], ["Macpac", /macpac/i], ["Rebel Sport", /rebel\s*sport/i], ["Hunting & Fishing", /hunting\s*&?\s*fishing/i],
+    ["Noel Leeming", /noel\s*leeming/i], ["JB Hi-Fi", /jb\s*hi\s*-?\s*fi/i], ["Chemist Warehouse", /chemist\s*warehouse/i], ["Unichem", /unichem/i], ["Life Pharmacy", /life\s*pharmacy/i],
+    ["2degrees", /2\s*degrees/i], ["Spark", /\bspark\b/i], ["One NZ", /one\s*nz/i], ["Liquorland", /liquorland/i], ["Super Liquor", /super\s*liquor/i], ["Bottle-O", /bottle\s*-?\s*o\b/i],
+    ["McDonald's", /mc\s*donald/i], ["Burger King", /burger\s*king/i], ["KFC", /\bkfc\b/i], ["Subway", /\bsubway\b/i], ["Domino's", /domino/i], ["Hell Pizza", /hell\s*pizza/i],
+    ["Fergburger", /fergburger/i], ["Wendy's", /wendy/i], ["Carl's Jr", /carl'?s\s*jr/i], ["InterCity", /intercity/i], ["Interislander", /interislander/i],
+    ["Bluebridge", /bluebridge/i], ["Air New Zealand", /air\s*new\s*zealand|airnz/i], ["Jucy", /\bjucy\b/i], ["YHA", /\byha\b/i], ["Top 10", /top\s*10\s*holiday/i],
+    ["Animates", /animates/i], ["Kiwi Camps", /kiwi\s*camps?/i], ["7-Eleven", /7\s*-?\s*eleven/i], ["IKEA", /\bikea\b/i], ["Coles", /\bcoles\b/i], ["Aldi", /\baldi\b/i]
+  ];
+  function knownChain(text) {
+    for (var i = 0; i < CHAINS.length; i++) if (CHAINS[i][1].test(text)) return CHAINS[i][0];
+    return "";
+  }
+  function fromDomainOrCompany(lines) {
+    for (var i = 0; i < lines.length; i++) {
+      var m = lines[i].match(/(?:www\.)?([a-z0-9\-]{3,})\.(?:co\.nz|com\.au|com|nz|net)\b/i);
+      if (m && !/^(www|mail|gmail|outlook|hotmail)$/i.test(m[1])) return m[1].replace(/-/g, " ").replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+    }
+    for (var j = 0; j < lines.length; j++) {
+      var c = lines[j].match(/^([A-Za-z][A-Za-z&'.\- ]{2,40}?)\s+(?:ltd|limited|nz ltd|\(nz\) ltd)\b/i);
+      if (c) return c[1].trim();
+    }
+    return "";
+  }
+
   function detectMerchant(lines) {
+    var all = lines.join("\n");
+    var chain = knownChain(all);
+    if (chain) return chain;
+    var first = detectMerchantTop(lines);
+    if (first) return first.replace(/\s+(\(nz\)\s*)?(ltd|limited|nz ltd)\.?$/i, "").trim();
+    return fromDomainOrCompany(lines);
+  }
+
+  function detectMerchantTop(lines) {
     for (var i = 0; i < Math.min(lines.length, 7); i++) {
       var l = lines[i].replace(/[^\p{L}\p{N}&'.\- ]/gu, " ").replace(/\s+/g, " ").trim();
       var letters = (l.match(/\p{L}/gu) || []).length;
@@ -201,7 +252,7 @@
   // Neuseeländische Ketten & typische englische Wörter → Kategorie
   var NZ_CATS = [
     ["unterkunft", /(yha|bbh|base\s*backpackers|nomads|haka\s*lodge|jucy\s*snooze|top\s*10|holiday\s*park|motor\s*(inn|lodge)|motel|hotel|hostel|backpackers|lodge|airbnb|booking\.com|campground|camping|doc\s*(hut|campsite)|great\s*walk|accommodation|guest\s*house|b\s*&\s*b|bed\s*&\s*breakfast|novotel|ibis|rydges|millennium|copthorne|scenic\s*hotel|quest\s*apartments)/i],
-    ["transport", /(z\s*energy|\bz\b\s*station|\bbp\b|mobil|caltex|gull|waitomo|npd|challenge|fuel|petrol|diesel|unleaded|91\s*octane|95\s*octane|intercity|naked\s*bus|skip\s*bus|at\s*hop|metlink|snapper|bee\s*card|interislander|bluebridge|ferry|fullers|air\s*new\s*zealand|jetstar|airport|parking|wilson\s*parking|park\s*mate|toll|uber|taxi|ola\b|shuttle|rental|jucy|apollo|britz|maui|spaceships|wicked|ezi\s*car|go\s*rentals|transfer|train|kiwirail|tranzalpine|bus\b|coach)/i],
+    ["transport", /(super\s*cheap|repco|tyre|tire\s*(shop|centre)|car\s*parts|z\s*energy|\bz\b\s*station|\bbp\b|mobil|caltex|gull|waitomo|npd|challenge|fuel|petrol|diesel|unleaded|91\s*octane|95\s*octane|intercity|naked\s*bus|skip\s*bus|at\s*hop|metlink|snapper|bee\s*card|interislander|bluebridge|ferry|fullers|air\s*new\s*zealand|jetstar|airport|parking|wilson\s*parking|park\s*mate|toll|uber|taxi|ola\b|shuttle|rental|jucy|apollo|britz|maui|spaceships|wicked|ezi\s*car|go\s*rentals|transfer|train|kiwirail|tranzalpine|bus\b|coach)/i],
     ["essen", /(countdown|woolworths|new\s*world|pak\s*'?n\s*save|paknsave|pak\s*n\s*save|four\s*square|fresh\s*choice|supervalue|super\s*value|night\s*'?n\s*day|on\s*the\s*spot|7-?eleven|supermarket|grocer|bakery|cafe|café|coffee|espresso|flat\s*white|restaurant|bistro|eatery|kitchen|diner|bar\s*&\s*grill|pub\b|tavern|brewery|takeaway|take\s*away|pizza|burger|fergburger|mcdonald|burger\s*king|kfc|subway|domino|hell\s*pizza|wendy|carl'?s\s*jr|sushi|noodle|thai|indian|kebab|fish\s*(and|&|n)\s*chips|dairy|liquor|liquorland|super\s*liquor|bottle-?o|thirsty\s*liquor|wine|beer|food|meal|breakfast|lunch|dinner|mains|entree|dessert|drinks?)/i],
     ["freizeit", /(i-?site|tour|cruise|milford|doubtful|bungy|bungee|aj\s*hackett|skyline|luge|gondola|shotover|jet\s*boat|kayak|rafting|skydive|nzone|hobbiton|waitomo\s*caves|glow\s*worm|te\s*papa|museum|gallery|zoo|aquarium|hot\s*pools?|polynesian\s*spa|hell'?s\s*gate|ski|lift\s*pass|remarkables|coronet|cardrona|treble\s*cone|cinema|event\s*cinemas|reading\s*cinemas|ticket|admission|entry|activity|adventure|whale\s*watch|dolphin|scuba|dive|surf|golf|park\s*entry)/i],
     ["einkauf", /(the\s*warehouse|warehouse\s*stationery|kmart|farmers|briscoes|mitre\s*10|bunnings|torpedo7|kathmandu|macpac|rebel\s*sport|hunting\s*&\s*fishing|noel\s*leeming|jb\s*hi-?fi|harvey\s*norman|chemist\s*warehouse|unichem|life\s*pharmacy|pharmacy|chemist|spark|one\s*nz|2degrees|vodafone|sim\s*card|souvenir|gift|clothing|apparel|outdoor|hardware|store|shop|mall|duty\s*free)/i]

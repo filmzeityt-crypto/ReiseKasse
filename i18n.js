@@ -262,7 +262,17 @@
     "Alle Orte zeigen": "Show all places", "Andere Währung": "Other currency", "Foto entfernen": "Remove photo",
     "Herauszoomen": "Zoom out", "Hineinzoomen": "Zoom in", "Kartengebühr in Prozent": "Card fee in percent",
     "Mein Standort": "My location", "Tauschen": "Swap", "Prozent vom Budget verbraucht": "percent of budget used",
-    "Prozent bar bezahlt": "percent paid in cash", "von 4 Ziffern": "of 4 digits", "Ausgabe eintragen ": "Log expense "
+    "Prozent bar bezahlt": "percent paid in cash",
+    "Was übernehmen?": "What to import?", "Beträge in der Tabelle sind in": "Amounts in the sheet are in",
+    "Reisen anlegen": "Create trips", "Eine Reise": "One trip", "Je Land eine": "One per country",
+    "Nicht übernommen: Summen, Tagesbilanzen, Einnahmen und leere Tage.": "Not imported: totals, daily balances, income and empty days.",
+    "Jede Tageszeile wird je Kategorie zu einer Ausgabe (Tank → Transport/Sprit). Die Anmerkung des Tages hängt an der größten Ausgabe, der Ort kommt aus der Spalte „Ort“.":
+      "Each day row becomes one expense per category (Tank → Transport/Fuel). The day’s note goes on the biggest expense, the place comes from the “Ort” column.",
+    "Nichts ausgewählt — schließen": "Nothing selected — close", "Reisen angelegt": "trips created", "Weitere Ausgaben": "Other expenses",
+    "Tagesausgaben": "Daily expenses", "Extra Ausgaben": "Extra expenses", "Geteilte Ausgaben": "Shared expenses",
+    "Besondere Anschaffungen": "Special purchases",
+    "Anschaffungen vor Reisebeginn → als Vorab-Kosten (nicht im Tagesschnitt)": "purchases before the trip → prepaid costs (not in daily average)",
+    "Mehrere Blätter gefunden — vorausgewählt ist das mit den neuesten Daten. Andere Blätter (z. B. eine frühere Reise) bei Bedarf antippen.": "Several sheets found — the one with the newest data is preselected. Tap other sheets (e.g. an earlier trip) if needed.", "Flüge": "Flights", "Rückerstattung": "Refund", "Ausgaben erkannt": "expenses found", "von 4 Ziffern": "of 4 digits", "Ausgabe eintragen ": "Log expense "
   };
 
   // Wochentage kurz (nur als ganzer Text-Baustein, z. B. "Mo 28.11.")

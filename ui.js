@@ -8,7 +8,7 @@
   "use strict";
   var R = window.Reisekasse;
   var appEl = document.getElementById("app");
-  var APP_VERSION = "44";
+  var APP_VERSION = "46";
 
   var ui = {
     view: "home",        // "home" | "trip"
@@ -1430,6 +1430,7 @@
         '<p class="hint" style="margin-bottom:16px">Die Tabelle braucht eine Spalte mit dem <b>Betrag</b> und am besten eine mit dem <b>Datum</b>. Eine Überschriften-Zeile wie „Datum | Was | Betrag | Währung“ hilft.</p>' +
         '<button class="btn ghost" data-a="close">Schließen</button>');
     }
+    if (r.kind === "workbook") return renderImportWorkbook(s, d);
     var split = splitDuplicates(r.rows), rows = split.fresh;
     var base = d.target === "new" ? "EUR" : s.trip.baseCurrency;
     var sum = 0;
@@ -1476,8 +1477,129 @@
       .catch(function () { importDraft = { error: "Die Datei konnte nicht gelesen werden. Ist es eine Excel- oder CSV-Datei?", fileName: file.name, target: target }; render(); });
   }
 
+  /* ----- Import: Reise-Excel mit Tageszeilen, Zusatztabellen, mehreren Ländern ----- */
+
+  // Erster Tag mit Tagesausgaben je Blatt — alles davor ist "vorab" (z. B. Auto, Versicherung vor Reisebeginn)
+  function wbDailyStart(d, sheet) {
+    var b = d.result.blocks.filter(function (x) { return x.kind === "daily" && x.sheet === sheet; })[0];
+    return b ? b.from : null;
+  }
+  function wbRows(d) {
+    var r = d.result, out = [];
+    r.blocks.forEach(function (b) {
+      if (d.sel[b.id] === false) return;
+      var start = wbDailyStart(d, b.sheet);
+      b.rows.forEach(function (e) {
+        out.push(Object.assign({}, e, { currency: d.cur, prepaid: b.kind === "list" && start && e.date < start }));
+      });
+    });
+    return out;
+  }
+  function wbCountries(rows) {
+    var seen = [];
+    rows.forEach(function (e) { if (e.country && seen.indexOf(e.country) === -1) seen.push(e.country); });
+    return seen;
+  }
+  // Reisezeitraum: ab dem ersten Tag mit Tagesausgaben (Vorab-Käufe davor zählen nicht als Reisetage)
+  function wbRange(list) {
+    var daily = list.filter(function (e) { return !e.prepaid; }).map(function (e) { return e.date; }).sort();
+    var all = list.map(function (e) { return e.date; }).sort();
+    return { start: daily[0] || all[0], end: all[all.length - 1] };
+  }
+
+  function renderImportWorkbook(s, d) {
+    var r = d.result;
+    if (!d.sel) {
+      // Verschiedene Blätter = verschiedene Reisen: nur das Blatt mit den neuesten Tagesdaten vorauswählen
+      d.sel = {};
+      var dailies = r.blocks.filter(function (b) { return b.kind === "daily"; });
+      var latest = dailies.slice().sort(function (a, b) { return a.to < b.to ? 1 : -1; })[0];
+      r.blocks.forEach(function (b) { d.sel[b.id] = dailies.length <= 1 || !latest || b.sheet === latest.sheet; });
+      d.otherSheets = dailies.length > 1;
+    }
+    if (!d.cur) d.cur = r.currency || "EUR";
+    if (d.perCountry == null) d.perCountry = d.target === "new" && wbCountries(wbRows(d)).length > 1;
+    var all = splitDuplicates(wbRows(d));
+    var rows = all.fresh;
+    var sum = rows.reduce(function (t, e) { return t + e.amount; }, 0);
+    var dates = rows.map(function (e) { return e.date; }).sort();
+    var blocks = r.blocks.map(function (b) {
+      var on = d.sel[b.id] !== false;
+      return '<button class="item imp-block" data-a="imp-block" data-id="' + esc(b.id) + '" role="checkbox" aria-checked="' + on + '">' +
+        '<span class="ic' + (on ? " sig" : "") + '">' + (on ? icon("check", 18) : "") + '</span><span class="grow">' + esc(b.title) +
+        "<small>" + b.rows.length + (b.rows.length === 1 ? " Ausgabe" : " Ausgaben") + " · " + dDE(b.from, true) + (b.to !== b.from ? " – " + dDE(b.to, true) : "") + "</small></span>" +
+        '<span class="val">' + money(b.total, d.cur) + "</span></button>";
+    }).join("");
+    var curs = Object.keys(s.rates).sort();
+    if (curs.indexOf(d.cur) === -1) curs.unshift(d.cur);
+    var countryCounts = {};
+    rows.forEach(function (e) { var c = e.country || "–"; countryCounts[c] = (countryCounts[c] || 0) + 1; });
+    var selCountries = wbCountries(rows);
+    var multi = d.target === "new" && selCountries.length > 1;
+    var prepaidN = rows.filter(function (e) { return e.prepaid; }).length;
+    var def = (d.fileName || "Meine Reise").replace(/\.[^.]+$/, "").replace(/[_]+/g, " ").trim().slice(0, 40);
+    def = def.charAt(0).toUpperCase() + def.slice(1);
+    if (selCountries.length === 1) def = selCountries[0] + " " + (wbRange(rows).start || "").slice(0, 4);
+    var body = '<div class="imp-sum"><b>' + rows.length + " Ausgaben erkannt</b>" +
+      '<div class="hint">' + (dates.length ? dDE(dates[0], true) + " – " + dDE(dates[dates.length - 1], true) + " · " : "") + "Summe " + money(sum, d.cur) + "</div>" +
+      (all.dupes ? '<div class="hint">' + all.dupes + " schon vorhanden — werden nicht doppelt angelegt</div>" : "") +
+      (prepaidN ? '<div class="hint">' + prepaidN + " Anschaffungen vor Reisebeginn → als Vorab-Kosten (nicht im Tagesschnitt)</div>" : "") +
+      '<div class="hint">Nicht übernommen: Summen, Tagesbilanzen, Einnahmen und leere Tage.</div></div>' +
+      '<div class="field"><span class="lbl">Was übernehmen?</span><div class="group">' + blocks + "</div>" +
+      (d.otherSheets ? '<p class="hint" style="margin:6px 2px 0">Mehrere Blätter gefunden — vorausgewählt ist das mit den neuesten Daten. Andere Blätter (z. B. eine frühere Reise) bei Bedarf antippen.</p>' : "") + "</div>" +
+      '<div class="field"><label for="imp-cur">Beträge in der Tabelle sind in</label><select id="imp-cur">' +
+      curs.map(function (c) { return '<option value="' + c + '"' + (c === d.cur ? " selected" : "") + ">" + flagFor(c) + " " + c + "</option>"; }).join("") + "</select></div>" +
+      (multi ? '<div class="field"><span class="lbl">Reisen anlegen</span><div class="seg">' +
+        '<button class="' + (!d.perCountry ? "on" : "") + '" data-a="imp-split" data-v="0">Eine Reise</button>' +
+        '<button class="' + (d.perCountry ? "on" : "") + '" data-a="imp-split" data-v="1">Je Land eine (' + selCountries.length + ")</button></div>" +
+        (d.perCountry ? '<div class="map-chips" style="margin-top:8px">' + selCountries.map(function (c) {
+          return '<span class="map-chip" translate="no">' + esc(c) + " · " + (countryCounts[c] || 0) + "</span>";
+        }).join("") + "</div>" : "") + "</div>" : "") +
+      (d.target === "new" && !(multi && d.perCountry) ? '<div class="field"><label for="imp-name">Name der Reise</label><input id="imp-name" type="text" maxlength="40" value="' + esc(def) + '" /></div>' : "") +
+      (d.target !== "new" ? '<p class="hint" style="margin-bottom:14px">Wird in <b>' + esc(s.trip.name) + "</b> übernommen.</p>" : "") +
+      '<p class="hint" style="margin-bottom:14px">Jede Tageszeile wird je Kategorie zu einer Ausgabe (Tank → Transport/Sprit). Die Anmerkung des Tages hängt an der größten Ausgabe, der Ort kommt aus der Spalte „Ort“.</p>' +
+      (rows.length ? '<button class="btn" data-a="import-go">' + icon("check", 20) + " " + rows.length + " übernehmen</button>" : '<button class="btn ghost" data-a="close">Nichts ausgewählt — schließen</button>');
+    return sheet("Excel-Import", body, { full: true });
+  }
+
+  function runImportWorkbook() {
+    var d = importDraft, r = d.result;
+    var rows = splitDuplicates(wbRows(d)).fresh;
+    var trips = 0, added = 0;
+    function makeTrip(name, list) {
+      if (!list.length) return;
+      R.createTrip(name);
+      var rg = wbRange(list);
+      R.updateTrip({ startDate: rg.start, endDate: rg.end });
+      added += R.importExpenses(list).added;
+      trips++;
+    }
+    var selC = wbCountries(rows);
+    if (d.target === "new" && d.perCountry && selC.length > 1) {
+      // Länder in zeitlicher Reihenfolge
+      selC.sort(function (a, b) {
+        function first(c) { return rows.filter(function (e) { return e.country === c; }).map(function (e) { return e.date; }).sort()[0]; }
+        return first(a) < first(b) ? -1 : 1;
+      });
+      selC.forEach(function (c) { makeTrip(c, rows.filter(function (e) { return e.country === c; })); });
+      var rest = rows.filter(function (e) { return !e.country; });
+      if (rest.length) makeTrip("Weitere Ausgaben", rest);
+    } else if (d.target === "new") {
+      var nm = document.getElementById("imp-name");
+      makeTrip(((nm && nm.value) || "").trim() || "Meine Reise", rows);
+    } else {
+      added = R.importExpenses(rows).added;
+    }
+    importDraft = null;
+    ui.sheet = null;
+    if (trips > 1) { ui.view = "home"; showToast(trips + " Reisen angelegt · " + added + " Ausgaben übernommen"); }
+    else { ui.view = "trip"; ui.tab = "overview"; showToast(added + " Ausgaben übernommen"); }
+    render();
+  }
+
   function runImport() {
     if (!importDraft || !importDraft.result) return;
+    if (importDraft.result.kind === "workbook") { runImportWorkbook(); return; }
     var rows = splitDuplicates(importDraft.result.rows).fresh;
     if (importDraft.target === "new") {
       var nm = document.getElementById("imp-name");
@@ -1732,6 +1854,11 @@
           .catch(function () { showToast("Export fehlgeschlagen — bitte nochmal"); render(); });
         return;
       case "import-go": runImport(); return;
+      case "imp-block":
+        var bid = el.getAttribute("data-id");
+        importDraft.sel[bid] = importDraft.sel[bid] === false;
+        render(); return;
+      case "imp-split": importDraft.perCountry = el.getAttribute("data-v") === "1"; render(); return;
       case "backup": if (ui.sheet === "backup-due") ui.sheet = null; doBackup(); return;
       case "prep-scanner": prepScanner(); return;
       case "delete-trip":
@@ -1786,6 +1913,8 @@
     } else if (t.classList.contains("restore-input")) {
       t.value = "";
       if (file) doRestore(file);
+    } else if (t.id === "imp-cur" && importDraft) {
+      importDraft.cur = t.value; render();
     } else if (t.id === "qa-cur-sel" && t.value) {
       qa.cur = t.value; render();
     } else if (t.id === "c-from" || t.id === "c-to") {
