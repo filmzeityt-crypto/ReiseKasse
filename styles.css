@@ -671,3 +671,9 @@ label.btn { cursor: pointer; }
 .cmp-bar { height: 10px; border-radius: 0 5px 5px 0; }
 .cmp-bar i { display: block; height: 100%; background: var(--bar); border-radius: 0 5px 5px 0; }
 .ob-lang { align-self: flex-end; background: var(--board-2); color: var(--board-ink); border: none; border-radius: 999px; padding: 7px 12px; font-size: 13.5px; font-weight: 600; }
+/* v43: Betrag am Kartenmarker */
+.mk-amt {
+  position: absolute; top: calc(100% + 5px); left: 50%; transform: translateX(-50%);
+  background: var(--board); color: #fff; font: 700 11.5px/1 var(--f-body); padding: 4px 7px; border-radius: 7px;
+  white-space: nowrap; box-shadow: 0 2px 6px -2px rgba(8, 17, 31, 0.5); font-variant-numeric: tabular-nums;
+}

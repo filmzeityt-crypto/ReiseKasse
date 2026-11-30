@@ -283,7 +283,7 @@
     }
 
     // ---- Karte (Vorschau; antippen öffnet die große, zoombare Karte)
-    var geoN = ex.filter(function (e) { return e.geo && e.geo.length === 2; }).length;
+    var geoN = ex.filter(function (e) { return window.TripCashMap && window.TripCashMap.hasPosition ? window.TripCashMap.hasPosition(e) : (e.geo && e.geo.length === 2); }).length;
     html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">Karte</h2><button class="sec-link" data-a="map-open">Groß öffnen</button></div>' +
       '<button class="map-box" data-a="map-open" aria-label="Karte groß öffnen"><div id="map-preview" class="map-el"></div>' +
       '<span class="map-badge">' + k.icon("pin", 16) + (geoN ? geoN + (geoN === 1 ? " Ort" : " Einträge mit Ort") : "Noch keine Orte") + "</span></button>" +

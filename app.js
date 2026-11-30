@@ -83,7 +83,7 @@
   }
 
   function defaultSettings() {
-    return { cardFee: 0, geo: false, pinHash: "", lastBackupPrompt: 0, favorites: [], lang: "auto" };
+    return { cardFee: 0, geo: true, geoDefault2: true, pinHash: "", lastBackupPrompt: 0, favorites: [], lang: "auto" };
   }
 
   function loadState() {
@@ -124,7 +124,12 @@
         theme: ({ nachtflug: "dark" })[parsed.theme] || (["auto", "light", "dark"].indexOf(parsed.theme) !== -1 ? parsed.theme : "auto"),
         avatar: parsed.avatar || "",
         lastSettleReminder: parsed.lastSettleReminder || 0,
-        settings: Object.assign(defaultSettings(), parsed.settings || {}),
+        settings: (function () {
+          var st = Object.assign(defaultSettings(), parsed.settings || {});
+          // Standort ist jetzt ab Werk an — einmal für alle bisherigen Installationen umstellen
+          if (!(parsed.settings && parsed.settings.geoDefault2)) { st.geo = true; st.geoDefault2 = true; }
+          return st;
+        })(),
         onboarded: !!parsed.onboarded,
         tripsDir: Array.isArray(parsed.tripsDir) ? parsed.tripsDir : null
       };
