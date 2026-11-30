@@ -8,7 +8,7 @@
   "use strict";
   var R = window.Reisekasse;
   var appEl = document.getElementById("app");
-  var APP_VERSION = "39";
+  var APP_VERSION = "40";
 
   var ui = {
     view: "home",        // "home" | "trip"
@@ -280,7 +280,7 @@
       "</div>";
 
     return '<header class="board"><div class="board-top"><div class="grow">' +
-      '<div class="board-title">TripCash</div><div class="board-sub">' + (name ? "Hi " + esc(name) + " — " : "") + "deine Reisekasse, offline</div></div>" +
+      '<div class="board-title">TripCash</div><div class="board-sub">' + (name ? "Hi " + esc(name) + " — " : "") + "deine Reisekosten, offline</div></div>" +
       '<button class="board-btn" data-a="profile" aria-label="Profil">' + icon("user", 20) + "</button></div></header>" +
       '<main class="main">' + body + "</main>";
   }
@@ -1514,7 +1514,7 @@
         return '<div style="background:' + R.catColor(c) + '">' + icon(R.catFor(c).icon, 26, "#fff") + "</div>";
       }).join("") + "</div>" +
         "<h1>Jede Ausgabe in <em>drei Sekunden</em> eingetragen.</h1>" +
-        "<p>TripCash ist deine Reisekasse fürs Handy — ohne Internet, ohne Excel-Gefummel.</p>" +
+        "<p>TripCash behält deine Reisekosten im Blick — ohne Internet, ohne Excel-Gefummel.</p>" +
         '<div class="ob-feats">' +
         '<div class="ob-feat"><span class="qi">' + icon("plus", 20) + "</span>Betrag tippen, Kategorie wählen, fertig</div>" +
         '<div class="ob-feat"><span class="qi">' + icon("scan", 20) + "</span>Kassenbon abfotografieren — Summe wird erkannt</div>" +

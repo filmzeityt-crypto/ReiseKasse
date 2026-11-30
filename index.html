@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>TripCash</title>
-<meta name="description" content="Reisekasse fürs Handy: Ausgaben in Sekunden eintragen, Kassenbons scannen, Statistiken, Excel-Import und -Export — komplett offline." />
+<meta name="description" content="TripCash fürs Handy: Ausgaben in Sekunden eintragen, Kassenbons scannen, Statistiken, Excel-Import und -Export — komplett offline." />
 
 <link rel="manifest" href="manifest.json" />
 <meta name="theme-color" content="#0E2240" />
@@ -18,7 +18,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&family=Hanken+Grotesk:wght@400;500;600;700&display=swap" />
-<link rel="stylesheet" href="styles.css?v=39" />
+<link rel="stylesheet" href="styles.css?v=40" />
 <script>
   // Dunkelmodus vor dem ersten Zeichnen setzen (kein weißes Aufblitzen)
   (function () {
@@ -35,15 +35,15 @@
 <div id="boot">
   <div class="boot-mark"><svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#1C1500" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="14" rx="2.5" /><path d="M3 10h18" /><circle cx="17" cy="15" r="1.2" /></svg></div>
   <div class="boot-title">TripCash</div>
-  <div class="boot-sub">Deine Reisekasse</div>
+  <div class="boot-sub">Deine Reisekosten im Griff</div>
 </div>
 <div id="app"></div>
-<script src="app.js?v=39"></script>
-<script src="excel.js?v=39"></script>
-<script src="scan.js?v=39"></script>
-<script src="stats.js?v=39"></script>
-<script src="map.js?v=39"></script>
-<script src="ui.js?v=39"></script>
+<script src="app.js?v=40"></script>
+<script src="excel.js?v=40"></script>
+<script src="scan.js?v=40"></script>
+<script src="stats.js?v=40"></script>
+<script src="map.js?v=40"></script>
+<script src="ui.js?v=40"></script>
 <script>
   if ("serviceWorker" in navigator && navigator.serviceWorker && typeof navigator.serviceWorker.register === "function") {
     window.addEventListener("load", function () { navigator.serviceWorker.register("service-worker.js").catch(function () {}); });

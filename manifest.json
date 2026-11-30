@@ -1,7 +1,7 @@
 {
   "name": "TripCash",
   "short_name": "TripCash",
-  "description": "Reisekasse fürs Handy: schnell eintragen, Bons scannen, Statistik, Excel — offline.",
+  "description": "TripCash fürs Handy: schnell eintragen, Bons scannen, Statistik, Excel — offline.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
