@@ -8,7 +8,7 @@
   "use strict";
   var R = window.Reisekasse;
   var appEl = document.getElementById("app");
-  var APP_VERSION = "46";
+  var APP_VERSION = "47";
 
   var ui = {
     view: "home",        // "home" | "trip"
@@ -45,6 +45,10 @@
     if (p.length !== 3) return iso || "";
     if (isEn()) return p[2] + "/" + p[1] + (withYear ? "/" + p[0] : "");
     return p[2] + "." + p[1] + "." + (withYear ? p[0] : "");
+  }
+  function monthName(ym) {
+    var d = new Date(ym + "-15T12:00:00");
+    try { return d.toLocaleDateString(isEn() ? "en-NZ" : "de-DE", { month: "long", year: "numeric" }); } catch (e) { return ym; }
   }
   function isEn() { return !!(window.TripCashI18n && window.TripCashI18n.lang() === "en"); }
   function tr(s) { return window.TripCashI18n ? window.TripCashI18n.t(s) : s; }
@@ -231,6 +235,8 @@
     if (ui.toast) html += '<div class="toast" role="status"><span class="grow">' + esc(ui.toast.text) + "</span>" +
       (ui.toast.undo ? '<button data-a="undo">Rückgängig</button>' : "") + "</div>";
     appEl.innerHTML = html;
+    // Lange Diagramme beim neuesten Tag anzeigen
+    Array.prototype.forEach.call(appEl.querySelectorAll(".chart-scroll[data-end]"), function (el) { el.scrollLeft = el.scrollWidth; });
     afterRender();
   }
 
@@ -2102,7 +2108,7 @@
 
   // Für die Statistik-Seite
   window.TripCashKit = { own: own, tr: tr, isEn: isEn, esc: esc, money: money, icon: icon, pict: pict, flagFor: flagFor, dDE: dDE, weekday: weekday, WD: WD, WD_LONG: WD_LONG,
-    daysBetween: daysBetween, isExpense: isExpense, entryRow: entryRow, tripDays: tripDays };
+    daysBetween: daysBetween, monthName: monthName, isExpense: isExpense, entryRow: entryRow, tripDays: tripDays };
 
   if (window.TripCashStats) window.TripCashStats.scope = function (v) { ui.scope = v; render(); };
 

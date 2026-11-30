@@ -271,6 +271,11 @@
     "Nichts ausgewählt — schließen": "Nothing selected — close", "Reisen angelegt": "trips created", "Weitere Ausgaben": "Other expenses",
     "Tagesausgaben": "Daily expenses", "Extra Ausgaben": "Extra expenses", "Geteilte Ausgaben": "Shared expenses",
     "Besondere Anschaffungen": "Special purchases",
+    "Pro Monat": "Per month",
+    "Tag über": "day above",
+    "Ohne Vorab-Kosten. Angefangene Monate zählen nur bis heute.": "Without prepaid costs. The current month counts up to today.",
+    "(Balken gekappt, damit der Rest lesbar bleibt)": "(bar cut off so the rest stays readable)",
+    "← Wischen für frühere Tage": "← Swipe for earlier days",
     "Anschaffungen vor Reisebeginn → als Vorab-Kosten (nicht im Tagesschnitt)": "purchases before the trip → prepaid costs (not in daily average)",
     "Mehrere Blätter gefunden — vorausgewählt ist das mit den neuesten Daten. Andere Blätter (z. B. eine frühere Reise) bei Bedarf antippen.": "Several sheets found — the one with the newest data is preselected. Tap other sheets (e.g. an earlier trip) if needed.", "Flüge": "Flights", "Rückerstattung": "Refund", "Ausgaben erkannt": "expenses found", "von 4 Ziffern": "of 4 digits", "Ausgabe eintragen ": "Log expense "
   };
