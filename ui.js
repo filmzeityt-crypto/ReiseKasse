@@ -669,7 +669,7 @@
       cat: lastPick.category && R.catFor(lastPick.category).id === lastPick.category ? lastPick.category : R.CATEGORIES[0].id,
       cash: false, refund: false, note: "", place: "", date: R.todayISO(), checkout: "",
       details: false, photos: [], scan: null, confirmDel: false,
-      sub: "", prepaid: false, spreadTo: "", charged: "", splitName: "", splitMine: 0.5, splitPaidByMe: true, saveFav: false
+      sub: "", prepaid: false, spreadTo: "", items: [], splitOn: false, charged: "", splitName: "", splitMine: 0.5, splitPaidByMe: true, saveFav: false
     };
     if (entry) {
       qa.id = entry.id;
@@ -723,6 +723,7 @@
       var sc = qa.scan;
       scan += '<div class="scan-state' + (sc.state === "err" ? " err" : "") + '" id="scan-state">' + scanStateHtml(sc) + "</div>";
     }
+    var splitBox = !withdraw && !editing && qa.splitOn ? splitBoxHtml() : "";
 
     var curs = currencyChoices(s);
     var curRow = '<div class="qa-cur" role="radiogroup" aria-label="Währung">' + curs.map(function (c) {
@@ -763,6 +764,7 @@
             '<p class="hint" id="qa-nights" style="margin:-6px 2px 12px">' + nightsText() + "</p>"
           : '<div class="field"><label for="qa-date">Datum</label><input id="qa-date" data-qa="date" type="date" value="' + esc(qa.date) + '" /></div>') +
         (withdraw ? "" :
+          (editing || qa.splitOn ? "" : '<button class="btn ghost sm" data-a="split-on" style="margin:0 0 12px">' + icon("list", 18) + " In mehrere Posten aufteilen</button>") +
           '<div class="field"><label for="qa-place">Ort</label><div class="place-row"><input id="qa-place" data-qa="place" type="text" maxlength="40" placeholder="z. B. Queenstown" value="' + esc(qa.place) + '" />' +
           '<button class="pin-btn' + (qa.geo ? " on" : "") + '" data-a="map-pick" aria-label="Ort auf Karte wählen">' + icon("pin", 20) + "</button></div>" +
           '<p class="hint" style="margin:4px 2px 0">' + (qa.geo ? "Auf der Karte gesetzt ✓" : "Tipp aufs Pin-Symbol, um den Ort auf der Karte zu setzen.") + "</p></div>" +
@@ -797,7 +799,7 @@
 
     var body = favRow + scan +
       '<div class="qa-amount"><div class="qa-value' + (qa.amt ? "" : " blank") + '" id="qa-value" aria-live="polite">' + fmtTyped(qa.amt) + "</div>" +
-      '<div class="qa-conv" id="qa-conv">' + convText(s) + "</div></div>" + curRow +
+      '<div class="qa-conv" id="qa-conv">' + convText(s) + "</div></div>" + curRow + splitBox +
       (withdraw ? "" : cats + subs) + pad + opts + details + del;
     var foot = '<button class="btn" data-a="qa-save">' + icon("check", 20) + (editing ? " Änderungen speichern" : withdraw ? " Abhebung speichern" : " Speichern") + "</button>";
     return sheet(title, body, { full: true, headExtra: headScan, foot: foot });
@@ -815,6 +817,66 @@
     var n = daysBetween(qa.date, qa.spreadTo) + 1;
     var v = strToAmount(qa.amt);
     return n + " Tage" + (v > 0 ? " · " + money(v / n, qa.cur) + " pro Tag" : "");
+  }
+
+  /* ----- Bon aufteilen: mehrere Posten mit eigener Kategorie ----- */
+  function splitBoxHtml() {
+    var catOpts = function (sel) {
+      return R.CATEGORIES.map(function (c) { return '<option value="' + c.id + '"' + (c.id === sel ? " selected" : "") + ">" + esc(c.label) + "</option>"; }).join("");
+    };
+    return '<div class="split-box" id="split-box"><div class="split-head"><b>Aufteilen nach Artikeln</b>' +
+      '<button class="chip" data-a="split-off">Eine Summe</button></div>' +
+      qa.items.map(function (it, i) {
+        return '<div class="split-row" style="--c:' + R.catColor(it.cat) + '">' +
+          '<input type="text" data-split="name" data-i="' + i + '" maxlength="50" value="' + esc(it.name) + '" placeholder="Artikel" translate="no" aria-label="Artikel" />' +
+          '<input type="text" data-split="amt" data-i="' + i + '" inputmode="decimal" value="' + esc(fmtTyped(it.amt)) + '" placeholder="0,00" aria-label="Betrag" />' +
+          '<select data-split="cat" data-i="' + i + '" aria-label="Kategorie">' + catOpts(it.cat) + "</select>" +
+          '<button class="split-x" data-a="split-del" data-i="' + i + '" aria-label="Posten entfernen">×</button>' +
+          (R.SUBCATS[it.cat] ? '<div class="split-subs">' + R.SUBCATS[it.cat].map(function (x) {
+            return '<button class="chip' + (it.sub === x ? " on" : "") + '" data-a="split-sub" data-i="' + i + '" data-v="' + esc(x) + '">' + esc(x) + "</button>";
+          }).join("") + "</div>" : "") +
+          "</div>";
+      }).join("") +
+      '<button class="chip add" data-a="split-add">+ Posten</button>' +
+      '<p class="hint" id="split-sum">' + splitSumText() + "</p></div>";
+  }
+  function splitSum() { return qa.items.reduce(function (a, it) { return a + strToAmount(it.amt); }, 0); }
+  function splitSumText() {
+    var total = strToAmount(qa.amt), sum = splitSum(), rest = Math.round((total - sum) * 100) / 100;
+    if (!(total > 0)) return "Oben die Gesamtsumme eintippen.";
+    if (Math.abs(rest) < 0.01) return '<span style="color:var(--good)">✓ Posten ergeben genau die Summe</span>';
+    if (rest > 0) return "Noch offen: <b>" + money(rest, qa.cur) + "</b> — wird als eigener Posten in der gewählten Kategorie gespeichert.";
+    return '<span style="color:var(--bad)">Posten sind ' + money(-rest, qa.cur) + " mehr als die Summe</span>";
+  }
+  function updateSplitDom() {
+    var el = document.getElementById("split-sum");
+    if (el) el.innerHTML = splitSumText();
+  }
+  function saveSplit(s) {
+    var total = strToAmount(qa.amt);
+    var list = qa.items.map(function (it) { return { name: (it.name || "").trim(), amount: strToAmount(it.amt), cat: it.cat, sub: it.sub || "" }; })
+      .filter(function (it) { return it.amount > 0; });
+    var sum = list.reduce(function (a, it) { return a + it.amount; }, 0);
+    if (!list.length || sum > total + 0.005) return false;
+    var rest = Math.round((total - sum) * 100) / 100;
+    if (rest >= 0.01) list.push({ name: "", amount: rest, cat: qa.cat, sub: qa.sub || "" });
+    var shop = qa.note.trim(), first = null;
+    list.forEach(function (it) {
+      var e = R.addExpense(Object.assign({
+        amount: it.amount, currency: qa.cur, category: it.cat, sub: it.sub, person: s.sync.person || "Ich", shared: true,
+        reimbursed: qa.refund, cash: qa.cash, prepaid: qa.prepaid, charged: 0, split: null,
+        date: qa.date || R.todayISO(), place: qa.place.trim(),
+        note: (shop && it.name ? shop + ": " + it.name : it.name || shop).slice(0, 60)
+      }, qa.geo ? { geo: qa.geo } : {}));
+      if (!first) { first = e; qa.photos.forEach(function (u) { R.addPhoto(e.id, u); }); }
+      tagLocation(e.id);
+    });
+    saveLastPick(qa.cat, qa.cur);
+    var n = list.length;
+    qa = null; ui.sheet = null;
+    showToast("Gespeichert: " + n + " Posten · " + money(total, list.length ? first.currency : ""));
+    render();
+    return true;
   }
 
   function nightsText() {
@@ -841,6 +903,7 @@
     if (n) n.textContent = nightsText();
     var sp = document.getElementById("qa-spread-hint");
     if (sp) sp.textContent = spreadText();
+    if (qa.splitOn) updateSplitDom();
     var so = document.getElementById("qa-split-opts");
     if (so) so.style.display = qa.splitName ? "" : "none";
   }
@@ -894,6 +957,12 @@
       return;
     }
     var created = null, label;
+    if (qa.splitOn && qa.mode !== "withdraw" && !qa.id) {
+      if (saveSplit(s)) return;
+      var sb = document.getElementById("split-sum");
+      if (sb) { sb.classList.remove("shake"); void sb.offsetWidth; sb.classList.add("shake"); }
+      return;
+    }
     if (qa.mode === "withdraw") {
       if (qa.id) R.updateExpense(qa.id, { amount: amount, currency: qa.cur, date: qa.date || R.todayISO(), note: qa.note.trim() });
       else created = R.addWithdrawal({ amount: amount, currency: qa.cur, date: qa.date || R.todayISO(), note: qa.note.trim(), person: s.sync.person || "Ich" });
@@ -1018,6 +1087,11 @@
       }
       if (r.category) qa.cat = r.category;
       if (r.sub) qa.sub = r.sub;
+      if (r.items && r.items.length >= 2) {
+        qa.items = r.items.map(function (it) { return { name: it.name, amt: amountToStr(it.amount), cat: it.category || qa.cat, sub: it.sub || "" }; });
+        qa.splitOn = true;
+        found.push(r.items.length + (isEn() ? " items" : " Artikel"));
+      }
       qa.scan = r.amount > 0
         ? { state: "done", msg: "<b>Erkannt:</b> " + esc(found.join(" · ")) + '<div class="hint">Kurz prüfen, dann speichern. Der Bon hängt als Foto am Eintrag.</div>' }
         : { state: "err", msg: "Summe nicht gefunden — bitte Betrag eintippen. Das Foto ist trotzdem angehängt." };
@@ -1767,6 +1841,14 @@
         qa.sub = qa.sub === sv ? "" : sv;
         el.parentNode.querySelectorAll(".chip").forEach(function (c) { c.classList.toggle("on", c.getAttribute("data-v") === qa.sub); });
         return;
+      case "split-on":
+        qa.splitOn = true;
+        if (!qa.items.length) qa.items = [{ name: "", amt: qa.amt, cat: qa.cat, sub: qa.sub }, { name: "", amt: "", cat: qa.cat, sub: "" }];
+        render(); return;
+      case "split-off": qa.splitOn = false; render(); return;
+      case "split-add": qa.items.push({ name: "", amt: "", cat: qa.cat, sub: "" }); render(); return;
+      case "split-del": qa.items.splice(+el.getAttribute("data-i"), 1); if (!qa.items.length) qa.splitOn = false; render(); return;
+      case "split-sub": (function (it) { var v = el.getAttribute("data-v"); it.sub = it.sub === v ? "" : v; })(qa.items[+el.getAttribute("data-i")]); render(); return;
       case "qa-prepaid": qa.prepaid = el.getAttribute("data-v") === "1"; el.parentNode.querySelectorAll("button").forEach(function (b) { b.classList.toggle("on", b === el); }); return;
       case "qa-fav": qa.saveFav = el.getAttribute("data-v") === "1"; el.parentNode.querySelectorAll("button").forEach(function (b) { b.classList.toggle("on", b === el); }); return;
       case "qa-split-mine": qa.splitMine = parseFloat(el.getAttribute("data-v")); el.parentNode.querySelectorAll("button").forEach(function (b) { b.classList.toggle("on", b === el); }); return;
@@ -1925,6 +2007,9 @@
       qa.cur = t.value; render();
     } else if (t.id === "c-from" || t.id === "c-to") {
       calc.from = document.getElementById("c-from").value; calc.to = document.getElementById("c-to").value; saveCalc(); updateCalc();
+    } else if (t.getAttribute("data-split") && qa) {
+      var it = qa.items[+t.getAttribute("data-i")];
+      if (it && t.getAttribute("data-split") === "cat") { it.cat = t.value; it.sub = ""; render(); }
     } else if (t.getAttribute("data-qa") && qa) {
       qa[t.getAttribute("data-qa")] = t.value; updateAmountDom();
     } else if (t.id === "set-fee") {
@@ -1940,6 +2025,10 @@
       ui.search = t.value;
       var lb = document.getElementById("list-body");
       if (lb) lb.innerHTML = renderListBody(R.getState());
+    } else if (t.getAttribute("data-split") && qa) {
+      var si = qa.items[+t.getAttribute("data-i")], f = t.getAttribute("data-split");
+      if (si && f === "name") si.name = t.value;
+      if (si && f === "amt") { si.amt = t.value; updateSplitDom(); }
     } else if (t.getAttribute("data-qa") && qa) {
       qa[t.getAttribute("data-qa")] = t.value;
       if (t.getAttribute("data-qa") !== "note" && t.getAttribute("data-qa") !== "place") updateAmountDom();

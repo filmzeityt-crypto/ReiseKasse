@@ -162,7 +162,11 @@
   }
 
   function detectDate(text) {
-    text = fixDigits(text);
+    text = fixDigits(text)
+      .replace(/(\d[\s\-.\/]*)[0D](ct)\b/gi, "$1O$2")          // 15-0ct-26 → 15-Oct-26
+      .replace(/(\d[\s\-.\/]*)([A-Za-z]{3})[\s\-.\/]*[O]([0-9])\b/g, "$1$2 0$3") // Oct-O6
+      .replace(/(\d[\s\-.\/]*)(n)[0](v)\b/gi, "$1$2o$3")
+      .replace(/(\d[\s\-.\/]*)(j)[uv](n|l)\b/gi, "$1$2u$3");
     var today = new Date();
     var cands = [];
     function add(y, mo, d, prio) {
@@ -302,6 +306,58 @@
     return null;
   }
 
+  // Kategorie einzelner Artikel (Supermarkt-, Outdoor- und Kleidungswörter)
+  var ITEM_RULES = [
+    [/(beer|lager|\bipa\b|wine|cider|vodka|\brum\b|whisk|gin\b|spirits|rtd|cans?\s*\d+pk)/i, "essen", "Getränke"],
+    [/(unleaded|diesel|petrol|\bfuel\b|octane|\b9[158]\b\s*(ul|unl))/i, "transport", "Sprit"],
+    [/(sunscreen|sunblock|spf\s*\d|paracetamol|panadol|nurofen|ibuprofen|plaster|band-?aid|repellent|bushman|aerogard|toothpaste|toothbrush|shampoo|conditioner|soap|body\s*wash|deodorant|deo\b|tampon|razor|vitamin|tablets|cream\b|lotion)/i, "einkauf", "Apotheke"],
+    [/(sun\s*gl|glasses|shirt|\btee\b|t-shirt|singlet|jacket|jumper|hoodie|fleece|pants|trousers|shorts|socks|undies|underwear|boxers|bra\b|shoes|boots|jandals|sandals|thongs|\bhat\b|\bcap\b|beanie|gloves|swim|togs|bikini|rain\s*coat|poncho|men'?s|women'?s|womens|mens\b|one\s*size|\bsize\b|\bxl\b)/i, "einkauf", "Kleidung"],
+    [/(butane|canister|gas\b|cooker|stove|burner|torch|headlamp|head\s*lamp|batter|tent|sleeping|\bmat\b|tarp|rope|cord|bungee|carabiner|\btool|adapter|charger|cable|usb|power\s*bank|padlock|\block\b|bottle|flask|knife|lighter|matches|chair|cooler|chilly\s*bin|bucket|container|tape|pegs|camp|hiking|backpack|dry\s*bag|towel|pillow|blanket|lantern)/i, "einkauf", "Ausrüstung"],
+    [/(sim\b|prepay|top\s*up|data\s*pack|recharge)/i, "einkauf", "SIM/Handy"],
+    [/(souvenir|postcard|magnet|keyring|key\s*ring|kiwi\s*plush)/i, "einkauf", "Souvenirs"],
+    [/(milk|bread|banana|apple|orange|cheese|butter|egg|chicken|beef|mince|pork|lamb|pasta|rice|noodle|cereal|weet-?bix|yog|juice|water|coke|cola|pepsi|lemonade|chips|crisps|chocolate|choc\b|biscuit|cookie|fruit|veg|tomato|potato|onion|carrot|lettuce|salad|ham\b|bacon|sausage|coffee|\btea\b|sugar|flour|\boil\b|sauce|snack|muesli|oats|wrap|tortilla|tuna|beans|soup|pie\b|sandwich|avocado|kumara|peanut|jam\b|honey|marmite|vegemite|ice\s*cream|lollies|gum\b|energy\s*drink|red\s*bull|v\s*energy)/i, "essen", "Supermarkt"]
+  ];
+  function itemCategory(name, fallback) {
+    for (var i = 0; i < ITEM_RULES.length; i++) if (ITEM_RULES[i][0].test(name)) return { cat: ITEM_RULES[i][1], sub: ITEM_RULES[i][2] };
+    return { cat: fallback || null, sub: "" };
+  }
+
+  // Einzelne Artikel zwischen Kopf und Summenzeile: "Beschreibung ... $11.99"
+  // (Preis auch in der Zeile darunter; Strichcodes, Mengenzeilen und Rabatte werden verrechnet)
+  var ITEM_SKIP = /(tax\s*invoice|invoice|gst|phone|ph:|tel|till|store|terminal|operator|cashier|served|table\b|date\b|time\b|www|\.co\.nz|\.com|receipt|welcome|thank|eftpos|visa|mastercard|card|cash|change|balance|rounding|items?\s*(sold|purchased|count))/i;
+  var DISCOUNT = /(discount|saving|promo|special|club\s*price|markdown|less\b|coupon|voucher|off\b)/i;
+  var ITEM_NEVER = /(sub\s*-?\s*total|subtotal|change\s*due|tendered|rounding|you\s*saved|points|rewards|surcharge|auth|\bref\b|terminal|merchant\s*id|\brrn\b|\bstan\b|zwischensumme)/i;
+  function detectItems(lines, words, totalIdx) {
+    if (totalIdx == null) return [];
+    var items = [], pending = null;
+    for (var i = 0; i < totalIdx; i++) {
+      var raw = lines[i], w = words[i];
+      if (/^[\d\s\-*#]{6,}$/.test(raw)) continue;                 // Strichcode / Artikelnummer
+      if (/\d{1,2}[:.]\d{2}\s*(am|pm)\b/i.test(raw) || /\b\d{1,2}[\-\/.](\d{1,2}|[a-z]{3})[\-\/.]\d{2,4}\b/i.test(raw)) { pending = null; continue; }
+      var neg = /-\s?\$?\s?\d+[.,]\d{2}\b|\b\d+[.,]\d{2}\s?-/.test(raw);
+      var amts = amountsIn(raw.replace(/-\s?(\$?\s?\d)/g, "$1"), false);
+      var label = raw.replace(/@\s*\$?\s?\d+[.,]\d{2}\s*\/?\s*(kg|ea|each)?/gi, " ").replace(/-?\s?\$?\s?\d+[.,]\d{2}-?/g, " ").replace(/\s+/g, " ").trim();
+      var letters = (label.match(/[A-Za-z]/g) || []).length;
+      if (amts.length && (neg || DISCOUNT.test(w)) && items.length) {
+        var last = items[items.length - 1];
+        last.amount = Math.round((last.amount - amts[amts.length - 1]) * 100) / 100;
+        continue;
+      }
+      if (totalScore(w) || ITEM_NEVER.test(w) || ITEM_SKIP.test(w)) { pending = null; continue; }
+      if (/\d+\s*(@|x)\s*\$?\d/i.test(raw) && items.length && !letters) continue; // "2 @ 3.50"
+      if (amts.length && letters >= 3) {
+        items.push({ name: label.replace(/\s+\d{6,}.*$/, "").replace(/[*#]+/g, "").trim().slice(0, 50), amount: amts[amts.length - 1] });
+        pending = null;
+      } else if (amts.length && pending) {
+        items.push({ name: pending.slice(0, 50), amount: amts[amts.length - 1] });
+        pending = null;
+      } else if (!amts.length && letters >= 4) {
+        pending = label;
+      }
+    }
+    return items.filter(function (it) { return it.amount > 0 && it.name; });
+  }
+
   function parseReceipt(text, opts) {
     opts = opts || {};
     var lines = String(text || "").split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean);
@@ -341,7 +397,16 @@
     var guess = window.TripCashExcel ? window.TripCashExcel.guessCategory : function () { return null; };
     var category = nzCategory(merchant) || nzCategory(head) || guess(merchant) || null;
     var sub = nzSub(merchant, category) || nzSub(head, category);
-    return { sub: sub, amount: total, how: how, currency: currency, date: detectDate(text), merchant: merchant, category: category, text: text };
+    // Artikel nur übernehmen, wenn sie zusammen ungefähr die Summe ergeben
+    var items = best ? detectItems(lines, words, best.i) : [];
+    var itemSum = items.reduce(function (a, it) { return a + it.amount; }, 0);
+    if (items.length < 2 || !(total > 0) || itemSum > total + 0.05 || itemSum < total * 0.6) items = [];
+    items = items.map(function (it) {
+      var c = itemCategory(it.name, category);
+      if (!c.sub && c.cat === category) c.sub = sub;
+      return { name: it.name, amount: it.amount, category: c.cat || category, sub: c.sub };
+    });
+    return { items: items, sub: sub, amount: total, how: how, currency: currency, date: detectDate(text), merchant: merchant, category: category, text: text };
   }
 
   // Mehrere Lesemodi nacheinander, bis eine eindeutige Summe gefunden ist:
@@ -394,6 +459,7 @@
     scan: scan,
     prepare: prepare,
     isLoaded: function () { return !!workerPromise; },
-    parseReceipt: parseReceipt
+    parseReceipt: parseReceipt,
+    itemCategory: itemCategory
   };
 })();
