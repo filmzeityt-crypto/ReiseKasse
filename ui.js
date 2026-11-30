@@ -135,7 +135,7 @@
 
   function todaySum(s) {
     var t = R.todayISO(), sum = 0;
-    s.expenses.forEach(function (e) { if (isExpense(e) && !e.reimbursed && e.date === t) sum += R.convertExpense(e); });
+    s.expenses.forEach(function (e) { if (isExpense(e) && !e.reimbursed && !e.prepaid && e.date === t) sum += R.convertExpense(e); });
     return sum;
   }
 
@@ -266,7 +266,7 @@
       var mx = Math.max.apply(null, cmp.map(function (t) { return t.avgPerDay; }));
       body += '<div class="sec"><div class="sec-head"><h2 class="sec-title">Reisen im Vergleich</h2><span class="hint">Ø pro Tag</span></div><div class="card">' +
         cmp.sort(function (a, b) { return b.avgPerDay - a.avgPerDay; }).map(function (t) {
-          return '<div class="hbar"><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(t.name) + '</span><span class="trk"><i style="width:' + Math.max(2, t.avgPerDay / mx * 100) + '%;background:var(--bar)"></i></span><b>' + money(t.avgPerDay, t.base) + "</b></div>";
+          return '<div class="cmp-row"><div class="cmp-top"><span>' + esc(t.name) + "</span><b>" + money(t.avgPerDay, t.base) + '</b></div><div class="cmp-bar"><i style="width:' + Math.max(2, t.avgPerDay / mx * 100) + '%"></i></div></div>';
         }).join("") +
         (cmp.some(function (t) { return t.base !== cmp[0].base; }) ? '<p class="hint" style="margin-top:6px">Achtung: Die Reisen haben unterschiedliche Hauswährungen.</p>' : "") +
         "</div></div>";
@@ -293,8 +293,9 @@
     else if (ui.tab === "stats") content = window.TripCashStats ? window.TripCashStats.render(s, ui) : "";
     else if (ui.tab === "more") content = renderMore(s);
     else content = renderOverview(s);
-    var board = ui.tab === "overview" ? renderBoard(s) : renderBoardSmall(s);
-    return board + '<main class="main" id="main">' + content + "</main>" + tabbar();
+    // Übersicht: große Tafel scrollt mit dem Inhalt (mehr Platz auf kleinen Handys)
+    if (ui.tab === "overview") return '<main class="main main-board" id="main">' + renderBoard(s) + '<div class="main-in">' + content + "</div></main>" + tabbar();
+    return renderBoardSmall(s) + '<main class="main" id="main">' + content + "</main>" + tabbar();
   }
 
   function boardTop(s, sub) {
@@ -930,7 +931,13 @@
     var f = (R.getSettings().favorites || []).filter(function (x) { return x.id === id; })[0];
     if (!f) return;
     var s = R.getState();
-    var cur = s.rates[f.cur] ? f.cur : s.trip.baseCurrency;
+    if (!s.rates[f.cur]) {
+      openAdd("expense");
+      qa.amt = amountToStr(f.amount); qa.cat = f.cat; qa.sub = f.sub || ""; qa.note = f.note || ""; qa.cash = !!f.cash; qa.details = true;
+      qa.scan = { state: "err", msg: "Diese Reise kennt " + f.cur + " noch nicht. Bitte Währung wählen (oder unter Mehr → Wechselkurse anlegen) und speichern." };
+      render(); return;
+    }
+    var cur = f.cur;
     var e = R.addExpense({ amount: f.amount, currency: cur, category: f.cat, sub: f.sub || "", note: f.note || "", cash: !!f.cash,
       person: s.sync.person || "Ich", shared: true, date: R.todayISO(), place: "" });
     tagLocation(e.id);
@@ -1153,6 +1160,38 @@
   /* ----- PIN-Sperre ----- */
 
   var locked = false, pinEntry = "", pinDraft = null, pinError = "";
+  // SHA-256 in reinem JS — für Umgebungen ohne crypto.subtle (z. B. http ohne SSL), gleiches Ergebnis
+  function sha256(str) {
+    var K = [], H = [], i, j;
+    function frac(x) { return ((x - Math.floor(x)) * 4294967296) | 0; }
+    for (var n = 2, c = 0; c < 64; n++) {
+      var prime = true;
+      for (j = 2; j * j <= n; j++) if (n % j === 0) { prime = false; break; }
+      if (prime) { if (c < 8) H[c] = frac(Math.pow(n, 1 / 2)); K[c++] = frac(Math.pow(n, 1 / 3)); }
+    }
+    var bytes = unescape(encodeURIComponent(str)), l = bytes.length, words = [];
+    for (i = 0; i < l; i++) words[i >> 2] |= bytes.charCodeAt(i) << (24 - (i % 4) * 8);
+    words[l >> 2] |= 0x80 << (24 - (l % 4) * 8);
+    words[((l + 8) >> 6) * 16 + 15] = l * 8;
+    for (i = 0; i < words.length; i++) words[i] |= 0; // Lücken = 0
+    function rr(x, k) { return (x >>> k) | (x << (32 - k)); }
+    for (i = 0; i < words.length; i += 16) {
+      var w = words.slice(i, i + 16), a = H.slice(0);
+      for (j = 0; j < 64; j++) {
+        if (j >= 16) {
+          var w15 = w[j - 15], w2 = w[j - 2];
+          w[j] = ((rr(w15, 7) ^ rr(w15, 18) ^ (w15 >>> 3)) + w[j - 16] + (rr(w2, 17) ^ rr(w2, 19) ^ (w2 >>> 10)) + w[j - 7]) | 0;
+        }
+        var t1 = (a[7] + (rr(a[4], 6) ^ rr(a[4], 11) ^ rr(a[4], 25)) + ((a[4] & a[5]) ^ (~a[4] & a[6])) + K[j] + (w[j] | 0)) | 0;
+        var t2 = ((rr(a[0], 2) ^ rr(a[0], 13) ^ rr(a[0], 22)) + ((a[0] & a[1]) ^ (a[0] & a[2]) ^ (a[1] & a[2]))) | 0;
+        a = [(t1 + t2) | 0].concat(a.slice(0, 7));
+        a[4] = (a[4] + t1) | 0;
+      }
+      for (j = 0; j < 8; j++) H[j] = (H[j] + a[j]) | 0;
+    }
+    return H.map(function (x) { return ("00000000" + (x >>> 0).toString(16)).slice(-8); }).join("");
+  }
+
   function hashPin(pin) {
     var salted = "tripcash:" + pin;
     if (window.crypto && crypto.subtle && window.TextEncoder) {
@@ -1160,9 +1199,7 @@
         return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
       });
     }
-    var h = 0;
-    for (var i = 0; i < salted.length; i++) h = (h * 31 + salted.charCodeAt(i)) | 0;
-    return Promise.resolve("x" + h);
+    return Promise.resolve(sha256(salted));
   }
   function pinPad(action) {
     return '<div class="pad pin-pad">' + ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "del"].map(function (k) {
@@ -1545,6 +1582,9 @@
       case "qa-cat":
         var prevStay = qa.cat === "unterkunft";
         if (qa.cat !== el.getAttribute("data-cat")) qa.sub = "";
+        var toStay = el.getAttribute("data-cat") === "unterkunft";
+        if (toStay && !prevStay && qa.spreadTo && qa.spreadTo >= qa.date) { qa.checkout = addDays(qa.spreadTo, 1); qa.spreadTo = ""; }
+        if (!toStay && prevStay && qa.checkout && qa.checkout > qa.date) { qa.spreadTo = addDays(qa.checkout, -1); qa.checkout = ""; }
         qa.cat = el.getAttribute("data-cat");
         if ((qa.cat === "unterkunft") !== prevStay && qa.details) { render(); return; }
         var subsEl = document.getElementById("qa-subs");
@@ -1750,7 +1790,7 @@
 
   // Physische Tastatur im Schnell-Eintrag (Desktop)
   document.addEventListener("keydown", function (evt) {
-    if (locked && /^[0-9]$/.test(evt.key)) { pressPin(evt.key, "lock"); return; }
+    if (locked) { if (/^[0-9]$/.test(evt.key)) pressPin(evt.key, "lock"); else if (evt.key === "Backspace") pressPin("del", "lock"); evt.preventDefault(); return; }
     if (ui.mapView && evt.key === "Escape") { ui.mapView = null; render(); return; }
     if (ui.sheet !== "add" || !qa) return;
     var tag = (evt.target.tagName || "").toLowerCase();
@@ -1790,6 +1830,7 @@
       if (!byDate[e.date]) { byDate[e.date] = []; groups.push(e.date); }
       byDate[e.date].push(e);
     });
+    groups.sort(function (a, b) { return a < b ? 1 : a > b ? -1 : 0; });
 
     var catRows = d.byCat.map(function (c) {
       var cat = R.catFor(c.id);
@@ -1843,7 +1884,7 @@
         '<b class="mono">' + R.fmtMoney(dayTotal, d.base) + "</b></div><table>" + rows + "</table></div>";
     }).join("");
 
-    var range = s.trip.startDate ? s.trip.startDate + (s.trip.endDate ? " bis " + s.trip.endDate : "") : "";
+    var range = s.trip.startDate ? dDE(s.trip.startDate, true) + (s.trip.endDate ? " bis " + dDE(s.trip.endDate, true) : "") : "";
 
     return '<div class="report">' +
       '<div class="report-topbar no-print">' +

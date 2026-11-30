@@ -143,7 +143,12 @@
     var byDay = {};
     var daily = ex.filter(function (e) { return !e.prepaid; });
     ex.forEach(function (e) { if (!e.prepaid) byDay[e.date] = (byDay[e.date] || 0) + conv(e); });
-    if (!Object.keys(byDay).length) byDay[ex[0].date] = 0;
+    if (!daily.length) {
+      return html + '<div class="kpis">' +
+        '<div class="kpi"><span>Gesamt</span><b>' + k.money(d.totalBase) + "</b><small>" + ex.length + " Vorab-Ausgaben</small></div>" +
+        '<div class="kpi"><span>Vorab-Fixkosten</span><b>' + k.money(d.prepaidTotal) + "</b><small>Flug, Versicherung …</small></div></div>" +
+        '<div class="empty" style="margin-top:16px"><h3>Noch keine Ausgaben unterwegs</h3><p>Sobald du unterwegs etwas einträgst, erscheinen hier Tagesverlauf, Wochentage und mehr.</p></div>';
+    }
     var dates = Object.keys(byDay).sort();
     var start = s.trip.startDate && s.trip.startDate < dates[0] ? s.trip.startDate : dates[0];
     var today = R.todayISO();

@@ -621,8 +621,10 @@
     var rest = Math.round((exp.amount - per * nights) * 100) / 100; // Rundungsrest auf die 1. Nacht
     var created = [];
     for (var i = 0; i < nights; i++) {
+      var amt = per + (i === 0 ? rest : 0);
       created.push(addExpense(Object.assign({}, exp, {
-        amount: per + (i === 0 ? rest : 0),
+        amount: amt,
+        charged: exp.charged > 0 ? Math.round(exp.charged * amt / exp.amount * 100) / 100 : 0,
         date: addDaysISO(exp.checkIn, i),
         stayId: stayId, stayIndex: i, stayNights: nights,
         stayTotal: exp.amount
@@ -760,14 +762,21 @@
     var updated = Object.assign({}, old, changes);
     // Kurs-Schnappschuss: bleibt beim Original, AUSSER die Währung wurde
     // geändert — dann gilt der aktuelle Kurs der neuen Währung.
-    if (updated.charged > 0 && updated.amount > 0) {
-      updated.rateUsed = updated.charged / updated.amount; // echter Bankbetrag
-      updated.baseAtEntry = state.trip.baseCurrency;
-    } else if ((changes.currency && changes.currency !== old.currency) || (old.charged > 0 && !(updated.charged > 0))) {
-      updated.rateUsed = state.rates[updated.currency] || 1;
-      updated.baseAtEntry = state.trip.baseCurrency;
+    function changed(k) { return k in changes && changes[k] !== old[k]; }
+    var moneyChanged = changed("amount") || changed("currency") || changed("charged") || changed("cash");
+    if (moneyChanged) {
+      if (updated.charged > 0 && updated.amount > 0) {
+        updated.rateUsed = updated.charged / updated.amount; // echter Bankbetrag
+        updated.baseAtEntry = state.trip.baseCurrency;
+      } else if (changed("currency") || (old.charged > 0 && !(updated.charged > 0))) {
+        updated.rateUsed = state.rates[updated.currency] || 1;
+        updated.baseAtEntry = state.trip.baseCurrency;
+      }
+      // Gebühr nur neu bestimmen, wenn sich Zahlungsart, Währung oder Bankbetrag geändert haben
+      if (!updated.kind && (changed("cash") || changed("currency") || changed("charged"))) {
+        updated.feePct = (old.feePct > 0 && feeFor(updated) > 0) ? old.feePct : feeFor(updated);
+      }
     }
-    if (!updated.kind) updated.feePct = (old.feePct > 0 && feeFor(updated) > 0) ? old.feePct : feeFor(updated);
     updated.editedAt = Date.now();
     state.expenses[idx] = updated;
     queueOp({ type: "put", id: id, data: updated });
@@ -1228,6 +1237,7 @@
         cash: !!r.cash,
         sub: r.sub || "",
         prepaid: !!r.prepaid,
+        split: r.split && r.split.name ? r.split : null,
         date: r.date || todayISO(),
         place: r.place || "",
         note: r.note || "",
@@ -1392,7 +1402,7 @@
         var isActive = t.code === state.sync.tripCode;
         var slice = null;
         if (isActive) {
-          slice = { trip: state.trip, expenses: state.expenses };
+          slice = { trip: state.trip, expenses: state.expenses, rates: state.rates };
         } else {
           try { slice = JSON.parse(localStorage.getItem(tripSliceKey(t.code)) || "null"); } catch (e) { slice = null; }
         }
@@ -1408,7 +1418,8 @@
             if (!last || e.date > last) last = e.date;
             if (!e.prepaid && (!first || e.date < first)) first = e.date;
             if (e.reimbursed) return;
-            var v = e.rateUsed != null ? e.amount * e.rateUsed : 0;
+            var sr = slice.rates || {};
+            var v = e.rateUsed != null && (!e.baseAtEntry || e.baseAtEntry === base) ? e.amount * e.rateUsed : e.amount * (sr[e.currency] || 0);
             if (e.feePct > 0) v *= 1 + e.feePct / 100;
             if (e.split && e.split.name && e.split.mine < 1) v *= e.split.mine;
             if (!e.prepaid) daily += v;

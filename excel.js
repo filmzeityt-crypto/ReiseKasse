@@ -37,6 +37,9 @@
     reimbursed: ["erstattet", "erstattung", "reimbursed"],
     rate: ["kurs", "rate", "wechselkurs"],
     sub: ["unterkategorie", "subkategorie", "subcategory", "sub category"],
+    conv: ["betrag in"],
+    splitName: ["geteilt mit", "shared with", "split with"],
+    share: ["mein anteil", "my share"],
     prepaid: ["vorab", "fixkosten", "prepaid"]
   };
 
@@ -60,7 +63,7 @@
   function mapHeader(row) {
     var map = {};
     var used = {};
-    var order = ["date", "sub", "amount", "currency", "category", "note", "place", "reimbursed", "prepaid", "rate", "cash"];
+    var order = ["date", "sub", "amount", "conv", "share", "splitName", "currency", "category", "note", "place", "reimbursed", "prepaid", "rate", "cash"];
     order.forEach(function (field) {
       var bestCol = -1, bestScore = 0;
       row.forEach(function (cell, ci) {
@@ -312,6 +315,13 @@
         reimbursed: map.reimbursed !== undefined ? truthy(col("reimbursed")) : false,
         prepaid: map.prepaid !== undefined ? truthy(col("prepaid")) : false,
         sub: map.sub !== undefined ? String(col("sub") == null ? "" : col("sub")).trim() : "",
+        split: (function () {
+          var nm = map.splitName !== undefined ? String(col("splitName") == null ? "" : col("splitName")).trim() : "";
+          if (!nm) return null;
+          var full = parseAmount(col("conv")), share = parseAmount(col("share"));
+          var mine = full > 0 && share >= 0 && share < full ? Math.round(share / full * 1000) / 1000 : 0.5;
+          return { name: nm, mine: mine, paidByMe: true };
+        })(),
         rate: rate > 0 && cur !== base ? rate : 0
       });
     });

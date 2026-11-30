@@ -654,3 +654,19 @@ label.btn { cursor: pointer; }
 .item.danger .ic { background: color-mix(in srgb, var(--bad) 16%, transparent); }
 .item.danger .ic svg { stroke: var(--bad); }
 :root[data-theme="dark"] .quick .qi:not(.sig), :root[data-theme="dark"] .item .ic:not(.warn) { background: var(--board-2); }
+
+/* v39.1: Fixes aus dem Testlauf */
+.row-title { display: block; }
+.row-main { overflow: hidden; }
+.row-meta { overflow: hidden; }
+.map-box { isolation: isolate; }
+.kpi b { font-size: clamp(17px, 5.6vw, 22px); }
+.main-board { padding: 0 0 120px; }
+.main-board > .board { position: relative; }
+.main-in { padding: 16px 16px 0; }
+.cmp-row + .cmp-row { margin-top: 12px; }
+.cmp-top { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; margin-bottom: 5px; }
+.cmp-top span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmp-top b { font-family: var(--f-display); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cmp-bar { height: 10px; border-radius: 0 5px 5px 0; }
+.cmp-bar i { display: block; height: 100%; background: var(--bar); border-radius: 0 5px 5px 0; }
