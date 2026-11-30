@@ -13,18 +13,31 @@
   var STORAGE_KEY = "reisekasse:v2";
   var LEGACY_KEY = "reisekasse:v1";
   var PHOTO_STORE_KEY = "reisekasse:photos"; // lokale Foto-Blobs (unsynchronisiert / offline)
-  // Eure gemeinsame Datenbank — fest eingebaut, damit kein Gerät sie je eintippen muss.
-  // Im Profil weiterhin änderbar, falls ihr irgendwann umzieht.
-  var DEFAULT_DB_URL = "https://reisekasse-c4c7f-default-rtdb.europe-west1.firebasedatabase.app";
+  // Solo-Offline-Version: keine Online-Datenbank. Alles bleibt auf diesem Gerät.
+  // (Der Sync-Code bleibt erhalten, ist aber ohne Datenbank-Adresse inaktiv.)
+  var SOLO = true;
+  var DEFAULT_DB_URL = "";
 
+  // Feste Reihenfolge = feste Farben (geprüft auf Farbfehlsichtigkeit, hell & dunkel).
+  // Die Farbe hängt an der Kategorie, nie an ihrem Rang.
   var CATEGORIES = [
-    { id: "essen", label: "Essen", color: "#C24B3B", icon: "utensils", emoji: "🍜" },
-    { id: "transport", label: "Transport", color: "#2B4C7E", icon: "car", emoji: "🚕" },
-    { id: "unterkunft", label: "Unterkunft", color: "#6B5B95", icon: "bed", emoji: "🛏️" },
-    { id: "einkauf", label: "Einkauf", color: "#D6A24A", icon: "bag", emoji: "🛍️" },
-    { id: "freizeit", label: "Freizeit", color: "#3F7A6E", icon: "ticket", emoji: "🎡" },
-    { id: "sonstiges", label: "Sonstiges", color: "#8A8578", icon: "dots", emoji: "📦" }
+    { id: "essen", label: "Essen", color: "#f47230", dark: "#e76624", icon: "utensils", emoji: "🍜" },
+    { id: "transport", label: "Transport", color: "#257de0", dark: "#338ced", icon: "car", emoji: "🚕" },
+    { id: "freizeit", label: "Freizeit", color: "#00b894", dark: "#00a888", icon: "ticket", emoji: "🎡" },
+    { id: "unterkunft", label: "Unterkunft", color: "#6a4ce2", dark: "#9887ef", icon: "bed", emoji: "🛏️" },
+    { id: "einkauf", label: "Einkauf", color: "#ee7fac", dark: "#e24d8b", icon: "bag", emoji: "🛍️" },
+    { id: "sonstiges", label: "Sonstiges", color: "#008a17", dark: "#0aac23", icon: "dots", emoji: "📦" }
   ];
+
+  // Unterkategorien: optional, ein Tipp im Schnell-Eintrag
+  var SUBCATS = {
+    essen: ["Supermarkt", "Café", "Restaurant", "Takeaway", "Getränke", "Snacks"],
+    transport: ["Sprit", "Mietwagen/Camper", "Bus", "Fähre", "Flug", "Parken/Maut", "Taxi/Uber"],
+    freizeit: ["Tour", "Eintritt", "Aktivität", "Ausgehen"],
+    unterkunft: ["Hostel", "Camping", "Motel/Hotel", "Airbnb"],
+    einkauf: ["Kleidung", "Ausrüstung", "Apotheke", "SIM/Handy", "Souvenirs"],
+    sonstiges: ["Gebühren", "Wäsche", "Versicherung", "Visum", "Trinkgeld"]
+  };
 
   var DEFAULT_RATES = {
     EUR: 1, USD: 0.92, GBP: 1.17, CHF: 1.04, JPY: 0.0061, THB: 0.026,
@@ -63,8 +76,13 @@
       syncMeta: { lastSync: null, lastStatus: null }, // "ok" | "offline" | "error" | "unconfigured"
       tripsDir: null,
       avatar: "",
-      lastSettleReminder: 0
+      lastSettleReminder: 0,
+      settings: defaultSettings()
     };
+  }
+
+  function defaultSettings() {
+    return { cardFee: 0, geo: false, pinHash: "", lastBackupPrompt: 0, favorites: [] };
   }
 
   function loadState() {
@@ -102,9 +120,10 @@
         pendingOps: parsed.pendingOps || [],
         syncedIds: parsed.syncedIds || {},
         syncMeta: parsed.syncMeta || base.syncMeta,
-        theme: parsed.theme || "papier",
+        theme: ({ nachtflug: "dark" })[parsed.theme] || (["auto", "light", "dark"].indexOf(parsed.theme) !== -1 ? parsed.theme : "auto"),
         avatar: parsed.avatar || "",
         lastSettleReminder: parsed.lastSettleReminder || 0,
+        settings: Object.assign(defaultSettings(), parsed.settings || {}),
         onboarded: !!parsed.onboarded,
         tripsDir: Array.isArray(parsed.tripsDir) ? parsed.tripsDir : null
       };
@@ -114,7 +133,11 @@
   }
 
   var state = loadState();
-  if (!state.sync.dbUrl) state.sync.dbUrl = DEFAULT_DB_URL;
+  if (SOLO) {
+    // Offline-only: alte Datenbank-Adressen entfernen, Warteschlange leeren
+    state.sync.dbUrl = "";
+    state.pendingOps = [];
+  } else if (!state.sync.dbUrl) state.sync.dbUrl = DEFAULT_DB_URL;
   // Migration auf Mehrfach-Reisen: Verzeichnis anlegen; bestehende Daten registrieren.
   // Frische Installationen starten leer — die erste Reise entsteht im Onboarding.
   if (!state.tripsDir) {
@@ -130,6 +153,7 @@
       state.tripsDir = [];
     }
   }
+  if (SOLO && state.tripsDir) state.tripsDir.forEach(function (t) { t.dbUrl = ""; });
   var saveError = false;
   var syncing = false;
 
@@ -203,7 +227,7 @@
 
   function createTrip(name, dbUrl, budget) {
     var code = genTripCode(name);
-    var useDb = (dbUrl !== undefined ? dbUrl : state.sync.dbUrl) || "";
+    var useDb = SOLO ? "" : ((dbUrl !== undefined ? dbUrl : state.sync.dbUrl) || "");
     snapshotActive();
     state.tripsDir.push({ code: code, name: name || "Meine Reise", dbUrl: useDb });
     applySlice(freshSlice(name, useDb, code));
@@ -398,16 +422,80 @@
      - nach dem Upload nur noch in Firebase unter trips/{code}/photos/{id};
        Anzeigen lädt sie bei Bedarf nach (In-Memory-Cache) */
 
+  /* Fotos liegen in IndexedDB (viel Platz), nicht in localStorage (nur ~5 MB).
+     photoStore ist der In-Memory-Spiegel; savePhotoStore() gleicht Änderungen ab.
+     Ohne IndexedDB (sehr alte Browser) bleibt es beim localStorage-Fallback. */
   var photoStore = {};
-  try { photoStore = JSON.parse(localStorage.getItem(PHOTO_STORE_KEY) || "{}"); } catch (e) { photoStore = {}; }
   var photoCache = {}; // nur In-Memory, für aus Firebase geladene Fotos
+  var idb = null;
+  var idbKnown = {}; // ids, die in IndexedDB liegen
+
+  function idbOpen() {
+    return new Promise(function (resolve) {
+      try {
+        if (!window.indexedDB) return resolve(null);
+        var req = indexedDB.open("tripcash", 1);
+        req.onupgradeneeded = function () { req.result.createObjectStore("photos"); };
+        req.onsuccess = function () { resolve(req.result); };
+        req.onerror = function () { resolve(null); };
+        req.onblocked = function () { resolve(null); };
+      } catch (e) { resolve(null); }
+    });
+  }
+
+  var photosReady = idbOpen().then(function (db) {
+    var legacy = {};
+    try { legacy = JSON.parse(localStorage.getItem(PHOTO_STORE_KEY) || "{}") || {}; } catch (e) { legacy = {}; }
+    if (!db) { photoStore = legacy; return; }
+    idb = db;
+    return new Promise(function (resolve) {
+      try {
+        var tx = db.transaction("photos", "readonly");
+        var store = tx.objectStore("photos");
+        var cur = store.openCursor();
+        cur.onsuccess = function () {
+          var c = cur.result;
+          if (c) { photoStore[c.key] = c.value; idbKnown[c.key] = true; c.continue(); }
+        };
+        tx.oncomplete = function () { resolve(); };
+        tx.onerror = function () { resolve(); };
+      } catch (e) { resolve(); }
+    }).then(function () {
+      // Alte Fotos aus localStorage einmalig umziehen
+      var moved = false;
+      Object.keys(legacy).forEach(function (k) { if (!photoStore[k]) { photoStore[k] = legacy[k]; moved = true; } });
+      if (Object.keys(legacy).length) {
+        savePhotoStore();
+        try { localStorage.removeItem(PHOTO_STORE_KEY); } catch (e) {}
+      }
+      return moved;
+    });
+  });
 
   function savePhotoStore() {
-    try {
-      localStorage.setItem(PHOTO_STORE_KEY, JSON.stringify(photoStore));
-    } catch (e) {
-      saveError = true; // Speicher voll — Nutzer sieht Hinweis im Kopfbereich
+    if (!idb) {
+      try {
+        localStorage.setItem(PHOTO_STORE_KEY, JSON.stringify(photoStore));
+      } catch (e) {
+        saveError = true; // Speicher voll — Nutzer sieht Hinweis im Kopfbereich
+      }
+      return Promise.resolve();
     }
+    try {
+      var tx = idb.transaction("photos", "readwrite");
+      var store = tx.objectStore("photos");
+      Object.keys(photoStore).forEach(function (k) {
+        if (!idbKnown[k]) { store.put(photoStore[k], k); idbKnown[k] = true; }
+      });
+      Object.keys(idbKnown).forEach(function (k) {
+        if (!photoStore[k]) { store.delete(k); delete idbKnown[k]; }
+      });
+      return new Promise(function (resolve) {
+        tx.oncomplete = function () { resolve(); };
+        tx.onerror = function () { saveError = true; notifyUI(); resolve(); };
+        tx.onabort = function () { saveError = true; notifyUI(); resolve(); };
+      });
+    } catch (e) { saveError = true; return Promise.resolve(); }
   }
 
   // Bild-Datei laden, auf max. 1000px verkleinern, als JPEG komprimieren.
@@ -483,6 +571,9 @@
 
   // Liefert das Foto als dataURL (lokal, Cache oder Firebase) — oder null.
   function fetchPhoto(photoId) {
+    return photosReady.then(function () { return fetchPhotoNow(photoId); });
+  }
+  function fetchPhotoNow(photoId) {
     if (photoStore[photoId]) return Promise.resolve(photoStore[photoId]);
     if (photoCache[photoId]) return Promise.resolve(photoCache[photoId]);
     if (!syncConfigured()) return Promise.resolve(null);
@@ -525,12 +616,15 @@
       return [addExpense(Object.assign({}, exp, { date: exp.checkIn || exp.date }))];
     }
     var stayId = uid();
+    if (exp.charged > 0 && exp.amount > 0) exp = Object.assign({}, exp, { chargedRate: exp.charged / exp.amount });
     var per = Math.round((exp.amount / nights) * 100) / 100;
     var rest = Math.round((exp.amount - per * nights) * 100) / 100; // Rundungsrest auf die 1. Nacht
     var created = [];
     for (var i = 0; i < nights; i++) {
+      var amt = per + (i === 0 ? rest : 0);
       created.push(addExpense(Object.assign({}, exp, {
-        amount: per + (i === 0 ? rest : 0),
+        amount: amt,
+        charged: exp.charged > 0 ? Math.round(exp.charged * amt / exp.amount * 100) / 100 : 0,
         date: addDaysISO(exp.checkIn, i),
         stayId: stayId, stayIndex: i, stayNights: nights,
         stayTotal: exp.amount
@@ -551,7 +645,7 @@
   function replaceStay(stayId, exp) {
     var old = stayEntries(stayId);
     var photos = [];
-    old.forEach(function (e) { (e.photoIds || []).forEach(function (p) { photos.push(p); }); });
+    old.forEach(function (e) { (e.photoIds || []).forEach(function (p) { photos.push(p); }); e.photoIds = []; });
     deleteStay(stayId);
     var created = (daysBetween(exp.checkIn, exp.checkOut) >= 2)
       ? addStay(exp)
@@ -565,16 +659,28 @@
     return created;
   }
 
+  // Kartengebühr (Auslandseinsatz) — nur bei Kartenzahlung in Fremdwährung,
+  // nicht wenn der echte abgebuchte Betrag eingetragen wurde.
+  function feeFor(e) {
+    var fee = (state.settings && state.settings.cardFee) || 0;
+    if (!(fee > 0) || e.cash || e.kind || e.charged > 0) return 0;
+    if (e.currency === state.trip.baseCurrency) return 0;
+    return fee;
+  }
+
   function addExpense(exp) {
     var currentRate = state.rates[exp.currency] || 1;
+    var override = exp.chargedRate || (exp.charged > 0 && exp.amount > 0 ? exp.charged / exp.amount : null);
     var entry = Object.assign({ id: uid() }, exp, {
       // "person" = wer BEZAHLT hat (im Formular wählbar), nicht wer eintippt.
       person: exp.person || state.sync.person || "Ich",
       shared: exp.shared !== false, // false = Einzelausgabe (nur dokumentiert)
-      rateUsed: currentRate,
+      rateUsed: override || currentRate,
       baseAtEntry: state.trip.baseCurrency,
       createdAt: Date.now()
     });
+    delete entry.chargedRate;
+    entry.feePct = feeFor(entry);
     state.expenses.unshift(entry);
     queueOp({ type: "put", id: entry.id, data: entry });
     save();
@@ -656,9 +762,20 @@
     var updated = Object.assign({}, old, changes);
     // Kurs-Schnappschuss: bleibt beim Original, AUSSER die Währung wurde
     // geändert — dann gilt der aktuelle Kurs der neuen Währung.
-    if (changes.currency && changes.currency !== old.currency) {
-      updated.rateUsed = state.rates[changes.currency] || 1;
-      updated.baseAtEntry = state.trip.baseCurrency;
+    function changed(k) { return k in changes && changes[k] !== old[k]; }
+    var moneyChanged = changed("amount") || changed("currency") || changed("charged") || changed("cash");
+    if (moneyChanged) {
+      if (updated.charged > 0 && updated.amount > 0) {
+        updated.rateUsed = updated.charged / updated.amount; // echter Bankbetrag
+        updated.baseAtEntry = state.trip.baseCurrency;
+      } else if (changed("currency") || (old.charged > 0 && !(updated.charged > 0))) {
+        updated.rateUsed = state.rates[updated.currency] || 1;
+        updated.baseAtEntry = state.trip.baseCurrency;
+      }
+      // Gebühr nur neu bestimmen, wenn sich Zahlungsart, Währung oder Bankbetrag geändert haben
+      if (!updated.kind && (changed("cash") || changed("currency") || changed("charged"))) {
+        updated.feePct = (old.feePct > 0 && feeFor(updated) > 0) ? old.feePct : feeFor(updated);
+      }
     }
     updated.editedAt = Date.now();
     state.expenses[idx] = updated;
@@ -684,11 +801,47 @@
     trySyncSoon();
   }
 
-  function convertExpense(e) {
+  // Voller Betrag in Hauswährung (inkl. Kartengebühr)
+  function convertFull(e) {
     var base = state.trip.baseCurrency;
-    if (e.rateUsed != null && e.baseAtEntry === base) return e.amount * e.rateUsed;
-    var r = state.rates[e.currency];
-    return r ? e.amount * r : 0;
+    var v;
+    if (e.rateUsed != null && e.baseAtEntry === base) v = e.amount * e.rateUsed;
+    else { var r = state.rates[e.currency]; v = r ? e.amount * r : 0; }
+    if (e.feePct > 0) v *= 1 + e.feePct / 100;
+    return v;
+  }
+
+  // Mein Anteil in Hauswährung (geteilte Ausgaben zählen nur anteilig)
+  function convertExpense(e) {
+    var v = convertFull(e);
+    if (e.split && e.split.name && e.split.mine >= 0 && e.split.mine < 1) v *= e.split.mine;
+    return v;
+  }
+
+  /* Geteilte Ausgaben mit Mitreisenden: positiv = die Person schuldet mir */
+  function splitBalances() {
+    var bal = {};
+    state.expenses.forEach(function (e) {
+      if (e.split && e.split.name) {
+        var n = e.split.name, full = convertFull(e);
+        if (e.split.paidByMe !== false) bal[n] = (bal[n] || 0) + full * (1 - e.split.mine);
+        else bal[n] = (bal[n] || 0) - full * e.split.mine;
+      }
+      if (e.kind === "settlement" && e.friend) {
+        var v = convertFull(e);
+        bal[e.friend] = (bal[e.friend] || 0) + (e.from === e.friend ? -v : v);
+      }
+    });
+    return Object.keys(bal).map(function (n) { return { name: n, amount: Math.round(bal[n] * 100) / 100 }; })
+      .filter(function (x) { return Math.abs(x.amount) >= 0.01; });
+  }
+
+  function settleWith(name, amount) {
+    var me = state.sync.person || "Ich";
+    var e = amount > 0 ? addSettlement(name, me, amount) : addSettlement(me, name, -amount);
+    e.friend = name;
+    save();
+    return e;
   }
 
   function personsInData() {
@@ -802,11 +955,14 @@
     var byCat = CATEGORIES.map(function (c) {
       var sum = 0;
       expenses.forEach(function (e) { if (e.category === c.id) sum += convertExpense(e); });
-      return Object.assign({}, c, { value: sum });
+      return Object.assign({}, c, { value: sum, color: isDark() ? c.dark : c.color });
     }).filter(function (c) { return c.value > 0; });
 
+    // Vorab bezahlte Fixkosten (Flug, Versicherung …) zählen zur Summe, aber nicht zum Tagesschnitt
+    var prepaidTotal = 0;
     var byDayMap = {};
     expenses.forEach(function (e) {
+      if (e.prepaid) { prepaidTotal += convertExpense(e); return; }
       byDayMap[e.date] = (byDayMap[e.date] || 0) + convertExpense(e);
     });
     var dates = Object.keys(byDayMap).sort();
@@ -831,7 +987,7 @@
         (new Date(endISO + "T12:00:00") - new Date(startISO + "T12:00:00")) / 86400000) + 1);
     }
 
-    var avgPerDay = totalBase / dayCount;
+    var avgPerDay = (totalBase - prepaidTotal) / dayCount;
     var topCat = byCat.slice().sort(function (a, b) { return b.value - a.value; })[0];
 
     var byPerson = {};
@@ -843,7 +999,7 @@
     return {
       totalBase: totalBase, byCat: byCat, byDay: byDay, dayCount: dayCount,
       avgPerDay: avgPerDay, topCat: topCat, base: base, byPerson: byPerson,
-      reimbursedTotal: reimbursedTotal
+      reimbursedTotal: reimbursedTotal, prepaidTotal: prepaidTotal
     };
   }
 
@@ -1023,7 +1179,7 @@
   }
 
   function syncStatusText() {
-    if (!syncConfigured()) return "Sync aus (nur dieses Gerät)";
+    if (!syncConfigured()) return "Offline · nur auf diesem Gerät";
     if (syncing) return "Synchronisiere …";
     var pending = state.pendingOps.length;
     var m = state.syncMeta;
@@ -1040,10 +1196,133 @@
     }
   }
 
-  // Setzt die Themen-Klasse am <body>; "papier" ist der Standard ohne Klasse.
+  // Darstellung: "auto" folgt dem Handy, sonst fest hell/dunkel
+  var darkMQ = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+  function isDark() {
+    var t = state.theme || "auto";
+    return t === "dark" || (t === "auto" && !!(darkMQ && darkMQ.matches));
+  }
   function applyTheme() {
-    var t = state.theme || "papier";
-    document.body.className = t === "papier" ? "" : "theme-" + t;
+    var dark = isDark();
+    document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", dark ? "#08111F" : "#0E2240");
+  }
+  if (darkMQ && darkMQ.addEventListener) darkMQ.addEventListener("change", function () { applyTheme(); notifyUI(true); });
+  function catColor(id) { var c = catFor(id); return isDark() ? c.dark : c.color; }
+
+  /* ---------------- Import aus Excel / CSV ----------------
+     rows: [{date, amount, currency, category, note, place, cash, reimbursed}]
+     Unbekannte Währungen werden mit Kurs 1 angelegt (Hinweis im Ergebnis). */
+  function importExpenses(rows) {
+    var newCurrencies = [];
+    var added = 0;
+    var now = Date.now();
+    rows.forEach(function (r, i) {
+      var cur = (r.currency || state.trip.baseCurrency).toUpperCase();
+      if (!state.rates[cur]) {
+        state.rates[cur] = DEFAULT_RATES[cur] || 1;
+        if (!DEFAULT_RATES[cur]) newCurrencies.push(cur);
+      }
+      var rate = r.rate > 0 ? r.rate : (state.rates[cur] || 1);
+      if (cur === state.trip.baseCurrency) rate = 1;
+      state.expenses.push({
+        id: uid(),
+        amount: Math.round(Number(r.amount) * 100) / 100,
+        currency: cur,
+        category: r.category || "sonstiges",
+        person: state.sync.person || "Ich",
+        shared: true,
+        reimbursed: !!r.reimbursed,
+        cash: !!r.cash,
+        sub: r.sub || "",
+        prepaid: !!r.prepaid,
+        split: r.split && r.split.name ? r.split : null,
+        date: r.date || todayISO(),
+        place: r.place || "",
+        note: r.note || "",
+        rateUsed: rate,
+        baseAtEntry: state.trip.baseCurrency,
+        createdAt: now - i, // Reihenfolge der Datei innerhalb eines Tages behalten
+        imported: true
+      });
+      added++;
+    });
+    state.expenses.sort(function (a, b) {
+      if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+      return (b.createdAt || 0) - (a.createdAt || 0);
+    });
+    // Reisebeginn vorziehen, falls importierte Daten früher liegen
+    var earliest = state.expenses.reduce(function (m, e) { return !m || e.date < m ? e.date : m; }, "");
+    if (earliest && (!state.trip.startDate || earliest < state.trip.startDate)) state.trip.startDate = earliest;
+    save();
+    return { added: added, newCurrencies: newCurrencies };
+  }
+
+  /* ---------------- Datensicherung ----------------
+     Eine JSON-Datei mit allem: Reisen, Einträge, Kurse, Fotos, Einstellungen. */
+  var BACKUP_KEY = "reisekasse:lastBackup";
+
+  function buildBackup() {
+    snapshotActive();
+    return photosReady.then(function () {
+      var slices = {};
+      (state.tripsDir || []).forEach(function (t) {
+        if (t.code === state.sync.tripCode) { slices[t.code] = activeSlice(); return; }
+        try { slices[t.code] = JSON.parse(localStorage.getItem(tripSliceKey(t.code)) || "null"); } catch (e) {}
+      });
+      var photos = {};
+      Object.keys(slices).forEach(function (code) {
+        var sl = slices[code];
+        ((sl && sl.expenses) || []).forEach(function (e) {
+          (e.photoIds || []).forEach(function (pid) { if (photoStore[pid]) photos[pid] = photoStore[pid]; });
+        });
+      });
+      return {
+        app: "TripCash", backupVersion: 1, exportedAt: new Date().toISOString(),
+        state: state, slices: slices, photos: photos
+      };
+    });
+  }
+
+  function markBackupDone() {
+    try { localStorage.setItem(BACKUP_KEY, String(Date.now())); } catch (e) {}
+  }
+
+  function lastBackupAt() {
+    try { return parseInt(localStorage.getItem(BACKUP_KEY) || "0", 10) || 0; } catch (e) { return 0; }
+  }
+
+  // Liefert null bei Erfolg, sonst Fehlertext. Ersetzt ALLE Daten auf dem Gerät.
+  function restoreBackup(data) {
+    if (!data || data.app !== "TripCash" || !data.state || !data.slices) {
+      return Promise.resolve("Das ist keine TripCash-Sicherung.");
+    }
+    return photosReady.then(function () {
+      try {
+        // alte Reise-Slices entfernen
+        Object.keys(localStorage).forEach(function (k) {
+          if (k.indexOf("reisekasse:tripslice:") === 0) localStorage.removeItem(k);
+        });
+        Object.keys(data.slices).forEach(function (code) {
+          if (data.slices[code]) localStorage.setItem(tripSliceKey(code), JSON.stringify(data.slices[code]));
+        });
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(data.state));
+      } catch (e) {
+        return "Wiederherstellen fehlgeschlagen — Speicher voll?";
+      }
+      photoStore = {};
+      Object.keys(data.photos || {}).forEach(function (k) { photoStore[k] = data.photos[k]; });
+      markBackupDone();
+      return savePhotoStore().then(function () { return null; });
+    });
+  }
+
+  // Browser bitten, die Daten nicht bei Platzmangel automatisch zu löschen
+  function requestPersistentStorage() {
+    try {
+      if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
+    } catch (e) {}
   }
 
   /* ---------------- exposed API ---------------- */
@@ -1051,13 +1330,43 @@
   window.Reisekasse = {
     CATEGORIES: CATEGORIES, catFor: catFor, fmtMoney: fmtMoney, todayISO: todayISO,
     THEMES: [
-      { id: "papier", label: "Papier", sw: ["#EEEADC", "#26241D", "#D6A24A"] },
-      { id: "bordkarte", label: "Bordkarte", sw: ["#F7F6F2", "#191A1C", "#C2410C"] },
-      { id: "nachtflug", label: "Nachtflug", sw: ["#101418", "#1A2027", "#F5B84B"] },
-      { id: "sticker", label: "Sticker", sw: ["#FFF6E9", "#1D8A8A", "#F4A340"] },
-      { id: "kassenbon", label: "Kassenbon", sw: ["#DCD9D2", "#FCFBF7", "#23211C"] }
+      { id: "auto", label: "Automatisch" },
+      { id: "light", label: "Hell" },
+      { id: "dark", label: "Dunkel" }
     ],
+    catColor: catColor, isDark: isDark,
+    SOLO: SOLO,
+    SUBCATS: SUBCATS,
+    convertFull: convertFull, splitBalances: splitBalances, settleWith: settleWith,
+    getSettings: function () { return state.settings; },
+    setSetting: function (k, v) { state.settings[k] = v; save(); },
+    addFavorite: function (f) {
+      var list = state.settings.favorites || [];
+      f.id = uid();
+      list.unshift(f);
+      state.settings.favorites = list.slice(0, 12);
+      save();
+      return f;
+    },
+    removeFavorite: function (id) {
+      state.settings.favorites = (state.settings.favorites || []).filter(function (f) { return f.id !== id; });
+      save();
+    },
+    setLocation: function (id, lat, lng) {
+      for (var i = 0; i < state.expenses.length; i++) {
+        if (state.expenses[i].id === id) { state.expenses[i].geo = [Math.round(lat * 1e4) / 1e4, Math.round(lng * 1e4) / 1e4]; save(); return; }
+      }
+    },
+    ratesAgeDays: function () {
+      var t = state.ratesMeta && state.ratesMeta.lastUpdated;
+      if (!t) return null;
+      return Math.floor((Date.now() - new Date(t).getTime()) / 86400000);
+    },
     isOnboarded: function () { return !!state.onboarded; },
+    importExpenses: importExpenses,
+    buildBackup: buildBackup, restoreBackup: restoreBackup,
+    markBackupDone: markBackupDone, lastBackupAt: lastBackupAt,
+    photosReady: photosReady,
     getAvatar: function () { return state.avatar || ""; },
     setAvatar: function (a) { state.avatar = a || ""; save(); },
     appStats: function () {
@@ -1093,21 +1402,38 @@
         var isActive = t.code === state.sync.tripCode;
         var slice = null;
         if (isActive) {
-          slice = { trip: state.trip, expenses: state.expenses };
+          slice = { trip: state.trip, expenses: state.expenses, rates: state.rates };
         } else {
           try { slice = JSON.parse(localStorage.getItem(tripSliceKey(t.code)) || "null"); } catch (e) { slice = null; }
         }
-        var count = 0, total = 0, base = "EUR", start = "", end = "";
+        var count = 0, total = 0, base = "EUR", start = "", end = "", budget = 0, byCat = {}, last = "", first = "", daily = 0;
         if (slice) {
           base = (slice.trip && slice.trip.baseCurrency) || "EUR";
           start = (slice.trip && slice.trip.startDate) || "";
           end = (slice.trip && slice.trip.endDate) || "";
+          budget = (slice.trip && slice.trip.budget) || 0;
           (slice.expenses || []).forEach(function (e) {
+            if (e.kind === "withdrawal" || e.kind === "settlement") return;
             count++;
-            total += (e.rateUsed != null ? e.amount * e.rateUsed : 0);
+            if (!last || e.date > last) last = e.date;
+            if (!e.prepaid && (!first || e.date < first)) first = e.date;
+            if (e.reimbursed) return;
+            var sr = slice.rates || {};
+            var v = e.rateUsed != null && (!e.baseAtEntry || e.baseAtEntry === base) ? e.amount * e.rateUsed : e.amount * (sr[e.currency] || 0);
+            if (e.feePct > 0) v *= 1 + e.feePct / 100;
+            if (e.split && e.split.name && e.split.mine < 1) v *= e.split.mine;
+            if (!e.prepaid) daily += v;
+            total += v;
+            byCat[e.category] = (byCat[e.category] || 0) + v;
           });
         }
-        return { code: t.code, name: t.name, dbUrl: t.dbUrl, active: isActive, count: count, total: total, base: base, startDate: start, endDate: end };
+        var dStart = start && (!first || start < first) ? start : first;
+        var today = todayISO();
+        var dEnd = end && end < today ? end : (last > today ? last : today);
+        if (last && dEnd < last) dEnd = last;
+        var days = dStart ? Math.max(1, daysBetween(dStart, dEnd) + 1) : 0;
+        return { code: t.code, name: t.name, dbUrl: t.dbUrl, active: isActive, count: count, total: total, base: base,
+          startDate: start, endDate: end, budget: budget, byCat: byCat, lastDate: last, days: days, avgPerDay: days ? daily / days : 0 };
       });
     },
     activeTripCode: function () { return state.sync.tripCode; },
@@ -1224,7 +1550,7 @@
       state.onboarded = true;
       save();
     },
-    getTheme: function () { return state.theme || "papier"; },
+    getTheme: function () { return state.theme || "auto"; },
     setTheme: function (t) {
       state.theme = t;
       save();
@@ -1243,7 +1569,8 @@
     refreshRatesIfNeeded: refreshRatesIfNeeded, rateStatusText: rateStatusText,
     syncNow: syncNow, syncConfigured: syncConfigured, syncStatusText: syncStatusText,
     updateTrip: function (trip) {
-      state.trip = Object.assign({}, trip, { updatedAt: Date.now() });
+      // Felder zusammenführen — sonst gehen nicht übergebene Werte (z. B. Budget) verloren
+      state.trip = Object.assign({}, state.trip, trip, { updatedAt: Date.now() });
       var entry = null;
       for (var i = 0; i < state.tripsDir.length; i++) if (state.tripsDir[i].code === state.sync.tripCode) entry = state.tripsDir[i];
       if (entry) entry.name = state.trip.name;
@@ -1275,6 +1602,7 @@
 
   document.addEventListener("DOMContentLoaded", function () {
     applyTheme();
+    requestPersistentStorage();
     // Bei jedem Start prüfen (force), sofern eine Verbindung besteht —
     // fetchLiveRates bricht bei Offline selbst sauber ab.
     refreshRatesIfNeeded(true).then(function () { notifyUI(); });

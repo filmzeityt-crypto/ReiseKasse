@@ -1,0 +1,348 @@
+/* TripCash — Kassenbon scannen (Texterkennung direkt auf dem Gerät),
+   spezialisiert auf englische Bons aus Neuseeland.
+   Nutzt Tesseract (vendor/ocr), komplett offline, sobald die Dateien einmal
+   geladen und vom Service Worker gespeichert wurden (~7 MB, einmalig).
+
+   Ablauf: Foto verkleinern & kontrastieren → Text erkennen → aus dem Text
+   Summe, Datum, Geschäft, Währung und eine Kategorie ableiten. */
+
+(function () {
+  "use strict";
+
+  var BASE = (function () {
+    var u = window.location.href.split("#")[0].split("?")[0];
+    return u.slice(0, u.lastIndexOf("/") + 1);
+  })();
+  var OCR = BASE + "vendor/ocr/";
+
+  var libPromise = null, workerPromise = null;
+  var progressCb = null;
+
+  function loadLib() {
+    if (window.Tesseract) return Promise.resolve(window.Tesseract);
+    if (libPromise) return libPromise;
+    libPromise = new Promise(function (resolve, reject) {
+      var sc = document.createElement("script");
+      sc.src = OCR + "tesseract.min.js";
+      sc.onload = function () { window.Tesseract ? resolve(window.Tesseract) : reject(new Error("no tesseract")); };
+      sc.onerror = function () { libPromise = null; reject(new Error("load failed")); };
+      document.head.appendChild(sc);
+    });
+    return libPromise;
+  }
+
+  function getWorker() {
+    if (workerPromise) return workerPromise;
+    workerPromise = loadLib().then(function (T) {
+      return T.createWorker("eng", 1, {
+        workerPath: OCR + "worker.min.js",
+        corePath: OCR,
+        langPath: OCR.replace(/\/$/, ""),
+        gzip: true,
+        logger: function (m) {
+          if (!progressCb || !m) return;
+          if (m.status === "recognizing text") progressCb("read", m.progress || 0);
+          else progressCb("load", m.progress || 0);
+        }
+      });
+    }).catch(function (e) { workerPromise = null; throw e; });
+    return workerPromise;
+  }
+
+  // Bild laden, auf max. 1800 px bringen, in Graustufen mit mehr Kontrast
+  function prepareImage(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        var max = 1800;
+        var scale = Math.min(1, max / Math.max(img.width, img.height));
+        var c = document.createElement("canvas");
+        c.width = Math.round(img.width * scale);
+        c.height = Math.round(img.height * scale);
+        var ctx = c.getContext("2d");
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        try {
+          var d = ctx.getImageData(0, 0, c.width, c.height);
+          var px = d.data;
+          for (var i = 0; i < px.length; i += 4) {
+            var g = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+            g = (g - 128) * 1.35 + 128; // Kontrast anheben
+            g = g < 0 ? 0 : g > 255 ? 255 : g;
+            px[i] = px[i + 1] = px[i + 2] = g;
+          }
+          ctx.putImageData(d, 0, 0);
+        } catch (e) {}
+        URL.revokeObjectURL(url);
+        resolve(c);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error("decode failed")); };
+      img.src = url;
+    });
+  }
+
+  /* ---------------- Text verstehen ---------------- */
+
+  /* Spezialisiert auf englische Kassenbons, v. a. Neuseeland:
+     "$" = NZD, GST (15 %) ist im Preis enthalten und steht als eigene Zeile da,
+     Summe heißt "TOTAL", "Total NZD", "Balance due", "Amount due" …,
+     bezahlt wird oft per "EFTPOS", Datum meist TT/MM/JJJJ oder "28 Nov 2026". */
+
+  // Stärke der Summen-Wörter: höher = sicherer die Endsumme
+  var TOTAL_RULES = [
+    [/\b(balance\s*due|amount\s*due|total\s*due|amount\s*payable|total\s*payable|grand\s*total|total\s*(nzd|aud|usd|\$)|total\s*incl\.?\s*(gst|tax)|total\s*amount|total\s*sale|sale\s*total|invoice\s*total)\b/i, 5],
+    [/^\W*total\b/i, 4],
+    [/\btotal\b/i, 3],
+    [/\b(to\s*pay|amount|purchase|zu\s*zahlen|summe|gesamt)\b/i, 2],
+    [/\b(eftpos|visa|mastercard|master\s*card|debit|credit\s*card|paywave|contactless|amex|card\s*payment)\b/i, 1]
+  ];
+  // Zeilen, deren Betrag NIE die Endsumme ist
+  var NEVER = /(sub\s*-?\s*total|subtotal|change\b|change\s*due|cash\s*(tendered|given|paid|received)|tendered|rounding|round(ed)?\s*off|you\s*saved|savings|saving\b|discount|club\s*(price|card)|onecard|clubcard|points|rewards|tip\b|gratuity|surcharge\s*%|qty|quantity|zwischensumme|rückgeld|mwst|gst\s*no|gst\s*#|gst\s*reg|ird|abn|acc(ount)?\s*no|auth|ref\b|terminal|merchant\s*id|tsn|stan\b|rrn)/i;
+  // GST-Hinweiszeilen ("GST included", "Incl. GST 15%", "GST 15% $4.50") — außer es ist die Total-Zeile
+  var GST_LINE = /\b(gst|tax|vat)\b/i;
+
+  // Typische Lesefehler in Wörtern glätten: T0TAL → TOTAL, EFTP0S → EFTPOS, 1TEMS → lTEMS
+  function fixWords(line) {
+    return line.replace(/([A-Za-z])[0]|[0](?=[A-Za-z])/g, function (m) { return m.replace("0", "o"); })
+      .replace(/([A-Za-z])[1|]|[1|](?=[A-Za-z]{2})/g, function (m) { return m.replace(/[1|]/, "l"); });
+  }
+
+  function totalScore(line) {
+    for (var i = 0; i < TOTAL_RULES.length; i++) if (TOTAL_RULES[i][0].test(line)) return TOTAL_RULES[i][1];
+    return 0;
+  }
+
+  // Beträge in einer Zeile: "$12.50" "12.50" "1,234.56" "-2.00" (Rabatt → ignoriert)
+  function amountsIn(line, allowInt) {
+    var out = [];
+    var re = /(-?)\s?\$?\s?(\d{1,3}(?:[,' ]\d{3})+(?:\.\d{2})?|\d+[.,]\d{2}(?!\d)|\d+)/g;
+    var m;
+    while ((m = re.exec(line))) {
+      if (m[1] === "-") continue;
+      var raw = m[2];
+      var hasDec = /[.,]\d{2}$/.test(raw);
+      if (!hasDec && !allowInt) continue;
+      if (raw.replace(/\D/g, "").length > 9) continue;
+      var v;
+      if (/^\d{1,3}([, ']\d{3})+(\.\d{2})?$/.test(raw)) v = parseFloat(raw.replace(/[, ']/g, ""));
+      else v = parseFloat(raw.replace(",", "."));
+      if (v > 0 && isFinite(v)) out.push(v);
+    }
+    return out;
+  }
+
+  var CUR_HINTS = [
+    ["NZD", /\bnzd\b|\bnz\$|new\s*zealand|\bgst\b|\b(nz|aotearoa)\b|auckland|wellington|christchurch|queenstown|rotorua|dunedin|nelson|taupo|wanaka/i],
+    ["AUD", /\baud\b|a\$|australia/i], ["USD", /\busd\b|us\$/i], ["EUR", /€|\beur\b|euro/i], ["GBP", /£|\bgbp\b/i],
+    ["THB", /฿|\bthb\b|baht/i], ["JPY", /¥|\bjpy\b/i], ["SGD", /\bsgd\b|s\$/i], ["CAD", /\bcad\b|c\$/i], ["FJD", /\bfjd\b|fiji/i]
+  ];
+  var DOLLARS = ["NZD", "AUD", "USD", "SGD", "CAD", "FJD"];
+
+  // hint: bevorzugte Dollar-Währung aus der Reise (z. B. NZD)
+  function detectCurrency(text, hint) {
+    var best = null, bestN = 0;
+    CUR_HINTS.forEach(function (h) {
+      var n = (text.match(new RegExp(h[1].source, "gi")) || []).length;
+      if (n > bestN) { bestN = n; best = h[0]; }
+    });
+    if (best) return best;
+    if (/\$/.test(text)) return hint && DOLLARS.indexOf(hint) !== -1 ? hint : "NZD";
+    return null;
+  }
+
+  var MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, nov: 11, dec: 12 };
+  function pad2(n) { return (n < 10 ? "0" : "") + n; }
+
+  function detectDate(text) {
+    var today = new Date();
+    var cands = [];
+    function add(y, mo, d, prio) {
+      if (y < 100) y += 2000;
+      if (mo < 1 || mo > 12 || d < 1 || d > 31) return;
+      var diff = (today - new Date(y, mo - 1, d, 12)) / 86400000;
+      if (diff < -1 || diff > 800) return;
+      cands.push({ iso: y + "-" + pad2(mo) + "-" + pad2(d), prio: prio });
+    }
+    var m, re;
+    // 28 Nov 2026 · 28-Nov-26 · 28 November 2026
+    re = /\b(\d{1,2})[\s\-.\/]*(jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*[\s\-.\/,]*(\d{2,4})\b/gi;
+    while ((m = re.exec(text))) add(+m[3], MONTHS[m[2].toLowerCase()], +m[1], 3);
+    // Nov 28, 2026
+    re = /\b(jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\.?\s+(\d{1,2}),?\s+(\d{4})\b/gi;
+    while ((m = re.exec(text))) add(+m[3], MONTHS[m[1].toLowerCase()], +m[2], 3);
+    // 2026-11-28
+    re = /\b(\d{4})-(\d{1,2})-(\d{1,2})\b/g;
+    while ((m = re.exec(text))) add(+m[1], +m[2], +m[3], 2);
+    // 28/11/2026 · 28/11/26 · 28.11.2026 (NZ: Tag zuerst)
+    re = /\b(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{2,4})\b/g;
+    while ((m = re.exec(text))) {
+      var d = +m[1], mo = +m[2];
+      if (mo > 12 && d <= 12) { var t = d; d = mo; mo = t; } // US-Format als Ausweichlösung
+      add(+m[3], mo, d, 1);
+    }
+    cands.sort(function (a, b) { return b.prio - a.prio; });
+    return cands.length ? cands[0].iso : null;
+  }
+
+  var NOT_MERCHANT = /(tax\s*invoice|receipt|invoice|gst|welcome|thank|customer|copy|date|time|tel\b|ph\b|phone|fax|www|http|\.co\.nz|\.com|store\s*#|store\s*no|terminal|operator|cashier|server|table|order|^\W*$|rechnung|beleg|kassenbon|quittung)/i;
+
+  function detectMerchant(lines) {
+    for (var i = 0; i < Math.min(lines.length, 7); i++) {
+      var l = lines[i].replace(/[^\p{L}\p{N}&'.\- ]/gu, " ").replace(/\s+/g, " ").trim();
+      var letters = (l.match(/\p{L}/gu) || []).length;
+      if (letters < 3 || letters < l.length * 0.55 || NOT_MERCHANT.test(l)) continue;
+      if (/^\d/.test(l) && /\b(st|street|rd|road|ave|avenue|lane|drive|dr|place|pl|quay|highway|hwy)\b/i.test(l)) continue; // Adresse
+      if (l === l.toUpperCase()) l = l.toLowerCase().replace(/(^|[\s\-\d'])\p{L}/gu, function (c) { return c.toUpperCase(); }).replace(/'S\b/g, "'s");
+      return l.slice(0, 40);
+    }
+    return "";
+  }
+
+  // Neuseeländische Ketten & typische englische Wörter → Kategorie
+  var NZ_CATS = [
+    ["unterkunft", /(yha|bbh|base\s*backpackers|nomads|haka\s*lodge|jucy\s*snooze|top\s*10|holiday\s*park|motor\s*(inn|lodge)|motel|hotel|hostel|backpackers|lodge|airbnb|booking\.com|campground|camping|doc\s*(hut|campsite)|great\s*walk|accommodation|guest\s*house|b\s*&\s*b|bed\s*&\s*breakfast|novotel|ibis|rydges|millennium|copthorne|scenic\s*hotel|quest\s*apartments)/i],
+    ["transport", /(z\s*energy|\bz\b\s*station|\bbp\b|mobil|caltex|gull|waitomo|npd|challenge|fuel|petrol|diesel|unleaded|91\s*octane|95\s*octane|intercity|naked\s*bus|skip\s*bus|at\s*hop|metlink|snapper|bee\s*card|interislander|bluebridge|ferry|fullers|air\s*new\s*zealand|jetstar|airport|parking|wilson\s*parking|park\s*mate|toll|uber|taxi|ola\b|shuttle|rental|jucy|apollo|britz|maui|spaceships|wicked|ezi\s*car|go\s*rentals|transfer|train|kiwirail|tranzalpine|bus\b|coach)/i],
+    ["essen", /(countdown|woolworths|new\s*world|pak\s*'?n\s*save|paknsave|pak\s*n\s*save|four\s*square|fresh\s*choice|supervalue|super\s*value|night\s*'?n\s*day|on\s*the\s*spot|7-?eleven|supermarket|grocer|bakery|cafe|café|coffee|espresso|flat\s*white|restaurant|bistro|eatery|kitchen|diner|bar\s*&\s*grill|pub\b|tavern|brewery|takeaway|take\s*away|pizza|burger|fergburger|mcdonald|burger\s*king|kfc|subway|domino|hell\s*pizza|wendy|carl'?s\s*jr|sushi|noodle|thai|indian|kebab|fish\s*(and|&|n)\s*chips|dairy|liquor|liquorland|super\s*liquor|bottle-?o|thirsty\s*liquor|wine|beer|food|meal|breakfast|lunch|dinner|mains|entree|dessert|drinks?)/i],
+    ["freizeit", /(i-?site|tour|cruise|milford|doubtful|bungy|bungee|aj\s*hackett|skyline|luge|gondola|shotover|jet\s*boat|kayak|rafting|skydive|nzone|hobbiton|waitomo\s*caves|glow\s*worm|te\s*papa|museum|gallery|zoo|aquarium|hot\s*pools?|polynesian\s*spa|hell'?s\s*gate|ski|lift\s*pass|remarkables|coronet|cardrona|treble\s*cone|cinema|event\s*cinemas|reading\s*cinemas|ticket|admission|entry|activity|adventure|whale\s*watch|dolphin|scuba|dive|surf|golf|park\s*entry)/i],
+    ["einkauf", /(the\s*warehouse|warehouse\s*stationery|kmart|farmers|briscoes|mitre\s*10|bunnings|torpedo7|kathmandu|macpac|rebel\s*sport|hunting\s*&\s*fishing|noel\s*leeming|jb\s*hi-?fi|harvey\s*norman|chemist\s*warehouse|unichem|life\s*pharmacy|pharmacy|chemist|spark|one\s*nz|2degrees|vodafone|sim\s*card|souvenir|gift|clothing|apparel|outdoor|hardware|store|shop|mall|duty\s*free)/i]
+  ];
+
+  // Unterkategorie aus Händler/Text (erste passende Regel gewinnt)
+  var NZ_SUBS = [
+    [/(z\s*energy|\bz\b\s*station|\bbp\b|mobil|caltex|gull|waitomo|npd|challenge|fuel|petrol|diesel|unleaded|octane)/i, "Sprit"],
+    [/(countdown|woolworths|new\s*world|pak\s*'?n\s*save|paknsave|four\s*square|fresh\s*choice|supervalue|super\s*value|supermarket|grocer)/i, "Supermarkt"],
+    [/(liquor|liquorland|bottle-?o|thirsty|wine|beer|brewery)/i, "Getränke"],
+    [/(cafe|café|coffee|espresso|flat\s*white|bakery)/i, "Café"],
+    [/(mcdonald|burger\s*king|kfc|subway|domino|hell\s*pizza|wendy|carl'?s\s*jr|fergburger|takeaway|take\s*away|fish\s*(and|&|n)\s*chips|kebab)/i, "Takeaway"],
+    [/(restaurant|bistro|eatery|diner|bar\s*&\s*grill|pub\b|tavern)/i, "Restaurant"],
+    [/(night\s*'?n\s*day|on\s*the\s*spot|7-?eleven|dairy)/i, "Snacks"],
+    [/(yha|bbh|base\s*backpackers|nomads|haka\s*lodge|hostel|backpackers)/i, "Hostel"],
+    [/(top\s*10|holiday\s*park|campground|camping|doc\s*(hut|campsite)|great\s*walk)/i, "Camping"],
+    [/(motel|motor\s*(inn|lodge)|hotel|novotel|ibis|rydges|millennium|copthorne|quest)/i, "Motel/Hotel"],
+    [/(airbnb)/i, "Airbnb"],
+    [/(intercity|naked\s*bus|skip\s*bus|at\s*hop|metlink|snapper|bee\s*card|bus\b|coach)/i, "Bus"],
+    [/(interislander|bluebridge|ferry|fullers)/i, "Fähre"],
+    [/(air\s*new\s*zealand|jetstar|airways|flight)/i, "Flug"],
+    [/(parking|park\s*mate|wilson|toll)/i, "Parken/Maut"],
+    [/(uber|taxi|ola\b|shuttle)/i, "Taxi/Uber"],
+    [/(jucy|apollo|britz|maui|spaceships|wicked|ezi\s*car|go\s*rentals|rental)/i, "Mietwagen/Camper"],
+    [/(chemist|pharmacy|unichem|life\s*pharmacy)/i, "Apotheke"],
+    [/(spark|one\s*nz|2degrees|vodafone|sim\s*card)/i, "SIM/Handy"],
+    [/(kathmandu|macpac|torpedo7|hunting\s*&\s*fishing|mitre\s*10|bunnings|outdoor)/i, "Ausrüstung"],
+    [/(souvenir|gift|duty\s*free)/i, "Souvenirs"],
+    [/(tour|cruise|milford|doubtful|hobbiton|whale\s*watch)/i, "Tour"],
+    [/(museum|te\s*papa|gallery|zoo|aquarium|admission|entry|hot\s*pools?|cinema)/i, "Eintritt"],
+    [/(bungy|bungee|skydive|jet\s*boat|kayak|rafting|luge|gondola|ski|lift\s*pass|dive|surf|golf)/i, "Aktivität"]
+  ];
+  var SUB_PARENT = { "Sprit": "transport", "Supermarkt": "essen", "Getränke": "essen", "Café": "essen", "Takeaway": "essen", "Restaurant": "essen", "Snacks": "essen",
+    "Hostel": "unterkunft", "Camping": "unterkunft", "Motel/Hotel": "unterkunft", "Airbnb": "unterkunft", "Bus": "transport", "Fähre": "transport", "Flug": "transport",
+    "Parken/Maut": "transport", "Taxi/Uber": "transport", "Mietwagen/Camper": "transport", "Apotheke": "einkauf", "SIM/Handy": "einkauf", "Ausrüstung": "einkauf",
+    "Souvenirs": "einkauf", "Tour": "freizeit", "Eintritt": "freizeit", "Aktivität": "freizeit" };
+
+  function nzSub(text, cat) {
+    for (var i = 0; i < NZ_SUBS.length; i++) {
+      if (NZ_SUBS[i][0].test(text) && (!cat || SUB_PARENT[NZ_SUBS[i][1]] === cat)) return NZ_SUBS[i][1];
+    }
+    return "";
+  }
+
+  function nzCategory(text) {
+    for (var i = 0; i < NZ_CATS.length; i++) if (NZ_CATS[i][1].test(text)) return NZ_CATS[i][0];
+    return null;
+  }
+
+  function parseReceipt(text, opts) {
+    opts = opts || {};
+    var lines = String(text || "").split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean);
+    var words = lines.map(fixWords); // nur für Schlüsselwörter; Beträge aus der Originalzeile
+    var currency = detectCurrency(text, opts.dollar);
+    var allowInt = false;
+
+    // 1) Beste Summen-Zeile: höchster Score, bei Gleichstand die weiter unten
+    var best = null;
+    lines.forEach(function (raw, i) {
+      var l = words[i];
+      var sc = totalScore(l);
+      if (!sc || NEVER.test(l)) return;
+      if (GST_LINE.test(l) && !/total/i.test(l)) return;           // "GST 15% $4.50", "Incl GST"
+      if (/\b(gst|tax)\b.*\b(incl|included|content|component)\b|\b(incl|includes|included)\b.*\b(gst|tax)\b/i.test(l) && !/^\W*total/i.test(l) && sc < 5) return;
+      var a = amountsIn(raw, allowInt);
+      if (!a.length && lines[i + 1] && !totalScore(words[i + 1])) a = amountsIn(lines[i + 1], allowInt); // Betrag in der nächsten Zeile
+      if (!a.length) return;
+      var v = a[a.length - 1];
+      if (!best || sc > best.sc || (sc === best.sc && i >= best.i)) best = { v: v, sc: sc, i: i };
+    });
+    var total = best ? best.v : null, how = best ? (best.sc >= 3 ? "total" : "payment") : "";
+
+    // 2) sonst: größter plausibler Betrag (ohne Wechselgeld, Bargeld gegeben, Datum/Uhrzeit)
+    if (total == null) {
+      var all = [];
+      lines.forEach(function (l, i) {
+        if (NEVER.test(words[i]) || GST_LINE.test(words[i])) return;
+        var clean = l.replace(/\b\d{1,2}:\d{2}(:\d{2})?\s*(am|pm)?\b/gi, " ").replace(/\b\d{1,2}[.\/-]\d{1,2}[.\/-]\d{2,4}\b/g, " ");
+        all = all.concat(amountsIn(clean, allowInt));
+      });
+      if (all.length) { total = Math.max.apply(null, all); how = "max"; }
+    }
+
+    var merchant = detectMerchant(lines);
+    var head = words.slice(0, 14).join(" ");
+    var guess = window.TripCashExcel ? window.TripCashExcel.guessCategory : function () { return null; };
+    var category = nzCategory(merchant) || nzCategory(head) || guess(merchant) || null;
+    var sub = nzSub(merchant, category) || nzSub(head, category);
+    return { sub: sub, amount: total, how: how, currency: currency, date: detectDate(text), merchant: merchant, category: category, text: text };
+  }
+
+  // Mehrere Lesemodi nacheinander, bis eine eindeutige Summe gefunden ist:
+  // 6 = ein Textblock (Zeilen bleiben zusammen), 4 = eine Spalte, 3 = automatisch
+  var PASSES = ["6", "4", "3"];
+  var RANK = { total: 3, payment: 2, max: 1, "": 0 };
+
+  function scan(file, onProgress, opts) {
+    progressCb = onProgress || null;
+    return Promise.all([getWorker(), prepareImage(file)]).then(function (res) {
+      var worker = res[0], canvas = res[1];
+      var best = null;
+      function pass(i) {
+        if (i >= PASSES.length) return Promise.resolve(best);
+        return worker.setParameters({ tessedit_pageseg_mode: PASSES[i], preserve_interword_spaces: "1" })
+          .catch(function () {})
+          .then(function () { return worker.recognize(canvas); })
+          .then(function (r) {
+            var parsed = parseReceipt(r && r.data ? r.data.text : "", opts);
+            if (!best || RANK[parsed.how] > RANK[best.how]) best = parsed;
+            return best.how === "total" ? best : pass(i + 1);
+          });
+      }
+      return pass(0);
+    }).then(function (r) {
+      progressCb = null;
+      return r;
+    }, function (e) { progressCb = null; throw e; });
+  }
+
+  // Nur die Programmvariante laden, die das Gerät nutzt (mit/ohne SIMD)
+  function hasSimd() {
+    try {
+      return WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]));
+    } catch (e) { return false; }
+  }
+  var OCR_FILES = ["tesseract.min.js", "worker.min.js", hasSimd() ? "tesseract-core-simd-lstm.wasm.js" : "tesseract-core-lstm.wasm.js", "eng.traineddata.gz"];
+  function prepare(onProgress) {
+    progressCb = onProgress || null;
+    // Alle nötigen Dateien explizit in den Offline-Cache legen
+    var pre = (window.caches ? caches.open("tripcash-ocr-v2").then(function (c) {
+      return Promise.all(OCR_FILES.map(function (f) {
+        return c.match(OCR + f).then(function (hit) { return hit || c.add(OCR + f); });
+      }));
+    }) : Promise.resolve()).catch(function () {});
+    return Promise.all([pre, getWorker()]).then(function () { progressCb = null; return true; });
+  }
+
+  window.TripCashScan = {
+    scan: scan,
+    prepare: prepare,
+    isLoaded: function () { return !!workerPromise; },
+    parseReceipt: parseReceipt
+  };
+})();

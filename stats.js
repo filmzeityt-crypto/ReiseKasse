@@ -1,0 +1,312 @@
+/* TripCash — Statistik-Seite.
+   Alle Diagramme sind handgezeichnetes SVG: dünne Balken mit runden Enden an
+   der Datenseite, ein Tooltip pro Balken (antippen), Kategorien immer in
+   ihrer festen Farbe und mit Beschriftung (nie Farbe allein). */
+
+(function () {
+  "use strict";
+
+  function K() { return window.TripCashKit; }
+  var openTables = {};
+
+  // Balken mit runder Oberkante, unten am Nullpunkt flach
+  function barPath(x, y, w, h, r) {
+    r = Math.min(r, w / 2, h);
+    if (h <= 0) return "";
+    return "M" + x + "," + (y + h) + "V" + (y + r) + "Q" + x + "," + y + " " + (x + r) + "," + y +
+      "H" + (x + w - r) + "Q" + (x + w) + "," + y + " " + (x + w) + "," + (y + r) + "V" + (y + h) + "Z";
+  }
+
+  function niceMax(v) {
+    if (v <= 0) return 1;
+    var p = Math.pow(10, Math.floor(Math.log10(v)));
+    var n = v / p;
+    var m = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].filter(function (x) { return x >= n; })[0];
+    return m * p;
+  }
+  function short(v) {
+    if (v >= 10000) return Math.round(v / 1000) + "k";
+    if (v >= 1000) return (Math.round(v / 100) / 10).toString().replace(".", ",") + "k";
+    return String(Math.round(v));
+  }
+
+  function section(title, body, extra) {
+    return '<div class="sec"><div class="sec-head"><h2 class="sec-title">' + title + "</h2>" + (extra || "") + '</div><div class="card">' + body + "</div></div>";
+  }
+
+  function tableToggle(id, rows) {
+    var k = K();
+    var open = !!openTables[id];
+    return '<button class="table-toggle" data-a="stat-table" data-id="' + id + '" aria-expanded="' + open + '">' + (open ? "Tabelle ausblenden" : "Als Tabelle zeigen") + "</button>" +
+      (open ? '<table class="dtable">' + rows.map(function (r) { return "<tr><td>" + k.esc(r[0]) + "</td><td>" + k.esc(r[1]) + "</td></tr>"; }).join("") + "</table>" : "");
+  }
+
+  /* --- Verlauf pro Tag (vertikale Balken + Ø-Linie) --- */
+  function dailyChart(days, avg) {
+    var k = K();
+    var n = days.length;
+    var padL = 34, padB = 22, padT = 10, h = 170;
+    var gap = n > 40 ? 3 : n > 15 ? 4 : 8;
+    var bw = Math.max(5, Math.min(28, (300 - padL - 8) / n - gap));
+    var w = Math.max(300, padL + n * (bw + gap) + 8);
+    var max = niceMax(Math.max.apply(null, days.map(function (d) { return d.v; }).concat([avg, 1])));
+    var ih = h - padB - padT;
+    function y(v) { return padT + ih - v / max * ih; }
+    var grid = [0, 0.5, 1].map(function (f) {
+      var yy = y(max * f);
+      return '<line class="grid" x1="' + padL + '" x2="' + w + '" y1="' + yy + '" y2="' + yy + '" /><text x="' + (padL - 6) + '" y="' + (yy + 4) + '" text-anchor="end">' + short(max * f) + "</text>";
+    }).join("");
+    var maxV = Math.max.apply(null, days.map(function (d) { return d.v; }));
+    var step = Math.max(1, Math.ceil(36 / (bw + gap)));
+    var bars = days.map(function (d, i) {
+      var x = padL + 4 + i * (bw + gap);
+      var hh = d.v > 0 ? Math.max(3, ih * d.v / max) : 0;
+      var fill = d.v === maxV && d.v > 0 ? "var(--signal)" : "var(--bar)";
+      var tip = k.WD[k.weekday(d.date)] + " " + k.dDE(d.date, true);
+      return (hh ? '<path d="' + barPath(x, y(0) - hh, bw, hh, 3) + '" style="fill:' + fill + '" />' : "") +
+        '<rect x="' + (x - gap / 2) + '" y="' + padT + '" width="' + (bw + gap) + '" height="' + ih + '" fill="transparent" data-tip="' + k.esc(tip) + '" data-tip2="' + k.esc(k.money(d.v)) + '" />' +
+        (i % step === 0 ? '<text x="' + (x + bw / 2) + '" y="' + (h - 6) + '" text-anchor="middle">' + d.date.slice(8, 10) + "." + d.date.slice(5, 7) + "</text>" : "");
+    }).join("");
+    var avgLine = avg > 0 ? '<line class="avg" x1="' + padL + '" x2="' + w + '" y1="' + y(avg) + '" y2="' + y(avg) + '" /><text x="' + (w - 2) + '" y="' + (y(avg) - 5) + '" text-anchor="end" style="fill:var(--ink);font-weight:600">Ø ' + short(avg) + "</text>" : "";
+    return '<div class="chart-scroll"><svg class="chart" viewBox="0 0 ' + w + " " + h + '" width="' + w + '" height="' + h + '" role="img" aria-label="Ausgaben pro Tag">' + grid + bars + avgLine + "</svg></div>";
+  }
+
+  /* --- Kumuliert vs. Budget (eine Achse, zwei Linien gleicher Einheit) --- */
+  function burnChart(days, budget, endDate, startDate) {
+    var k = K();
+    var total = k.daysBetween(startDate, endDate) + 1;
+    var padL = 40, padB = 22, padT = 12, h = 170, w = 320;
+    var cum = 0;
+    var pts = days.map(function (d) { cum += d.v; return { date: d.date, v: cum }; });
+    var max = niceMax(Math.max(budget, cum) * 1.05);
+    var ih = h - padB - padT, iw = w - padL - 10;
+    function x(i) { return padL + (total <= 1 ? 0 : i / (total - 1) * iw); }
+    function y(v) { return padT + ih - v / max * ih; }
+    var grid = [0, 0.5, 1].map(function (f) {
+      var yy = y(max * f);
+      return '<line class="grid" x1="' + padL + '" x2="' + w + '" y1="' + yy + '" y2="' + yy + '" /><text x="' + (padL - 6) + '" y="' + (yy + 4) + '" text-anchor="end">' + short(max * f) + "</text>";
+    }).join("");
+    var plan = '<line x1="' + x(0) + '" y1="' + y(0) + '" x2="' + x(total - 1) + '" y2="' + y(budget) + '" style="stroke:var(--muted);stroke-width:2;stroke-dasharray:5 5" />';
+    var budLine = '<line x1="' + padL + '" x2="' + w + '" y1="' + y(budget) + '" y2="' + y(budget) + '" style="stroke:var(--bad);stroke-width:1.5;opacity:.7" />' +
+      '<text x="' + (padL + 4) + '" y="' + (y(budget) - 5) + '" style="fill:var(--bad);font-weight:600">Budget ' + short(budget) + "</text>";
+    var line = pts.map(function (p) {
+      var i = k.daysBetween(startDate, p.date);
+      return (i < 0 ? 0 : i) + "," + p.v;
+    });
+    var d = line.map(function (s, j) { var a = s.split(","); return (j ? "L" : "M") + x(+a[0]).toFixed(1) + "," + y(+a[1]).toFixed(1); }).join("");
+    var last = pts[pts.length - 1];
+    var lastI = last ? Math.max(0, k.daysBetween(startDate, last.date)) : 0;
+    var dots = pts.map(function (p) {
+      var i = Math.max(0, k.daysBetween(startDate, p.date));
+      return '<circle cx="' + x(i) + '" cy="' + y(p.v) + '" r="9" fill="transparent" data-tip="bis ' + k.esc(k.dDE(p.date)) + '" data-tip2="' + k.esc(k.money(p.v)) + '" />';
+    }).join("");
+    return '<svg class="chart" viewBox="0 0 ' + w + " " + h + '" role="img" aria-label="Ausgaben aufsummiert im Vergleich zum Budget-Plan">' + grid + plan + budLine +
+      '<path d="' + d + '" fill="none" style="stroke:var(--ink);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round" />' +
+      (last ? '<circle cx="' + x(lastI) + '" cy="' + y(last.v) + '" r="5" style="fill:var(--signal);stroke:var(--card);stroke-width:2" />' : "") + dots +
+      '<text x="' + padL + '" y="' + (h - 6) + '">' + k.dDE(startDate) + '</text><text x="' + w + '" y="' + (h - 6) + '" text-anchor="end">' + k.dDE(endDate) + "</text></svg>" +
+      '<div class="legend" style="grid-template-columns:1fr 1fr;display:grid;gap:4px;margin-top:8px">' +
+      '<span class="hint"><b style="color:var(--ink)">━</b> ausgegeben</span><span class="hint">┅ Plan, um genau im Budget zu landen</span></div>';
+  }
+
+  function hbars(items, colorFn, valueFmt, action) {
+    var k = K();
+    var max = Math.max.apply(null, items.map(function (i) { return i.v; }).concat([0.0001]));
+    return items.map(function (i) {
+      var tag = action ? "button" : "div";
+      return "<" + tag + ' class="hbar" style="width:100%;border:none;background:none;color:inherit;text-align:left;padding:6px 0"' + (action ? ' data-a="' + action + '" data-cat="' + i.id + '"' : "") + ">" +
+        '<span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + k.esc(i.label) + "</span>" +
+        '<span class="trk"><i style="width:' + Math.max(1.5, i.v / max * 100) + "%;background:" + colorFn(i) + '"></i></span>' +
+        "<b>" + valueFmt(i) + "</b></" + tag + ">";
+    }).join("");
+  }
+
+  function render(s, ui) {
+    var k = K(), R = window.Reisekasse;
+    var base = s.trip.baseCurrency;
+    var hasRefund = s.expenses.some(function (e) { return e.reimbursed && k.isExpense(e); });
+    var scopeAll = hasRefund && ui.scope === "all";
+    var ex = s.expenses.filter(function (e) { return k.isExpense(e) && (scopeAll || !e.reimbursed); });
+    if (!ex.length) {
+      return '<div class="empty"><h3>Noch keine Zahlen</h3><p>Sobald du Ausgaben einträgst, siehst du hier, wohin dein Geld geht — pro Tag, Kategorie und Wochentag.</p>' +
+        '<button class="btn" data-a="add">' + k.icon("plus", 20) + " Ausgabe eintragen</button></div>";
+    }
+    var d = R.computeDerived("all", scopeAll);
+    var conv = function (e) { return R.convertExpense(e); };
+    var html = "";
+
+    if (hasRefund) {
+      html += '<div class="seg" style="margin-bottom:16px"><button class="' + (!scopeAll ? "on" : "") + '" data-a="stat-scope" data-v="own">Mein Geld</button>' +
+        '<button class="' + (scopeAll ? "on" : "") + '" data-a="stat-scope" data-v="all">Inkl. Erstattetem</button></div>';
+    }
+
+    // ---- Tagesreihe (alle Tage von Start bis heute/Ende, auch leere)
+    var byDay = {};
+    var daily = ex.filter(function (e) { return !e.prepaid; });
+    ex.forEach(function (e) { if (!e.prepaid) byDay[e.date] = (byDay[e.date] || 0) + conv(e); });
+    if (!daily.length) {
+      return html + '<div class="kpis">' +
+        '<div class="kpi"><span>Gesamt</span><b>' + k.money(d.totalBase) + "</b><small>" + ex.length + " Vorab-Ausgaben</small></div>" +
+        '<div class="kpi"><span>Vorab-Fixkosten</span><b>' + k.money(d.prepaidTotal) + "</b><small>Flug, Versicherung …</small></div></div>" +
+        '<div class="empty" style="margin-top:16px"><h3>Noch keine Ausgaben unterwegs</h3><p>Sobald du unterwegs etwas einträgst, erscheinen hier Tagesverlauf, Wochentage und mehr.</p></div>';
+    }
+    var dates = Object.keys(byDay).sort();
+    var start = s.trip.startDate && s.trip.startDate < dates[0] ? s.trip.startDate : dates[0];
+    var today = R.todayISO();
+    var end = dates[dates.length - 1];
+    var cap = s.trip.endDate && s.trip.endDate < today ? s.trip.endDate : today;
+    if (cap > end && k.daysBetween(start, cap) < 400) end = cap;
+    var days = [];
+    for (var i = 0, dt = start; i < 400 && dt <= end; i++) {
+      days.push({ date: dt, v: byDay[dt] || 0 });
+      var nd = new Date(dt + "T12:00:00"); nd.setDate(nd.getDate() + 1); dt = nd.toISOString().slice(0, 10);
+    }
+
+    // ---- Kennzahlen
+    var biggest = (daily.length ? daily : ex).slice().sort(function (a, b) { return conv(b) - conv(a); })[0];
+    var topDay = dates.slice().sort(function (a, b) { return byDay[b] - byDay[a]; })[0];
+    var spendDays = days.filter(function (x) { return x.v > 0; });
+    var cheapDay = spendDays.slice().sort(function (a, b) { return a.v - b.v; })[0];
+    var median = (function () {
+      var v = spendDays.map(function (x) { return x.v; }).sort(function (a, b) { return a - b; });
+      if (!v.length) return 0;
+      var m = Math.floor(v.length / 2);
+      return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2;
+    })();
+    function kpi(label, val, sub, color) { return '<div class="kpi"><span>' + label + "</span><b" + (color ? ' style="color:' + color + '"' : "") + ">" + val + "</b>" + (sub ? "<small>" + sub + "</small>" : "") + "</div>"; }
+    html += '<div class="sec"><div class="kpis">' +
+      kpi("Gesamt", k.money(d.totalBase), ex.length + (ex.length === 1 ? " Ausgabe" : " Ausgaben")) +
+      kpi("Ø pro Tag", k.money(d.avgPerDay), d.dayCount + (d.dayCount === 1 ? " Tag" : " Tage") + " · Median " + k.money(median)) +
+      kpi("Teuerster Tag", k.money(byDay[topDay]), k.WD[k.weekday(topDay)] + " " + k.dDE(topDay, true)) +
+      kpi("Günstigster Tag", cheapDay ? k.money(cheapDay.v) : "—", cheapDay ? k.WD[k.weekday(cheapDay.date)] + " " + k.dDE(cheapDay.date, true) : "") +
+      kpi("Größte Ausgabe", k.money(conv(biggest)), k.esc(biggest.note || R.catFor(biggest.category).label)) +
+      kpi("Ø pro Ausgabe", k.money(d.totalBase / ex.length), (days.length - spendDays.length) + " Tage ohne Ausgaben") +
+      (d.prepaidTotal > 0 ? kpi("Vorab-Fixkosten", k.money(d.prepaidTotal), "Flug, Versicherung … — nicht im Tagesschnitt") +
+        kpi("Unterwegs ausgegeben", k.money(d.totalBase - d.prepaidTotal), "ohne Vorab-Kosten") : "") +
+      "</div></div>";
+
+    // ---- Budget
+    if (s.trip.budget > 0) {
+      var td = k.tripDays(s);
+      var left = s.trip.budget - d.totalBase;
+      var bud = '<div class="kpis" style="margin-bottom:12px">' +
+        kpi(left >= 0 ? "Noch übrig" : "Über Budget", k.money(Math.abs(left)), Math.round(d.totalBase / s.trip.budget * 100) + " % von " + k.money(s.trip.budget), left >= 0 ? "var(--good)" : "var(--bad)") +
+        (td && td.left > 0 ? kpi("Pro Tag möglich", k.money(Math.max(0, left) / td.left), "noch " + td.left + " Tage") :
+          kpi("Budget pro Tag", td ? k.money(s.trip.budget / td.total) : "—", td ? td.total + " Reisetage" : "Zeitraum fehlt")) + "</div>";
+      if (s.trip.startDate && s.trip.endDate) bud += burnChart(days.filter(function (x) { return x.date >= s.trip.startDate; }), s.trip.budget, s.trip.endDate, s.trip.startDate);
+      else bud += '<p class="hint">Trag Start und Ende der Reise ein, dann siehst du hier deinen Budget-Verlauf.</p>';
+      html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">Budget</h2></div><div class="card">' + bud + "</div></div>";
+    }
+
+    // ---- Kategorien
+    var cats = d.byCat.slice().sort(function (a, b) { return b.value - a.value; });
+    html += section("Nach Kategorie",
+      hbars(cats.map(function (c) { return { id: c.id, label: c.label, v: c.value, color: c.color }; }),
+        function (i) { return i.color; },
+        function (i) { return k.money(i.v) + ' <span class="muted" style="font-weight:500;font-size:12px">' + Math.round(i.v / d.totalBase * 100) + " %</span>"; },
+        "filter-cat") +
+      '<p class="hint" style="margin-top:6px">Antippen zeigt alle Einträge der Kategorie.</p>');
+
+    // ---- Genauer: Unterkategorien
+    var bySub = {}, subCat = {};
+    ex.forEach(function (e) { if (e.sub) { bySub[e.sub] = (bySub[e.sub] || 0) + conv(e); subCat[e.sub] = e.category; } });
+    var subKeys = Object.keys(bySub).sort(function (a, b) { return bySub[b] - bySub[a]; }).slice(0, 10);
+    if (subKeys.length) {
+      html += section("Genauer hingeschaut", hbars(subKeys.map(function (x) { return { id: x, label: x, v: bySub[x], cat: subCat[x] }; }),
+        function (i) { return R.catColor(i.cat); }, function (i) { return k.money(i.v); }) +
+        '<p class="hint" style="margin-top:6px">Unterkategorien wie Sprit, Supermarkt oder Café — beim Eintragen unter der Kategorie wählbar.</p>');
+    }
+
+    // ---- Verlauf
+    html += section("Verlauf pro Tag", dailyChart(days, d.avgPerDay) +
+      '<p class="hint" style="margin-top:6px">Gelb = teuerster Tag, gestrichelt = dein Schnitt. Balken antippen für Details.</p>' +
+      tableToggle("days", days.map(function (x) { return [k.WD[k.weekday(x.date)] + " " + k.dDE(x.date, true), k.money(x.v)]; })));
+
+    // ---- Pro Woche (Montag bis Sonntag)
+    var weeks = {};
+    days.forEach(function (x) {
+      var w = k.weekday(x.date), monday = x.date;
+      var back = (w + 6) % 7;
+      var dd = new Date(x.date + "T12:00:00"); dd.setDate(dd.getDate() - back); monday = dd.toISOString().slice(0, 10);
+      weeks[monday] = (weeks[monday] || 0) + x.v;
+    });
+    var wkKeys = Object.keys(weeks).sort();
+    if (wkKeys.length >= 2) {
+      var wkMax = Math.max.apply(null, wkKeys.map(function (x) { return weeks[x]; }));
+      html += section("Pro Woche", hbars(wkKeys.map(function (x) { return { id: x, label: "ab " + k.dDE(x), v: weeks[x] }; }),
+        function (i) { return i.v === wkMax ? "var(--signal)" : "var(--bar)"; }, function (i) { return k.money(i.v); }));
+    }
+
+    // ---- Wochentage (Durchschnitt je Wochentag, Mo zuerst)
+    var wdSum = [0, 0, 0, 0, 0, 0, 0], wdCnt = [0, 0, 0, 0, 0, 0, 0];
+    days.forEach(function (x) { var w = k.weekday(x.date); wdSum[w] += x.v; wdCnt[w]++; });
+    var order = [1, 2, 3, 4, 5, 6, 0];
+    var wdItems = order.map(function (w) { return { id: w, label: k.WD_LONG[w], v: wdCnt[w] ? wdSum[w] / wdCnt[w] : 0 }; });
+    var wdMax = Math.max.apply(null, wdItems.map(function (x) { return x.v; }));
+    html += section("Nach Wochentag", hbars(wdItems, function (i) { return i.v === wdMax && i.v > 0 ? "var(--signal)" : "var(--bar)"; }, function (i) { return k.money(i.v); }) +
+      '<p class="hint" style="margin-top:6px">Durchschnitt pro Wochentag.</p>');
+
+    // ---- Bar vs Karte
+    var cashSum = 0, cardSum = 0;
+    ex.forEach(function (e) { if (e.cash) cashSum += conv(e); else cardSum += conv(e); });
+    var tot = cashSum + cardSum;
+    if (tot > 0) {
+      var cp = Math.round(cashSum / tot * 100);
+      html += section("Bar oder Karte",
+        '<div class="split" role="img" aria-label="' + cp + ' Prozent bar bezahlt">' +
+        (cashSum > 0 ? '<div style="flex:' + cashSum + ';background:var(--signal);color:var(--signal-ink)" data-tip="Bar" data-tip2="' + k.esc(k.money(cashSum)) + '">' + (cp >= 15 ? cp + " % bar" : "") + "</div>" : "") +
+        (cardSum > 0 ? '<div style="flex:' + cardSum + ';background:var(--bar);color:#fff" data-tip="Karte" data-tip2="' + k.esc(k.money(cardSum)) + '">' + (100 - cp >= 15 ? (100 - cp) + " % Karte" : "") + "</div>" : "") + "</div>" +
+        '<div class="legend"><div class="lg-row"><i style="background:var(--signal)"></i><span class="grow">Bar</span><b>' + k.money(cashSum) + '</b></div>' +
+        '<div class="lg-row"><i style="background:var(--bar)"></i><span class="grow">Karte</span><b>' + k.money(cardSum) + "</b></div></div>");
+    }
+
+    // ---- Währungen
+    var byCur = {};
+    ex.forEach(function (e) {
+      if (!byCur[e.currency]) byCur[e.currency] = { orig: 0, conv: 0, n: 0 };
+      byCur[e.currency].orig += Number(e.amount); byCur[e.currency].conv += conv(e); byCur[e.currency].n++;
+    });
+    var curKeys = Object.keys(byCur).sort(function (a, b) { return byCur[b].conv - byCur[a].conv; });
+    if (curKeys.length) {
+      html += section("Währungen", curKeys.map(function (c) {
+        var x = byCur[c];
+        return '<div class="lg-row"><span style="font-size:20px">' + k.flagFor(c) + '</span><span class="grow"><b>' + k.money(x.orig, c) + '</b><br><span class="hint">' + x.n + (x.n === 1 ? " Ausgabe" : " Ausgaben") + "</span></span>" +
+          '<span style="text-align:right">' + (c !== base ? k.money(x.conv) : "") + '<br><span class="hint">' + Math.round(x.conv / d.totalBase * 100) + " %</span></span></div>";
+      }).join(""));
+    }
+
+    // ---- Orte
+    var byPlace = {};
+    ex.forEach(function (e) { var p = (e.place || "").trim(); if (p) byPlace[p] = (byPlace[p] || 0) + conv(e); });
+    var places = Object.keys(byPlace).sort(function (a, b) { return byPlace[b] - byPlace[a]; }).slice(0, 6);
+    if (places.length) {
+      html += section("Nach Ort", hbars(places.map(function (p) { return { id: p, label: p, v: byPlace[p] }; }), function () { return "var(--bar)"; }, function (i) { return k.money(i.v); }));
+    }
+
+    // ---- Karte (Vorschau; antippen öffnet die große, zoombare Karte)
+    var geoN = ex.filter(function (e) { return e.geo && e.geo.length === 2; }).length;
+    html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">Karte</h2><button class="sec-link" data-a="map-open">Groß öffnen</button></div>' +
+      '<button class="map-box" data-a="map-open" aria-label="Karte groß öffnen"><div id="map-preview" class="map-el"></div>' +
+      '<span class="map-badge">' + k.icon("pin", 16) + (geoN ? geoN + (geoN === 1 ? " Ort" : " Einträge mit Ort") : "Noch keine Orte") + "</span></button>" +
+      '<p class="hint" style="margin:8px 4px 0">' + (geoN < ex.length
+        ? (ex.length - geoN) + " Ausgaben ohne Ort. Standort automatisch speichern: Mehr → Standort mitspeichern. Nachträglich: Eintrag öffnen → Details → Ort auf Karte wählen."
+        : "Alle Ausgaben haben einen Ort.") + "</p></div>";
+
+    // ---- Top 5
+    var top = ex.slice().sort(function (a, b) { return conv(b) - conv(a); }).slice(0, 5);
+    html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">Die größten Ausgaben</h2></div><div class="rows">' +
+      top.map(function (e) { return k.entryRow(e, { withDate: true }); }).join("") + "</div></div>";
+
+    return html;
+  }
+
+  // Aktionen der Statistik-Seite (Tabellen ein/aus, Blickwinkel)
+  document.addEventListener("click", function (evt) {
+    var el = evt.target.closest && evt.target.closest("[data-a]");
+    if (!el) return;
+    var a = el.getAttribute("data-a");
+    if (a === "stat-table") { openTables[el.getAttribute("data-id")] = !openTables[el.getAttribute("data-id")]; window.ReisekasseUI.rerender(); }
+    if (a === "stat-scope") { window.TripCashStats.scope(el.getAttribute("data-v")); }
+  });
+
+  window.TripCashStats = { render: render, scope: null };
+})();
