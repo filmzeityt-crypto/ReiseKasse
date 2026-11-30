@@ -64,7 +64,7 @@
   function addDays(iso, n) {
     var d = new Date(iso + "T12:00:00");
     d.setDate(d.getDate() + n);
-    return d.toISOString().slice(0, 10);
+    return window.tcISO(d);
   }
   function isExpense(e) { return e.kind !== "withdrawal" && e.kind !== "settlement"; }
 
@@ -1575,6 +1575,9 @@
     });
     return out;
   }
+  var COUNTRY_CUR = { neuseeland: "NZD", australien: "AUD", thailand: "THB", malaysia: "MYR", singapur: "SGD", deutschland: "EUR", österreich: "EUR",
+    usa: "USD", kanada: "CAD", japan: "JPY", indonesien: "IDR", bali: "IDR", vietnam: "VND", fidschi: "FJD", england: "GBP", großbritannien: "GBP",
+    schweiz: "CHF", kambodscha: "USD", philippinen: "PHP", indien: "INR", "sri lanka": "LKR", südafrika: "ZAR", "new zealand": "NZD", australia: "AUD" };
   function wbCountries(rows) {
     var seen = [];
     rows.forEach(function (e) { if (e.country && seen.indexOf(e.country) === -1) seen.push(e.country); });
@@ -1598,6 +1601,11 @@
       d.otherSheets = dailies.length > 1;
     }
     if (!d.cur) d.cur = r.currency || "EUR";
+    // Nur ein Land ausgewählt, Zellen aber in anderer Währung formatiert (z. B. € in einer NZ-Tabelle)?
+    // Dann ist meist die Landeswährung gemeint → vorschlagen, Nutzer kann umstellen.
+    var oneC = wbCountries(wbRows(d));
+    var localCur = oneC.length === 1 ? COUNTRY_CUR[oneC[0].toLowerCase()] : null;
+    if (!d.curTouched) d.cur = localCur && localCur !== (r.currency || "EUR") && s.rates[localCur] ? localCur : (r.currency || "EUR");
     if (d.perCountry == null) d.perCountry = d.target === "new" && wbCountries(wbRows(d)).length > 1;
     var all = splitDuplicates(wbRows(d));
     var rows = all.fresh;
@@ -1627,8 +1635,13 @@
       '<div class="hint">Nicht übernommen: Summen, Tagesbilanzen, Einnahmen und leere Tage.</div></div>' +
       '<div class="field"><span class="lbl">Was übernehmen?</span><div class="group">' + blocks + "</div>" +
       (d.otherSheets ? '<p class="hint" style="margin:6px 2px 0">Mehrere Blätter gefunden — vorausgewählt ist das mit den neuesten Daten. Andere Blätter (z. B. eine frühere Reise) bei Bedarf antippen.</p>' : "") + "</div>" +
-      '<div class="field"><label for="imp-cur">Beträge in der Tabelle sind in</label><select id="imp-cur">' +
-      curs.map(function (c) { return '<option value="' + c + '"' + (c === d.cur ? " selected" : "") + ">" + flagFor(c) + " " + c + "</option>"; }).join("") + "</select></div>" +
+      '<div class="field"><span class="lbl">Beträge in der Tabelle sind in</span><div class="seg">' +
+      [r.currency || "EUR", localCur].filter(function (c, i, a) { return c && a.indexOf(c) === i; }).map(function (c) {
+        return '<button class="' + (c === d.cur ? "on" : "") + '" data-a="imp-cur" data-v="' + c + '">' + flagFor(c) + " " + c + "</button>";
+      }).join("") + "</div>" +
+      (localCur && localCur !== (r.currency || "EUR") ? '<p class="hint" style="margin:6px 2px 0"><span>Die Zellen sind als</span> ' + esc(r.currency || "EUR") + " <span>formatiert, die Reise war aber in</span> <span translate=\"no\">" + esc(oneC[0]) + "</span><span>. Bitte prüfen, welche Währung du eingetippt hast.</span></p>" : "") +
+      '<select id="imp-cur" style="margin-top:8px"><option value="">Andere Währung …</option>' +
+      curs.map(function (c) { return '<option value="' + c + '">' + flagFor(c) + " " + c + "</option>"; }).join("") + "</select></div>" +
       (multi ? '<div class="field"><span class="lbl">Reisen anlegen</span><div class="seg">' +
         '<button class="' + (!d.perCountry ? "on" : "") + '" data-a="imp-split" data-v="0">Eine Reise</button>' +
         '<button class="' + (d.perCountry ? "on" : "") + '" data-a="imp-split" data-v="1">Je Land eine (' + selCountries.length + ")</button></div>" +
@@ -1649,6 +1662,7 @@
     function makeTrip(name, list) {
       if (!list.length) return;
       R.createTrip(name);
+      if (d.cur !== R.getState().trip.baseCurrency && R.getState().rates[d.cur]) { rebase(d.cur); R.updateTrip({ baseCurrency: d.cur }); }
       var rg = wbRange(list);
       R.updateTrip({ startDate: rg.start, endDate: rg.end });
       added += R.importExpenses(list).added;
@@ -1942,6 +1956,7 @@
           .catch(function () { showToast("Export fehlgeschlagen — bitte nochmal"); render(); });
         return;
       case "import-go": runImport(); return;
+      case "imp-cur": if (importDraft) { importDraft.cur = el.getAttribute("data-v"); importDraft.curTouched = true; render(); } return;
       case "imp-block":
         var bid = el.getAttribute("data-id");
         importDraft.sel[bid] = importDraft.sel[bid] === false;
@@ -2002,7 +2017,7 @@
       t.value = "";
       if (file) doRestore(file);
     } else if (t.id === "imp-cur" && importDraft) {
-      importDraft.cur = t.value; render();
+      if (t.value) { importDraft.cur = t.value; importDraft.curTouched = true; } render();
     } else if (t.id === "qa-cur-sel" && t.value) {
       qa.cur = t.value; render();
     } else if (t.id === "c-from" || t.id === "c-to") {

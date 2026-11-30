@@ -170,7 +170,7 @@
     var days = [];
     for (var i = 0, dt = start; i < 400 && dt <= end; i++) {
       days.push({ date: dt, v: byDay[dt] || 0 });
-      var nd = new Date(dt + "T12:00:00"); nd.setDate(nd.getDate() + 1); dt = nd.toISOString().slice(0, 10);
+      var nd = new Date(dt + "T12:00:00"); nd.setDate(nd.getDate() + 1); dt = window.tcISO(nd);
     }
 
     // ---- Kennzahlen
@@ -238,7 +238,7 @@
     days.forEach(function (x) {
       var w = k.weekday(x.date), monday = x.date;
       var back = (w + 6) % 7;
-      var dd = new Date(x.date + "T12:00:00"); dd.setDate(dd.getDate() - back); monday = dd.toISOString().slice(0, 10);
+      var dd = new Date(x.date + "T12:00:00"); dd.setDate(dd.getDate() - back); monday = window.tcISO(dd);
       weeks[monday] = (weeks[monday] || 0) + x.v;
     });
     var wkKeys = Object.keys(weeks).sort();

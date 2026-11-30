@@ -121,9 +121,11 @@
   function parseDate(v, fallbackYear) {
     if (v == null || v === "") return null;
     if (v instanceof Date && !isNaN(v)) {
-      // SheetJS liefert Mitternacht in UTC-nahen Zeiten — 12 h dazu vermeidet Tagessprünge
-      var d = new Date(v.getTime() + 12 * 3600000);
-      return iso(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
+      // SheetJS liefert das Datum als Mitternacht in der Ortszeit des Geräts (in Neuseeland UTC+13!).
+      // Daher die lokalen Werte nehmen; liegt die Uhrzeit nahe Mitternacht UTC, die UTC-Werte.
+      if (v.getHours() === 0 && v.getMinutes() < 60) return iso(v.getFullYear(), v.getMonth() + 1, v.getDate());
+      if (v.getUTCHours() === 0) return iso(v.getUTCFullYear(), v.getUTCMonth() + 1, v.getUTCDate());
+      return iso(v.getFullYear(), v.getMonth() + 1, v.getDate());
     }
     if (typeof v === "number") {
       if (v > 20000 && v < 80000) { // Excel-Seriennummer
@@ -505,7 +507,7 @@
 
   // Jahresdreher korrigieren: "31.12.2026" zwischen 24.12.2025 und 04.01.2026 → 2025
   function fixYears(list) {
-    var today = new Date().toISOString().slice(0, 10);
+    var today = window.tcISO(new Date());
     for (var i = 0; i < list.length; i++) {
       var d = list[i].date, prev = i > 0 ? list[i - 1].date : null, next = null;
       for (var j = i + 1; j < list.length; j++) if (list[j].date !== d) { next = list[j].date; break; }
