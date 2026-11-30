@@ -8,7 +8,7 @@
   "use strict";
   var R = window.Reisekasse;
   var appEl = document.getElementById("app");
-  var APP_VERSION = "36";
+  var APP_VERSION = "37";
 
   var ui = {
     view: "home",        // "home" | "trip"
@@ -456,7 +456,7 @@
 
   function scannerItem() {
     var st = scannerState;
-    var sub = st.busy ? "Wird geladen … " + Math.round(st.p * 100) + " %" : (st.ready ? "Bereit — funktioniert offline" : "Einmalig ca. 9 MB laden, dann offline");
+    var sub = st.busy ? "Wird geladen … " + Math.round(st.p * 100) + " %" : (st.ready ? "Bereit — funktioniert offline" : "Englische Bons (Neuseeland) · einmalig ca. 7 MB laden, dann offline");
     return '<button class="item" data-a="prep-scanner" id="scanner-item"><span class="ic">' + icon("scan", 18) + '</span><span class="grow">Bon-Scanner<small id="scanner-sub">' + sub + "</small></span>" + icon("chev", 18) + "</button>";
   }
   var scannerState = { busy: false, p: 0, ready: false };
@@ -640,7 +640,7 @@
   }
 
   function scanStateHtml(sc) {
-    if (sc.state === "load") return "<b>Scanner wird vorbereitet …</b><div class=\"hint\">Beim ersten Mal werden ca. 9 MB geladen, danach geht’s offline.</div><div class=\"bar\"><i style=\"width:" + Math.round((sc.p || 0) * 100) + '%"></i></div>';
+    if (sc.state === "load") return "<b>Scanner wird vorbereitet …</b><div class=\"hint\">Beim ersten Mal werden ca. 7 MB geladen, danach geht’s offline.</div><div class=\"bar\"><i style=\"width:" + Math.round((sc.p || 0) * 100) + '%"></i></div>';
     if (sc.state === "read") return "<b>Bon wird gelesen …</b><div class=\"bar\"><i style=\"width:" + Math.round((sc.p || 0) * 100) + '%"></i></div>';
     if (sc.state === "err") return "<b>" + esc(sc.msg) + "</b>";
     return sc.msg;
@@ -763,7 +763,7 @@
       qa.scan.p = p;
       var el = document.getElementById("scan-state");
       if (el) el.innerHTML = scanStateHtml(qa.scan);
-    }).then(function (r) {
+    }, { dollar: dollarHint() }).then(function (r) {
       if (!qa) return;
       scannerState.ready = true;
       var s = R.getState();
@@ -784,6 +784,19 @@
         : "Bon konnte nicht gelesen werden. Betrag bitte eintippen." };
       render();
     });
+  }
+
+  // Welche Dollar-Währung meint "$" auf dem Bon? Die der Reise, sonst NZD.
+  function dollarHint() {
+    var s = R.getState();
+    var dollars = ["NZD", "AUD", "USD", "SGD", "CAD", "FJD"];
+    var counts = {};
+    s.expenses.forEach(function (e) { if (dollars.indexOf(e.currency) !== -1) counts[e.currency] = (counts[e.currency] || 0) + 1; });
+    var top = Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a]; })[0];
+    if (top) return top;
+    if (dollars.indexOf(qa && qa.cur) !== -1) return qa.cur;
+    if (dollars.indexOf(s.trip.baseCurrency) !== -1) return s.trip.baseCurrency;
+    return "NZD";
   }
 
   function prepScanner() {

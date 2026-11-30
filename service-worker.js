@@ -1,6 +1,6 @@
 // TripCash — Offline-Cache. Bei Änderungen an den App-Dateien CACHE_NAME
 // hochzählen, damit Geräte die neue Version laden statt einer alten Kopie.
-var CACHE_NAME = "tripcash-cache-v36";
+var CACHE_NAME = "tripcash-cache-v37";
 var CORE_ASSETS = [
   "./",
   "./index.html",
@@ -18,7 +18,7 @@ var CORE_ASSETS = [
   "./vendor/xlsx.core.min.js"
 ];
 // Scanner-Dateien (~9 MB) liegen in einem eigenen Cache, der Updates überlebt
-var OCR_CACHE = "tripcash-ocr-v1";
+var OCR_CACHE = "tripcash-ocr-v2";
 var FONT_HOSTS = ["fonts.googleapis.com", "fonts.gstatic.com"];
 
 self.addEventListener("install", function (event) {
