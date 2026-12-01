@@ -81,6 +81,143 @@
     });
   }
 
+  // Fotos von Bons auf dem Schoß / im Auto: Bon (helles Papier) finden und ausschneiden,
+  // Ausrichtung schätzen, Schrift groß genug machen und lokal schwarz-weiß machen.
+  function loadImage(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () { URL.revokeObjectURL(url); resolve(img); };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error("decode failed")); };
+      img.src = url;
+    });
+  }
+  function findPaper(img) {
+    // kleine Analyse-Kopie: "Weiß" = alle drei Farbkanäle hell und ähnlich (Haut/Sitze fallen raus)
+    var a = 220, sc = Math.min(1, a / Math.max(img.width, img.height));
+    var w = Math.max(1, Math.round(img.width * sc)), h = Math.max(1, Math.round(img.height * sc));
+    var c = document.createElement("canvas"); c.width = w; c.height = h;
+    var x = c.getContext("2d"); x.drawImage(img, 0, 0, w, h);
+    var px; try { px = x.getImageData(0, 0, w, h).data; } catch (e) { return null; }
+    var mins = [];
+    for (var i = 0; i < px.length; i += 4) mins.push(Math.min(px[i], px[i + 1], px[i + 2]));
+    var sorted = mins.slice().sort(function (p, q) { return p - q; });
+    var thr = Math.max(150, sorted[Math.floor(sorted.length * 0.6)]);
+    var rows = new Array(h).fill(0), cols = new Array(w).fill(0), n = 0;
+    for (var y = 0; y < h; y++) for (var xx = 0; xx < w; xx++) {
+      var k = (y * w + xx) * 4, m = mins[y * w + xx], spread = Math.max(px[k], px[k + 1], px[k + 2]) - m;
+      if (m >= thr && spread < 40) { rows[y]++; cols[xx]++; n++; }
+    }
+    if (n < w * h * 0.06) return null;
+    function span(arr, len) {
+      var mx = Math.max.apply(null, arr), lo = 0, hi = len - 1, cut = mx * 0.25;
+      while (lo < len && arr[lo] < cut) lo++;
+      while (hi > lo && arr[hi] < cut) hi--;
+      return [lo, hi];
+    }
+    var r = span(rows, h), cc = span(cols, w);
+    var mx = 0.03 * w, my = 0.03 * h;
+    var box = { x: Math.max(0, (cc[0] - mx) / sc), y: Math.max(0, (r[0] - my) / sc), w: 0, h: 0 };
+    box.w = Math.min(img.width, (cc[1] + mx) / sc) - box.x; box.h = Math.min(img.height, (r[1] + my) / sc) - box.y;
+    if (box.w * box.h < img.width * img.height * 0.08) return null;
+    return box;
+  }
+  // Unscharfe Maske: Ränder der Schrift kräftiger (hilft bei verwackelten/kleinen Bons)
+  function sharpen(canvas) {
+    var w = canvas.width, h = canvas.height, ctx = canvas.getContext("2d"), d;
+    try { d = ctx.getImageData(0, 0, w, h); } catch (e) { return canvas; }
+    var src = d.data, out = new Uint8ClampedArray(src.length);
+    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+      var k = (y * w + x) * 4;
+      if (y === 0 || x === 0 || y === h - 1 || x === w - 1) { out[k] = src[k]; out[k + 1] = src[k + 1]; out[k + 2] = src[k + 2]; out[k + 3] = 255; continue; }
+      for (var c = 0; c < 3; c++) {
+        var v = 5 * src[k + c] - src[k - 4 + c] - src[k + 4 + c] - src[k - w * 4 + c] - src[k + w * 4 + c];
+        out[k + c] = v;
+      }
+      out[k + 3] = 255;
+    }
+    d.data.set(out); ctx.putImageData(d, 0, 0);
+    return canvas;
+  }
+  function binarize(canvas) {
+    // Bradley-Roth: Pixel dunkler als 85 % des lokalen Mittelwerts → schwarz
+    var w = canvas.width, h = canvas.height, ctx = canvas.getContext("2d");
+    var d; try { d = ctx.getImageData(0, 0, w, h); } catch (e) { return canvas; }
+    var px = d.data, g = new Float32Array(w * h), ii = new Float64Array((w + 1) * (h + 1));
+    for (var i = 0, j = 0; i < px.length; i += 4, j++) g[j] = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+    for (var y = 1; y <= h; y++) { var rs = 0; for (var x = 1; x <= w; x++) { rs += g[(y - 1) * w + x - 1]; ii[y * (w + 1) + x] = ii[(y - 1) * (w + 1) + x] + rs; } }
+    var s2 = Math.max(8, Math.round(w / 24));
+    for (var yy = 0; yy < h; yy++) {
+      var y1 = Math.max(0, yy - s2), y2 = Math.min(h, yy + s2 + 1);
+      for (var xx = 0; xx < w; xx++) {
+        var x1 = Math.max(0, xx - s2), x2 = Math.min(w, xx + s2 + 1);
+        var sum = ii[y2 * (w + 1) + x2] - ii[y1 * (w + 1) + x2] - ii[y2 * (w + 1) + x1] + ii[y1 * (w + 1) + x1];
+        var cnt = (y2 - y1) * (x2 - x1), v = g[yy * w + xx] * cnt < sum * 0.85 ? 0 : 255, k = (yy * w + xx) * 4;
+        px[k] = px[k + 1] = px[k + 2] = v;
+      }
+    }
+    ctx.putImageData(d, 0, 0);
+    return canvas;
+  }
+  // Laufen die Textzeilen waagerecht? Zeilen erzeugen starke Hell-Dunkel-Wechsel im Zeilenprofil,
+  // quer dazu ist das Profil gleichmäßiger. Liefert true, wenn das Bild um 90° gedreht ist.
+  function looksSideways(img, box) {
+    var a = 360, sc = Math.min(1, a / Math.max(box.w, box.h));
+    var w = Math.max(8, Math.round(box.w * sc)), h = Math.max(8, Math.round(box.h * sc));
+    var c = document.createElement("canvas"); c.width = w; c.height = h;
+    var x = c.getContext("2d"); x.drawImage(img, box.x, box.y, box.w, box.h, 0, 0, w, h);
+    var px; try { px = x.getImageData(0, 0, w, h).data; } catch (e) { return box.w > box.h * 1.15; }
+    var g = new Float32Array(w * h), mean = 0;
+    for (var i = 0, j = 0; i < px.length; i += 4, j++) { g[j] = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]; mean += g[j]; }
+    mean /= w * h;
+    var rows = new Float32Array(h), cols = new Float32Array(w);
+    for (var y = 0; y < h; y++) for (var xx = 0; xx < w; xx++) if (g[y * w + xx] < mean * 0.78) { rows[y]++; cols[xx]++; }
+    // Wie stark schwankt das Profil von Nachbar zu Nachbar (Zeilenlücken)?
+    function jitter(arr, n, len) { var t = 0; for (var k = 1; k < n; k++) t += Math.abs(arr[k] - arr[k - 1]); return t / Math.max(1, n) / Math.max(1, len); }
+    var jr = jitter(rows, h, w), jc = jitter(cols, w, h);
+    return jc > jr * 1.25;
+  }
+  // Liefert die Bild-Varianten, die gelesen werden sollen: [{ canvas, rot }]
+  function prepareReceipt(file) {
+    return loadImage(file).then(function (img) {
+      var box = findPaper(img) || { x: 0, y: 0, w: img.width, h: img.height };
+      // Bon ist meist hochkant — liegt der helle Bereich quer, zuerst die Drehungen probieren
+      var rots = box.w > box.h * 1.15 ? [90, 270, 0] : [0, 90, 270];
+      return rots.map(function (rot) {
+        var cache = null;
+        return { rot: rot, get: function () { return cache || (cache = buildVariant(img, box, rot)); } };
+      });
+    });
+  }
+  function buildVariant(img, box, rot) {
+    var tw = rot % 180 ? box.h : box.w, th = rot % 180 ? box.w : box.h;
+    // Bonbreite auf ~1300 px bringen (Thermodrucker-Schrift wird sonst zu klein), max. ~7 MP
+    var sc = Math.min(3, 1300 / tw);
+    if (tw * th * sc * sc > 7e6) sc = Math.sqrt(7e6 / (tw * th));
+    var c = document.createElement("canvas");
+    c.width = Math.round(tw * sc); c.height = Math.round(th * sc);
+    var x = c.getContext("2d");
+    x.imageSmoothingQuality = "high";
+    x.translate(c.width / 2, c.height / 2); x.rotate(rot * Math.PI / 180);
+    var dw = box.w * sc, dh = box.h * sc;
+    x.drawImage(img, box.x, box.y, box.w, box.h, -dw / 2, -dh / 2, dw, dh);
+    // Graustufen-Kopie mit mehr Kontrast — für blassen Druck, den die Schwarz-Weiß-Umwandlung zerstört
+    var g = document.createElement("canvas"); g.width = c.width; g.height = c.height;
+    var gx = g.getContext("2d"); gx.drawImage(c, 0, 0);
+    try {
+      var gd = gx.getImageData(0, 0, g.width, g.height), gp = gd.data, lo = 255, hi = 0, k;
+      for (k = 0; k < gp.length; k += 16) { var v0 = 0.299 * gp[k] + 0.587 * gp[k + 1] + 0.114 * gp[k + 2]; if (v0 < lo) lo = v0; if (v0 > hi) hi = v0; }
+      var span = Math.max(40, hi - lo);
+      for (k = 0; k < gp.length; k += 4) { var v = (0.299 * gp[k] + 0.587 * gp[k + 1] + 0.114 * gp[k + 2] - lo) / span * 255; v = v < 0 ? 0 : v > 255 ? 255 : v; gp[k] = gp[k + 1] = gp[k + 2] = v; }
+      gx.putImageData(gd, 0, 0);
+    } catch (e) {}
+    // Kopfbereich (oberes Drittel) für Logos/Ladennamen
+    var hd = document.createElement("canvas"); hd.width = g.width; hd.height = Math.round(g.height * 0.33);
+    hd.getContext("2d").drawImage(g, 0, 0);
+    // Schwarz-Weiß aus einer geschärften Kopie
+    var cs = document.createElement("canvas"); cs.width = c.width; cs.height = c.height; cs.getContext("2d").drawImage(c, 0, 0);
+    return { canvas: binarize(sc > 1.6 ? sharpen(cs) : cs), gray: g, head: hd, rot: rot };
+  }
+
   /* ---------------- Text verstehen ---------------- */
 
   /* Spezialisiert auf englische Kassenbons, v. a. Neuseeland:
@@ -97,7 +234,7 @@
     [/\b(eftpos|visa|mastercard|master\s*card|debit|credit\s*card|paywave|contactless|amex|card\s*payment)\b/i, 1]
   ];
   // Zeilen, deren Betrag NIE die Endsumme ist
-  var NEVER = /(sub\s*-?\s*total|subtotal|change\b|change\s*due|cash\s*(tendered|given|paid|received)|tendered|rounding|round(ed)?\s*off|you\s*saved|savings|saving\b|discount|club\s*(price|card)|onecard|clubcard|points|rewards|tip\b|gratuity|surcharge\s*%|qty|quantity|zwischensumme|rückgeld|mwst|gst\s*no|gst\s*#|gst\s*reg|ird|abn|acc(ount)?\s*no|auth|ref\b|terminal|merchant\s*id|tsn|stan\b|rrn)/i;
+  var NEVER = /([il1|]nc[il1|]udes|[il1|]ncl\.?\s*g[s5]t|\bincl(udes|uding|\.)?\s+(g\.?\s?[s5]\.?\s?t|gst|g[o0]r|tax|vat)|gst\s+(of|amount|component|content)\b|sub\s*-?\s*total|subtotal|change\b|change\s*due|cash\s*(tendered|given|paid|received)|tendered|rounding|round(ed)?\s*off|you\s*saved|savings|saving\b|discount|club\s*(price|card)|onecard|clubcard|points|rewards|tip\b|gratuity|surcharge\s*%|qty|quantity|zwischensumme|rückgeld|mwst|gst\s*no|gst\s*#|gst\s*reg|ird|abn|acc(ount)?\s*no|auth|ref\b|terminal|merchant\s*id|tsn|stan\b|rrn)/i;
   // GST-Hinweiszeilen ("GST included", "Incl. GST 15%", "GST 15% $4.50") — außer es ist die Total-Zeile
   var GST_LINE = /\b(gst|tax|vat)\b/i;
 
@@ -115,6 +252,7 @@
   // Beträge in einer Zeile: "$12.50" "12.50" "1,234.56" "-2.00" (Rabatt → ignoriert)
   function amountsIn(line, allowInt) {
     var out = [];
+    line = String(line).replace(/\bN\s?[Z2]\s?[D0O]\s?(?=\d)/gi, "NZD ").replace(/\bNZ\$\s?/gi, "NZD ");
     var re = /(-?)\s?\$?\s?(\d{1,3}(?:[,' ]\d{3})+(?:\.\d{2})?|\d+[.,]\d{2}(?!\d)|\d+)/g;
     var m;
     while ((m = re.exec(line))) {
@@ -224,7 +362,7 @@
     return cands.length ? cands[0].iso : null;
   }
 
-  var NOT_MERCHANT = /(tax\s*invoice|receipt|invoice|gst|welcome|thank|customer|copy|date|time|tel\b|ph\b|phone|fax|www|http|\.co\.nz|\.com|store\s*#|store\s*no|terminal|operator|cashier|server|table|order|^\W*$|rechnung|beleg|kassenbon|quittung)/i;
+  var NOT_MERCHANT = /(^\W*store\s*\d|tax\s*invoice|receipt|invoice|gst|welcome|thank|customer|copy|date|time|tel\b|ph\b|phone|fax|www|http|\.co\.nz|\.com|store\s*#|store\s*no|terminal|operator|cashier|server|table|order|^\W*$|rechnung|beleg|kassenbon|quittung)/i;
 
   // Bekannte Geschäfte in NZ — oft steht der Name nur als Logo oben, im Text aber
   // irgendwo als Webadresse, Firmenname oder in der Fußzeile
@@ -508,7 +646,18 @@
       if (!c.sub && c.cat === category) c.sub = sub;
       return { name: it.name, amount: it.amount, category: c.cat || category, sub: c.sub };
     });
-    return { address: detectAddress(lines), items: items, sub: sub, amount: total, how: how, currency: currency, date: detectDate(text), merchant: merchant, category: category, text: text };
+    // NZ: GST = 3/23 der Summe — "includes GST of $4.43" verrät die Summe (≈ 33,97 → 33,99)
+    var gst = null;
+    lines.forEach(function (l, i) {
+      if (!/(g\.?\s?[s5]\.?\s?t|\bgst|\btax\b)/i.test(words[i])) return;
+      if (!/(incl|[il1|]nc[il1|]ud|\bof\b|amount|amt|total)/i.test(words[i])) return;
+      if (/(reg|no\b|#|\d{2,3}-\d{3}-\d{3})/i.test(words[i])) return;
+      var am = amountsIn(l, false).concat(lines[i + 1] ? amountsIn(lines[i + 1], false) : []);
+      if (am.length) gst = am[0];
+    });
+    var allAmounts = [];
+    lines.forEach(function (l) { allAmounts = allAmounts.concat(amountsIn(l, false)); });
+    return { gst: gst, allAmounts: allAmounts, address: detectAddress(lines), items: items, sub: sub, amount: total, how: how, currency: currency, date: detectDate(text), merchant: merchant, category: category, text: text };
   }
 
   // Mehrere Lesemodi nacheinander, bis eine eindeutige Summe gefunden ist:
@@ -516,23 +665,99 @@
   var PASSES = ["6", "4", "3"];
   var RANK = { total: 3, payment: 2, max: 1, "": 0 };
 
+  // Mehrere Betrag-Nennungen (Total, EFTPOS, Purchase …) bestätigen sich gegenseitig
+  function scoreParse(p) {
+    var sc = (RANK[p.how] || 0) * 100 + (p.date ? 25 : 0) + (p.merchant ? 15 : 0) + (p.currency ? 5 : 0);
+    if (p.amount > 0) {
+      var hits = (String(p.text).match(new RegExp(p.amount.toFixed(2).replace(".", "[.,]"), "g")) || []).length;
+      sc += Math.min(3, hits) * 20;
+    }
+    sc += Math.min(40, (String(p.text).match(/\b[a-z]{4,}\b/gi) || []).length) / 2;
+    return sc;
+  }
   function scan(file, onProgress, opts) {
     progressCb = onProgress || null;
-    return Promise.all([getWorker(), prepareImage(file)]).then(function (res) {
-      var worker = res[0], canvas = res[1];
+    return Promise.all([getWorker(), prepareReceipt(file)]).then(function (res) {
+      var worker = res[0], variants = res[1];
       var best = null;
-      function pass(i) {
-        if (i >= PASSES.length) return Promise.resolve(best);
-        return worker.setParameters({ tessedit_pageseg_mode: PASSES[i], preserve_interword_spaces: "1" })
+      function read(canvas, psm) {
+        return worker.setParameters({ tessedit_pageseg_mode: psm, preserve_interword_spaces: "1", tessedit_char_whitelist: "" })
           .catch(function () {})
           .then(function () { return worker.recognize(canvas); })
           .then(function (r) {
             var parsed = parseReceipt(r && r.data ? r.data.text : "", opts);
-            if (!best || RANK[parsed.how] > RANK[best.how]) best = parsed;
-            return best.how === "total" ? best : pass(i + 1);
+            parsed._score = scoreParse(parsed);
+            if (!best || parsed._score > best._score) best = parsed;
+            return parsed;
           });
       }
-      return pass(0);
+      var parses = [];
+      var _read = read;
+      read = function (c, psm) { return _read(c, psm).then(function (p) { parses.push(p); return p; }); };
+      // Alle Lesungen zusammenführen: GST-Probe (NZ 15 %) für die Summe, Datum/Laden aus der ersten Lesung, die sie fand
+      function merged() {
+        if (!best) return best;
+        var out = Object.assign({}, best), gsts = [], amts = [];
+        parses.forEach(function (p) { if (p.gst > 0) gsts.push(p.gst); amts = amts.concat(p.allAmounts || []); });
+        var ok = null;
+        gsts.forEach(function (g) {
+          var target = g * 23 / 3, tol = Math.max(0.06, target * 0.006);
+          amts.forEach(function (a0) {
+            var vs = [a0];
+            if (a0 >= 100) vs.push(+String(a0.toFixed(2)).slice(1)); // "133.99" → 33.99 (Strich/Rand als 1 gelesen)
+            vs.forEach(function (a) { if (a > 0 && Math.abs(a - target) <= tol && (!ok || Math.abs(a - target) < Math.abs(ok - target))) ok = a; });
+          });
+        });
+        if (ok) { out.amount = ok; out.how = "total"; out.gstChecked = true; }
+        var byScore = parses.slice().sort(function (a, b) { return b._score - a._score; });
+        var votes = {};
+        parses.forEach(function (p) { if (p.date) votes[p.date] = (votes[p.date] || 0) + 1 + p._score / 1000; });
+        var topDate = Object.keys(votes).sort(function (a, b) { return votes[b] - votes[a]; })[0];
+        if (topDate) out.date = topDate;
+        var chainHit = parses.map(function (p) { return p.merchant; }).filter(function (m) { return m && CHAINS.some(function (c) { return c[0] === m; }); })[0];
+        if (chainHit) out.merchant = chainHit;
+        ["date", "merchant", "address", "currency"].forEach(function (k) { if (!out[k]) { var h = byScore.filter(function (p) { return p[k]; })[0]; if (h) out[k] = h[k]; } });
+        if ((!out.items || !out.items.length)) { var it = byScore.filter(function (p) { return p.items && p.items.length; })[0]; if (it) out.items = it.items; }
+        out.category = out.category || (byScore.filter(function (p) { return p.category; })[0] || {}).category || null;
+        out.sub = out.sub || (byScore.filter(function (p) { return p.sub; })[0] || {}).sub || "";
+        return out;
+      }
+      function isChain(m) { return m && CHAINS.some(function (c) { return c[0] === m; }); }
+      function done() { var m = merged(); return m && m.gstChecked && m.date && isChain(m.merchant); }
+      // Zum Schluss: Kopf extra lesen, wenn noch keine bekannte Kette gefunden wurde
+      function finish() {
+        var m = merged();
+        if (m && isChain(m.merchant)) return m;
+        return worker.setParameters({ tessedit_pageseg_mode: "11" }).catch(function () {})
+          .then(function () { return worker.recognize(bestVar.head); })
+          .then(function (r) {
+            var t = (r && r.data && r.data.text) || "", ch = knownChain(t);
+            if (ch) { m.merchant = ch; var cat = nzCategory(ch); if (cat && !m.category) m.category = cat; }
+            return m;
+          }).catch(function () { return m; });
+      }
+      // Gut genug: sichere Summe (Total oder GST-Probe) und Datum
+      function good() { var m = merged(); return m && (m.gstChecked || m.how === "total") && m.date; }
+      var bestVar = null;
+      // 1) Drehungen der Reihe nach (wahrscheinlichste zuerst) mit Schwarz-Weiß + Graustufen
+      function tryRot(i) {
+        if (i >= variants.length) return Promise.resolve();
+        var v = variants[i].get(), before = best ? best._score : -1;
+        return read(v.canvas, "6").then(function () {
+          if (!bestVar || (best && best._score > before)) bestVar = v;
+          if (good()) return;
+          return read(v.gray, "6").then(function () {
+            if (best && best._score > before) bestVar = v;
+            if (good()) return;
+            return tryRot(i + 1);
+          });
+        });
+      }
+      return tryRot(0).then(function () {
+        if (done()) return merged();
+        // 2) beste Drehung zusätzlich mit einem anderen Lesemodus, dann Kopf für den Ladennamen
+        return (good() ? Promise.resolve() : read(bestVar.canvas, "4")).then(finish);
+      });
     }).then(function (r) {
       progressCb = null;
       return r;

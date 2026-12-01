@@ -8,7 +8,7 @@
   "use strict";
   var R = window.Reisekasse;
   var appEl = document.getElementById("app");
-  var APP_VERSION = "60";
+  var APP_VERSION = "61";
 
   var ui = {
     view: "home",        // "home" | "trip"
@@ -590,7 +590,7 @@
       item("profile", "user", "Profil", s.sync.person ? esc(s.sync.person) : "Name festlegen") +
       item("pin", "shield", "PIN-Sperre", R.getSettings().pinHash ? "An — App fragt beim Öffnen nach der PIN" : "Aus") +
       (isStandalone() ? "" : item("install", "download", "Als App installieren", "Eigenes Icon, Vollbild, Daten sicherer")) +
-      scannerItem() + item("survey2", "plus", "Ideen-Umfrage", R.getSettings().survey2Sent ? (isEn() ? "Thanks! You can send it again any time" : "Danke! Jederzeit nochmal schickbar") : (isEn() ? "44 ideas — what should come next?" : "44 Ideen — was soll als Nächstes kommen?")) + item("survey", "pen", "Umfrage", R.getSettings().surveySent ? "Danke! Du kannst sie jederzeit nochmal schicken" : "3 Minuten — hilft, TripCash besser zu machen") + item("news", "rate", "Was ist neu?", (isEn() ? "Version " + APP_VERSION + " — all changes" : "Version " + APP_VERSION + " — alle Neuerungen")) + item("home", "plane", "Alle Reisen", R.listTrips().length + " Reise" + (R.listTrips().length === 1 ? "" : "n")) + "</div></div>";
+      scannerItem() + item("survey3", "pin", isEn() ? "NZ apps survey" : "NZ-Apps-Umfrage", R.getSettings().survey3Sent ? (isEn() ? "Thanks! You can send it again any time" : "Danke! Jederzeit nochmal schickbar") : (isEn() ? "Which apps should go into TripCash?" : "Welche Apps sollen in TripCash?")) + item("survey2", "plus", "Ideen-Umfrage", R.getSettings().survey2Sent ? (isEn() ? "Thanks! You can send it again any time" : "Danke! Jederzeit nochmal schickbar") : (isEn() ? "44 ideas — what should come next?" : "44 Ideen — was soll als Nächstes kommen?")) + item("survey", "pen", "Umfrage", R.getSettings().surveySent ? "Danke! Du kannst sie jederzeit nochmal schicken" : "3 Minuten — hilft, TripCash besser zu machen") + item("news", "rate", "Was ist neu?", (isEn() ? "Version " + APP_VERSION + " — all changes" : "Version " + APP_VERSION + " — alle Neuerungen")) + item("home", "plane", "Alle Reisen", R.listTrips().length + " Reise" + (R.listTrips().length === 1 ? "" : "n")) + "</div></div>";
     html += '<div class="sec"><div class="group"><button class="item danger" data-a="delete-trip"><span class="ic warn">' + icon("trash", 18) + '</span><span class="grow">Diese Reise löschen</span></button></div></div>';
     html += '<p class="hint" style="text-align:center">TripCash ' + APP_VERSION + " · alles bleibt auf diesem Gerät</p>";
     return html;
@@ -2143,8 +2143,9 @@
       if (n.until && n.until < today) return;
       if (n.action === "survey" && R.getSettings().surveySent) return;
       if (n.action === "survey2" && R.getSettings().survey2Sent) return;
+      if (n.action === "survey3" && R.getSettings().survey3Sent) return;
       var t = (en ? n.en : n.de) || n.de || n.en;
-      out.push({ type: "news", id: "news-" + n.id, ic: n.ic || "📣", tone: "news", title: t.title || "", text: t.text || "", link: /^https:\/\//.test(n.link || "") ? n.link : "", linkText: t.link || (en ? "Open" : "Öffnen"), date: n.date || "", action: n.action === "survey" || n.action === "survey2" ? n.action : null });
+      out.push({ type: "news", id: "news-" + n.id, ic: n.ic || "📣", tone: "news", title: t.title || "", text: t.text || "", link: /^https:\/\//.test(n.link || "") ? n.link : "", linkText: t.link || (en ? "Open" : "Öffnen"), date: n.date || "", action: /^survey[23]?$/.test(n.action || "") ? n.action : null });
     });
     return out;
   }
@@ -2289,11 +2290,68 @@
       { id: "name", t: ["Dein Name (optional)", "Your name (optional)"], short: true }
     ] }
   ];
+  // NZ-Apps-Umfrage: welche Apps nutzt er — und was davon soll in TripCash?
+  var V3A = [["In TripCash!", "Into TripCash!"], ["Nutze ich, bleibt extra", "Use it, keep separate"], ["Nutze ich nicht", "Don't use it"]];
+  function A(id, de, en, dde, den) { return { id: id, t: [de, en], d: [dde, den], o: V3A, small: true, three: true }; }
+  var NZAPPS = [
+    { sec: ["Unterwegs & Camping", "On the road & camping"], qs: [
+      A("a_campermate", "CamperMate", "CamperMate", "Campingplätze, Toiletten, Dump Stations, Wasser, Wi-Fi.", "Campsites, toilets, dump stations, water, Wi-Fi."),
+      A("a_rankers", "Rankers", "Rankers", "Campingplätze mit Bewertungen.", "Campsites with reviews."),
+      A("a_wikicamps", "WikiCamps", "WikiCamps", "Camping-Datenbank, auch offline.", "Camping database, offline too."),
+      A("a_doc", "DOC / Great Walks", "DOC / Great Walks", "Hütten, Great Walks, DOC-Campingplätze buchen.", "Huts, Great Walks, DOC campsites."),
+      A("a_planmywalk", "Plan My Walk (NZ Mountain Safety)", "Plan My Walk (NZ Mountain Safety)", "Wanderungen planen, Wetter- und Sicherheitsinfos.", "Plan hikes, weather and safety info."),
+      A("a_aa", "AA Traveller / AA", "AA Traveller / AA", "Reiseinfos, Pannenhilfe, Routen.", "Travel info, roadside help, routes."),
+      A("a_nzta", "NZTA Journey Planner / Verkehrsinfo", "NZTA Journey Planner / traffic", "Straßensperrungen, Baustellen, Verkehr.", "Road closures, roadworks, traffic.")
+    ] },
+    { sec: ["Karten & Wetter", "Maps & weather"], qs: [
+      A("a_gmaps", "Google Maps", "Google Maps", "Navigation, Orte, Öffnungszeiten.", "Navigation, places, opening hours."),
+      A("a_mapsme", "Maps.me / Organic Maps", "Maps.me / Organic Maps", "Offline-Karten.", "Offline maps."),
+      A("a_metservice", "MetService", "MetService", "Wetter in Neuseeland.", "NZ weather."),
+      A("a_windy", "Windy", "Windy", "Wind, Regen, Wetterkarten.", "Wind, rain, weather maps."),
+      A("a_tides", "Gezeiten-App", "Tide app", "Ebbe und Flut, z. B. für Strände und Ninety Mile Beach.", "Tides, e.g. for beaches and Ninety Mile Beach.")
+    ] },
+    { sec: ["Auto & Sprit", "Car & fuel"], qs: [
+      A("a_gaspy", "Gaspy", "Gaspy", "Spritpreise in der Nähe vergleichen.", "Compare fuel prices nearby."),
+      A("a_zapp", "Z App", "Z App", "Bei Z tanken, Rabatte.", "Fuel at Z, discounts."),
+      A("a_bp", "BPme / AA Smartfuel", "BPme / AA Smartfuel", "Bei BP tanken, Rabatte sammeln.", "Fuel at BP, collect discounts."),
+      A("a_trademe", "Trade Me", "Trade Me", "Autos, Jobs, Sachen kaufen und verkaufen.", "Cars, jobs, buying and selling stuff.")
+    ] },
+    { sec: ["Geld & Einkaufen", "Money & shopping"], qs: [
+      A("a_asb", "ASB Mobile Banking", "ASB Mobile Banking", "Konto, Karten, Überweisungen.", "Account, cards, transfers."),
+      A("a_wise", "Wise", "Wise", "Geld wechseln und schicken.", "Exchange and send money."),
+      A("a_splitwise", "Splitwise", "Splitwise", "Ausgaben mit Freunden teilen.", "Share costs with friends."),
+      A("a_woolworths", "Woolworths (Countdown)", "Woolworths (Countdown)", "Einkaufen, Angebote, Onecard.", "Groceries, specials, Onecard."),
+      A("a_paknsave", "Pak'nSave / New World", "Pak'nSave / New World", "Einkaufen, Clubcard-Angebote.", "Groceries, Clubcard specials."),
+      A("a_grabone", "GrabOne / Bookme", "GrabOne / Bookme", "Günstige Aktivitäten und Deals.", "Cheap activities and deals.")
+    ] },
+    { sec: ["Reisen & Übernachten", "Travel & stays"], qs: [
+      A("a_booking", "Booking.com / Hostelworld", "Booking.com / Hostelworld", "Hostels und Unterkünfte buchen.", "Book hostels and stays."),
+      A("a_airbnb", "Airbnb", "Airbnb", "Unterkünfte.", "Stays."),
+      A("a_ferry", "Interislander / Bluebridge", "Interislander / Bluebridge", "Fähre zwischen Nord- und Südinsel.", "Ferry between North and South Island."),
+      A("a_intercity", "InterCity", "InterCity", "Fernbusse.", "Long-distance buses."),
+      A("a_airnz", "Air New Zealand / Jetstar", "Air New Zealand / Jetstar", "Inlandsflüge.", "Domestic flights."),
+      A("a_at", "AT Mobile / Metlink", "AT Mobile / Metlink", "Öffis in Auckland / Wellington.", "Public transport in Auckland / Wellington."),
+      A("a_uber", "Uber", "Uber", "Fahrten in der Stadt.", "Rides in town.")
+    ] },
+    { sec: ["Arbeit & Alltag", "Work & daily life"], qs: [
+      A("a_jobs", "Backpacker Board / PickNZ / Seek", "Backpacker Board / PickNZ / Seek", "Jobs für Work & Travel, Fruit Picking.", "Work & travel jobs, fruit picking."),
+      A("a_ird", "myIR (IRD)", "myIR (IRD)", "Steuer, IRD-Nummer, Steuer zurück.", "Tax, IRD number, tax refunds."),
+      A("a_phone", "One NZ / Spark / 2degrees", "One NZ / Spark / 2degrees", "Handy-Guthaben und Datenpakete.", "Phone credit and data packs."),
+      A("a_whatsapp", "WhatsApp / Facebook-Gruppen", "WhatsApp / Facebook groups", "Backpacker-Gruppen, Autos, Jobs, Tipps.", "Backpacker groups, cars, jobs, tips.")
+    ] },
+    { sec: ["Dein Wort", "Your word"], qs: [
+      { id: "a_other", t: ["Welche Apps fehlen hier? (Name + wofür)", "Which apps are missing? (name + what for)"], text: true },
+      { id: "a_top", t: ["Was wäre am geilsten direkt in TripCash?", "What would be coolest right inside TripCash?"], text: true },
+      { id: "name", t: ["Dein Name (optional)", "Your name (optional)"], short: true }
+    ] }
+  ];
   var SVDEF = {
     s1: { data: function () { return SURVEY; }, key: "survey", sent: "surveySent", title: ["TripCash-Umfrage", "TripCash survey"], badge: ["Umfrage", "Survey"],
           intro: ["3 Minuten, alles freiwillig. Geht offline — am Ende schickst du die Antworten per WhatsApp.", "3 minutes, everything optional. Works offline — at the end you send your answers via WhatsApp."] },
     s2: { data: function () { return IDEAS; }, key: "survey2", sent: "survey2Sent", title: ["Ideen-Umfrage", "Ideas survey"], badge: ["Was kommt als Nächstes?", "What's next?"],
-          intro: ["44 Ideen für TripCash. Tipp bei jeder an, ob du sie willst — die mit den meisten „Will ich!“ baue ich zuerst.", "44 ideas for TripCash. Tap whether you want each one — the most “Want it!” ones get built first."] }
+          intro: ["44 Ideen für TripCash. Tipp bei jeder an, ob du sie willst — die mit den meisten „Will ich!“ baue ich zuerst.", "44 ideas for TripCash. Tap whether you want each one — the most “Want it!” ones get built first."] },
+    s3: { data: function () { return NZAPPS; }, key: "survey3", sent: "survey3Sent", title: ["NZ-Apps-Umfrage", "NZ apps survey"], badge: ["Deine Neuseeland-Apps", "Your New Zealand apps"],
+          intro: ["Welche Apps nutzt du in Neuseeland — und was davon hättest du gern direkt in TripCash? Manches lässt sich nachbauen (z. B. Campingplätze, Wetter, Gezeiten), manches als Schnellstart-Knopf einbauen.", "Which apps do you use in NZ — and what would you like right inside TripCash? Some things can be rebuilt (e.g. campsites, weather, tides), others added as a quick-launch button."] }
   };
   var svKind = "s1";
   function svDef() { return SVDEF[svKind] || SVDEF.s1; }
@@ -2307,16 +2365,20 @@
   }
   function svText() {
     var a = svAnswers();
-    if (svKind === "s2") {
-      // Ideen nach Stimme sortiert: "Will ich!" zuerst
-      var out = ["💡 TripCash-Ideen" + (a.name ? " von " + a.name : "") + " (Version " + APP_VERSION + ")"];
+    if (svKind === "s2" || svKind === "s3") {
+      // nach Stimme sortiert: erste Antwort zuerst
+      var s3 = svKind === "s3";
+      var out = [(s3 ? "📱 NZ-Apps" : "💡 TripCash-Ideen") + (a.name ? " von " + a.name : "") + " (Version " + APP_VERSION + ")"];
+      var heads = s3 ? ["🚀 In TripCash!", "📲 Nutze ich, bleibt extra", "🙅 Nutze ich nicht"] : ["🔥 Will ich!", "👍 Ganz nett", "🙅 Brauch ich nicht"];
       [0, 1, 2].forEach(function (vote) {
         var ids = [];
-        IDEAS.forEach(function (sc) { sc.qs.forEach(function (q) { if (q.o && a[q.id] === String(vote)) ids.push(q.t[0]); }); });
-        if (ids.length) out.push("", (vote === 0 ? "🔥 Will ich!" : vote === 1 ? "👍 Ganz nett" : "🙅 Brauch ich nicht") + " (" + ids.length + ")", ids.map(function (x) { return "• " + x; }).join("\n"));
+        svDef().data().forEach(function (sc) { sc.qs.forEach(function (q) { if (q.o && a[q.id] === String(vote)) ids.push(q.t[0]); }); });
+        if (ids.length) out.push("", heads[vote] + " (" + ids.length + ")", ids.map(function (x) { return "• " + x; }).join("\n"));
       });
       if (a.i_top) out.push("", "🏆 Top 3: " + a.i_top);
       if (a.i_more) out.push("", "💭 Was fehlt: " + a.i_more);
+      if (a.a_other) out.push("", "➕ Weitere Apps: " + a.a_other);
+      if (a.a_top) out.push("", "🏆 Am geilsten in TripCash: " + a.a_top);
       return out.join("\n");
     }
     var lines = ["📝 TripCash-Umfrage" + (a.name ? " von " + a.name : "") + " (Version " + APP_VERSION + ")"];
@@ -2375,6 +2437,12 @@
   /* ----- Was ist neu? (einmal nach jedem Update) ----- */
   // Neueste Version oben. Texte direkt zweisprachig, "todo" = was der Nutzer selbst tun sollte.
   var NEWS = [
+    { v: "61", date: "2026-12-02", items: [
+      { ic: "🧾", de: ["Scanner liest echte Bons viel besser", "Getestet an deinen Bons von The Warehouse, Supercheap Auto, Noel Leeming und Kmart: TripCash schneidet den Bon aus dem Foto aus, dreht seitliche Fotos von selbst, schärft blassen Druck und prüft die Summe mit der GST (15 %). Ergebnis: alle Summen, Daten und Läden richtig."],
+                 en: ["Scanner reads real receipts much better", "Tested with your receipts from The Warehouse, Supercheap Auto, Noel Leeming and Kmart: TripCash crops the receipt from the photo, rotates sideways photos by itself, sharpens faint print and checks the total against the GST (15 %). Result: all totals, dates and shops right."] },
+      { ic: "📱", de: ["NZ-Apps-Umfrage", "Welche Neuseeland-Apps nutzt du — und was davon willst du direkt in TripCash? Unter Mehr → NZ-Apps-Umfrage oder in der Glocke."],
+                 en: ["NZ apps survey", "Which NZ apps do you use — and what would you like inside TripCash? Under More → NZ apps survey or in the bell."] }
+    ] },
     { v: "60", date: "2026-12-02", items: [
       { ic: "💡", de: ["Ideen-Umfrage", "44 Ideen für die nächsten Versionen — von Lohn & Stundenzettel über Liter-Verbrauch bis Spotify-Wrapped-Rückblick. Tipp an, was du willst, und schick es per WhatsApp. Unter Mehr → Ideen-Umfrage oder in der Glocke."],
                  en: ["Ideas survey", "44 ideas for the next versions — from wages & timesheets to fuel consumption and a Spotify-Wrapped-style review. Tap what you want and send it via WhatsApp. Under More → Ideas survey or in the bell."] },
@@ -3275,6 +3343,7 @@
       }
       case "survey": svKind = "s1"; ui.sheet = "survey"; render(); return;
       case "survey2": svKind = "s2"; ui.sheet = "survey"; render(); return;
+      case "survey3": svKind = "s3"; ui.sheet = "survey"; render(); return;
       case "install":
         if (installEvt) {
           var ev = installEvt; installEvt = null;
@@ -3349,6 +3418,7 @@
         else if (v === "backup") { render(); doBackup(); return; }
         else if (v === "survey") { svKind = "s1"; ui.sheet = "survey"; }
         else if (v === "survey2") { svKind = "s2"; ui.sheet = "survey"; }
+        else if (v === "survey3") { svKind = "s3"; ui.sheet = "survey"; }
         else if (v === "km-add") { ui.kmEdit = null; ui.sheet = "km"; }
         else if (v === "add-yesterday") { openAdd("expense"); qa.date = addDays(R.todayISO(), -1); qa.details = true; }
         render(); return;
