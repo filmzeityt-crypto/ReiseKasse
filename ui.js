@@ -8,7 +8,7 @@
   "use strict";
   var R = window.Reisekasse;
   var appEl = document.getElementById("app");
-  var APP_VERSION = "53";
+  var APP_VERSION = "54";
 
   var ui = {
     view: "home",        // "home" | "trip"
@@ -885,7 +885,7 @@
         reimbursed: qa.refund, cash: qa.cash, prepaid: qa.prepaid, charged: 0, split: null,
         date: qa.date || R.todayISO(), place: qa.place.trim(),
         note: (shop && it.name ? shop + ": " + it.name : it.name || shop).slice(0, 60)
-      }, qa.geo ? { geo: qa.geo } : {}));
+      }, qa.geo ? { geo: qa.geo } : qa.geoPending ? { geoPending: qa.geoPending } : {}));
       if (!first) { first = e; qa.photos.forEach(function (u) { R.addPhoto(e.id, u); }); }
       tagLocation(e.id);
     });
@@ -1000,6 +1000,7 @@
         date: qa.date || R.todayISO(), place: qa.place.trim(), note: qa.note.trim()
       };
       if (qa.geo) payload.geo = qa.geo;
+      else if (qa.geoPending) payload.geoPending = qa.geoPending;
       if (!qa.id && qa.saveFav) R.addFavorite({ amount: amount, cur: qa.cur, cat: qa.cat, sub: qa.sub, note: qa.note.trim(), cash: qa.cash });
       var old = qa.id ? findExpense(qa.id) : null;
       if (old && old.stayId) R.replaceStay(old.stayId, payload);
@@ -1128,63 +1129,109 @@
   // Genaue Position des Ladens über OpenStreetMap (Nominatim), nur mit Internet.
   // 1) Adresse vom Bon  2) sonst Geschäftsname im erkannten Ort/Stadtteil.
   // Gibt es im Ort mehrere Filialen und keinen Stadtteil, wird nicht geraten — der Pin bleibt auf dem Ort.
+  // null = Netzfehler (später nochmal versuchen), [] = nichts gefunden
   function nominatim(params) {
     var q = Object.keys(params).map(function (k) { return k + "=" + encodeURIComponent(params[k]); }).join("&");
     return fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=nz&" + q, { headers: { "Accept-Language": "en" } })
-      .then(function (res) { return res.ok ? res.json() : []; }).catch(function () { return []; });
+      .then(function (res) { return res.ok ? res.json() : (res.status >= 500 || res.status === 429 ? null : []); }).catch(function () { return null; });
   }
   function kmBetween(a, b) {
     var dLat = (b[0] - a[0]) * 111, dLng = (b[1] - a[1]) * 111 * Math.cos(a[0] * Math.PI / 180);
     return Math.sqrt(dLat * dLat + dLng * dLng);
   }
   function inNZ(lat, lng) { return lat < -33 && lat > -48 && lng > 165 && lng < 179; }
+  function wait(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
   var SHOP_CLASSES = /^(shop|amenity|tourism|leisure|craft|office)$/;
-  function findShop(merchant, address, place) {
-    if (!window.fetch || navigator.onLine === false) return;
-    var my = qa;
+
+  // Sucht den Laden: 1) Adresse vom Bon  2) Name im Stadtteil  3) Name im Umkreis des Orts.
+  // Ergebnis: { lat, lng, label } | { none: true } | { multi: true } | { error: true }
+  // Bei mehreren Filialen im Ort ohne Stadtteil wird nicht geraten.
+  function lookupShop(merchant, address, place) {
+    if (!window.fetch || navigator.onLine === false) return Promise.resolve({ error: true });
     var parts = (place || "").split(",").map(function (x) { return x.trim(); }).filter(Boolean);
     var city = parts.length ? parts[parts.length - 1] : "", suburb = parts.length > 1 ? parts[0] : "";
     var pc = place && window.TripCashMap && window.TripCashMap.findPlace ? window.TripCashMap.findPlace(place) : null;
     var center = pc ? [pc.lat, pc.lng] : null;
-    function apply(lat, lng, label) {
-      if (qa !== my || !qa || qa.geo || !inNZ(lat, lng)) return;
-      qa.geo = [Math.round(lat * 1e5) / 1e5, Math.round(lng * 1e5) / 1e5];
-      qa.shopAddr = label;
-      if (qa.scan && qa.scan.state === "done") qa.scan.msg = qa.scan.msg.replace("</b>", "</b>📍 ").replace('<div class="hint">', esc(" · " + label) + '<div class="hint">');
-      if (ui.sheet === "add") render();
-    }
     function near(hit) { return !center || kmBetween(center, [+hit.lat, +hit.lon]) < (suburb ? 25 : 40); }
+    function shopHits(l) { return (l || []).filter(function (x) { return SHOP_CLASSES.test(x.category || x["class"] || "") && near(x); }); }
     function byName() {
       var name = (merchant || "").replace(/^the\s+/i, "").trim();
-      if (!name || name.length < 3 || !center) return Promise.resolve(false);
+      if (!name || name.length < 3 || !center) return Promise.resolve({ none: true });
       var d = 0.14, vb = [center[1] - d * 1.3, center[0] + d, center[1] + d * 1.3, center[0] - d].join(",");
       var q1 = suburb ? nominatim({ q: name + ", " + suburb + ", " + city, limit: 3 }) : Promise.resolve([]);
       return q1.then(function (l1) {
-        var h = (l1 || []).filter(function (x) { return SHOP_CLASSES.test(x.category || x["class"] || "") && near(x); })[0];
-        if (h) { apply(+h.lat, +h.lon, merchant + (suburb ? ", " + suburb : "")); return true; }
-        return new Promise(function (ok) { setTimeout(ok, 1100); }).then(function () { return nominatim({ q: name, viewbox: vb, bounded: 1, limit: 8 }); }).then(function (l2) {
-          var hits = (l2 || []).filter(function (x) { return SHOP_CLASSES.test(x.category || x["class"] || "") && near(x); });
-          if (!hits.length) return false;
-          // Mehrere Filialen weit auseinander → nicht raten
+        if (l1 === null) return { error: true };
+        var h = shopHits(l1)[0];
+        if (h) return { lat: +h.lat, lng: +h.lon, label: merchant + (suburb ? ", " + suburb : "") };
+        return wait(1100).then(function () { return nominatim({ q: name, viewbox: vb, bounded: 1, limit: 8 }); }).then(function (l2) {
+          if (l2 === null) return { error: true };
+          var hits = shopHits(l2);
+          if (!hits.length) return { none: true };
           var far = hits.some(function (x) { return kmBetween([+hits[0].lat, +hits[0].lon], [+x.lat, +x.lon]) > 1.5; });
-          if (far) {
-            if (qa === my && qa && qa.scan && qa.scan.state === "done") { qa.scan.msg = qa.scan.msg.replace('<div class="hint">', esc(isEn() ? " · several branches — pin on the town" : " · mehrere Filialen — Pin auf den Ort") + '<div class="hint">'); if (ui.sheet === "add") render(); }
-            return false;
-          }
-          apply(+hits[0].lat, +hits[0].lon, merchant + (city ? ", " + city : ""));
-          return true;
+          if (far) return { multi: true };
+          return { lat: +hits[0].lat, lng: +hits[0].lon, label: merchant + (city ? ", " + city : "") };
         });
       });
     }
-    var start = address
-      ? nominatim({ q: address + (suburb ? ", " + suburb : "") + (city ? ", " + city : ""), limit: 1 }).then(function (l) {
-          var h = (l || []).filter(near)[0];
-          if (h) { apply(+h.lat, +h.lon, address); return true; }
-          return new Promise(function (ok) { setTimeout(ok, 1100); }).then(byName);
-        })
-      : byName();
-    start.catch(function () {});
+    if (!address) return byName();
+    return nominatim({ q: address + (suburb ? ", " + suburb : "") + (city ? ", " + city : ""), limit: 1 }).then(function (l) {
+      if (l === null) return { error: true };
+      var h = (l || []).filter(near)[0];
+      if (h) return { lat: +h.lat, lng: +h.lon, label: address };
+      return wait(1100).then(byName);
+    });
   }
+
+  // Beim Scannen: sofort suchen. Ohne Internet → am Eintrag merken und später nachholen.
+  function findShop(merchant, address, place) {
+    var my = qa, job = { merchant: merchant || "", address: address || "", place: place || "", tries: 0 };
+    function note(txt) {
+      if (qa !== my || !qa || !qa.scan || qa.scan.state !== "done") return;
+      qa.scan.msg = qa.scan.msg.replace('<div class="hint">', esc(" · " + txt) + '<div class="hint">');
+      if (ui.sheet === "add") render();
+    }
+    lookupShop(merchant, address, place).then(function (r) {
+      if (qa !== my || !qa || qa.geo) return;
+      if (r.error) { qa.geoPending = job; note(isEn() ? "shop location follows when you're online" : "Laden-Position folgt, sobald du Internet hast"); return; }
+      if (r.multi) { note(isEn() ? "several branches — pin on the town" : "mehrere Filialen — Pin auf den Ort"); return; }
+      if (r.none || !inNZ(r.lat, r.lng)) return;
+      qa.geo = [Math.round(r.lat * 1e5) / 1e5, Math.round(r.lng * 1e5) / 1e5];
+      qa.shopAddr = r.label;
+      if (qa.scan && qa.scan.state === "done") qa.scan.msg = qa.scan.msg.replace("</b>", "</b>📍 ");
+      note(r.label);
+    });
+  }
+
+  // Offene Laden-Suchen nachholen (beim Start, wenn Internet zurück ist, beim Zurückkehren in die App)
+  var geoQueueBusy = false;
+  function processGeoQueue() {
+    if (geoQueueBusy || navigator.onLine === false || !R.activeTripCode()) return;
+    var todo = R.getState().expenses.filter(function (e) { return e.geoPending; }).slice(0, 12);
+    if (!todo.length) return;
+    geoQueueBusy = true;
+    var cache = {}, found = 0, i = 0;
+    function next() {
+      if (i >= todo.length) {
+        geoQueueBusy = false;
+        if (found) { showToast(isEn() ? "📍 Shop location added for " + found + (found === 1 ? " entry" : " entries") : "📍 Laden-Position für " + found + (found === 1 ? " Eintrag" : " Einträge") + " nachgetragen"); if (!ui.sheet && !ui.mapView) render(); }
+        return;
+      }
+      var e = todo[i++], j = e.geoPending, key = j.merchant + "|" + j.address + "|" + j.place;
+      var p = cache[key] ? Promise.resolve(cache[key]) : lookupShop(j.merchant, j.address, j.place).then(function (r) { cache[key] = r; return wait(1100).then(function () { return r; }); });
+      p.then(function (r) {
+        if (r.error) {
+          if ((j.tries || 0) >= 5) R.updateExpense(e.id, { geoPending: null });
+          else R.updateExpense(e.id, { geoPending: Object.assign({}, j, { tries: (j.tries || 0) + 1 }) });
+          geoQueueBusy = false; return; // Netz weg → später weiter
+        }
+        if (r.lat && inNZ(r.lat, r.lng)) { R.updateExpense(e.id, { geo: [Math.round(r.lat * 1e5) / 1e5, Math.round(r.lng * 1e5) / 1e5], geoPending: null }); found++; }
+        else R.updateExpense(e.id, { geoPending: null });
+        next();
+      });
+    }
+    next();
+  }
+  window.addEventListener("online", function () { setTimeout(processGeoQueue, 1500); });
 
   // Welche Dollar-Währung meint "$" auf dem Bon? Die der Reise, sonst NZD.
   function dollarHint() {
@@ -1637,6 +1684,10 @@
   /* ----- Was ist neu? (einmal nach jedem Update) ----- */
   // Neueste Version oben. Texte direkt zweisprachig, "todo" = was der Nutzer selbst tun sollte.
   var NEWS = [
+    { v: "54", date: "2026-12-02", items: [
+      { ic: "📶", de: ["Laden-Pin auch nach Funkloch", "Scannst du ohne Internet, merkt sich TripCash den Laden und sucht ihn automatisch, sobald du wieder Netz hast. Danach sitzt der Pin auf der Karte genau beim Geschäft."],
+                 en: ["Shop pin even after a dead zone", "If you scan without internet, TripCash remembers the shop and looks it up automatically once you're back online. The map pin then sits right at the shop."] }
+    ] },
     { v: "53", date: "2026-12-02", items: [
       { ic: "📍", de: ["Laden auf der Karte — auch ohne Adresse", "Steht keine Straße auf dem Bon, sucht TripCash (mit Internet) das Geschäft im erkannten Ort, z. B. „Countdown Queenstown“, und setzt den Pin genau dorthin. Gibt es mehrere Filialen und keinen Stadtteil, bleibt der Pin auf dem Ort — lieber ungenau als falsch."],
                  en: ["Shop on the map — even without an address", "If there's no street on the receipt, TripCash (with internet) looks for the shop in the recognised town, e.g. “Countdown Queenstown”, and pins it exactly. With several branches and no suburb, the pin stays on the town — better vague than wrong."] }
@@ -2772,7 +2823,8 @@
       if (isStandalone()) { if (!R.getSettings().installed) R.setSetting("installed", true); askPersist(); }
       render(); dismissBoot();
       fetchNews();
-      document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") { fetchNews(); if (!ui.sheet) refreshBell(); } });
+      setTimeout(processGeoQueue, 2500);
+      document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") { fetchNews(); processGeoQueue(); if (!ui.sheet) refreshBell(); } });
     },
     rerender: function () { if (ui.sheet || ui.photoView || ui.reportView || ui.mapView) return; render(); },
     rerenderStatus: function () {},
