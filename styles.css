@@ -853,3 +853,26 @@ button.nt { cursor: pointer; }
 .map-heat-legend { position: absolute; left: 12px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 500; display: flex; align-items: center; gap: 5px; background: var(--card); color: var(--ink); padding: 7px 10px; border-radius: 10px; box-shadow: var(--shadow); font-size: 12px; font-weight: 600; }
 .map-heat-legend i { width: 14px; height: 14px; border-radius: 50%; display: inline-block; }
 .heat-chip.on { background: #f46036; border-color: #f46036; color: #fff; }
+
+/* YourTripNZ */
+.tabbar.six { grid-template-columns: 1fr 1fr 70px 1fr 1fr 1fr; }
+.tabbar.six .tab span { font-size: 10.5px; }
+.nz-tab-ic { font-size: 20px; line-height: 22px; }
+.nz-hero { display: flex; align-items: center; gap: 12px; padding: 16px; border-radius: 18px; margin-bottom: 18px; background: linear-gradient(135deg, #0b6b4b, #0e2240); color: #fff; }
+.nz-hero b { display: block; font-family: var(--f-display); font-size: 22px; }
+.nz-hero span { color: #cfe8dc; font-size: 14px; }
+.nz-hero > div { flex: 1; }
+.nz-fern { font-size: 40px !important; }
+.nz-apps { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.nz-app { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 6px 10px; border-radius: 14px; background: var(--card); box-shadow: var(--shadow); color: var(--ink); text-decoration: none; font-size: 12.5px; font-weight: 600; text-align: center; border: none; cursor: pointer; }
+.nz-app .nz-ic { font-size: 26px; line-height: 1; }
+.nz-app.off { opacity: .45; }
+.nz-app i { position: absolute; top: 6px; right: 8px; font-style: normal; font-size: 12px; color: var(--muted); }
+.nz-go { font-size: 12.5px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+.nz-soon { font-size: 12px; font-weight: 800; color: #1C1500; background: var(--signal); padding: 2px 8px; border-radius: 99px; }
+a.item { text-decoration: none; color: inherit; }
+.nz-grp { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 12px 2px 8px; }
+.nz-grp:first-child { margin-top: 0; }
+.map-unknown { display: block; width: 100%; margin-top: 10px; padding: 9px 12px; border: none; border-radius: 12px; background: color-mix(in srgb, var(--signal) 20%, transparent); color: var(--board-ink); font: 700 13.5px var(--f-body); text-align: left; cursor: pointer; }
+.group .item .btn.sm { flex: none; width: auto; padding: 8px 10px; margin-left: 6px; }
+.group .item .grow { min-width: 0; }

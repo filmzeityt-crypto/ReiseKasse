@@ -8,7 +8,7 @@
   "use strict";
   var R = window.Reisekasse;
   var appEl = document.getElementById("app");
-  var APP_VERSION = "62";
+  var APP_VERSION = "64";
 
   var ui = {
     view: "home",        // "home" | "trip"
@@ -205,13 +205,90 @@
       '<div class="sheet-body">' + body + "</div>" + (opts.foot ? '<div class="sheet-foot">' + opts.foot + "</div>" : "") + "</div></div>";
   }
 
+  /* ----- YourTripNZ: optionaler Neuseeland-Modus (Schalter unter Mehr → Extras) ----- */
+  function nzOn() { return !!R.getSettings().nzMode; }
+  function brand() { return nzOn() ? "YourTripNZ" : "TripCash"; }
+  function applyBrand() { try { document.title = brand(); } catch (e) {} }
+  // Schnellstart: Apps öffnen per Weblink — ist die App installiert, öffnet Android sie oft direkt
+  var NZ_APPS = [
+    { id: "campermate", name: "CamperMate", ic: "🚐", url: "https://campermate.com", grp: "camp" },
+    { id: "wikicamps", name: "WikiCamps", ic: "⛺", url: "https://wikicamps.co.nz", grp: "camp" },
+    { id: "doc", name: "DOC Campsites", ic: "🏕️", url: "https://www.doc.govt.nz/parks-and-recreation/places-to-stay/", grp: "camp" },
+    { id: "docbook", name: "DOC Bookings", ic: "🥾", url: "https://bookings.doc.govt.nz", grp: "camp" },
+    { id: "gmaps", name: "Google Maps", ic: "🗺️", url: "https://www.google.com/maps", grp: "road" },
+    { id: "metservice", name: "MetService", ic: "🌦️", url: "https://www.metservice.com", grp: "road" },
+    { id: "niwa", name: "NIWA Weather", ic: "⛅", url: "https://weather.niwa.co.nz", grp: "road" },
+    { id: "gaspy", name: "Gaspy", ic: "⛽", url: "https://www.gaspy.nz", grp: "road" },
+    { id: "interislander", name: "Interislander", ic: "⛴️", url: "https://www.interislander.co.nz", grp: "road" },
+    { id: "bluebridge", name: "Bluebridge", ic: "🚢", url: "https://www.bluebridge.co.nz", grp: "road" },
+    { id: "asb", name: "ASB", ic: "🏦", url: "https://www.asb.co.nz", grp: "money" },
+    { id: "wise", name: "Wise", ic: "💱", url: "https://wise.com", grp: "money" },
+    { id: "woolworths", name: "Woolworths", ic: "🛒", url: "https://www.woolworths.co.nz", grp: "money" },
+    { id: "paknsave", name: "Pak'nSave", ic: "🟨", url: "https://www.paknsave.co.nz", grp: "money" },
+    { id: "newworld", name: "New World", ic: "🍎", url: "https://www.newworld.co.nz", grp: "money" },
+    { id: "backpackerboard", name: "Backpacker Board", ic: "🎒", url: "https://www.backpackerboard.co.nz", grp: "work" },
+    { id: "seek", name: "Seek Jobs", ic: "💼", url: "https://www.seek.co.nz", grp: "work" },
+    { id: "myir", name: "myIR (IRD)", ic: "🧾", url: "https://myir.ird.govt.nz", grp: "work" },
+    { id: "onenz", name: "One NZ", ic: "📶", url: "https://one.nz", grp: "work" },
+    { id: "spark", name: "Spark", ic: "📡", url: "https://www.spark.co.nz", grp: "work" },
+    { id: "2degrees", name: "2degrees", ic: "📱", url: "https://www.2degrees.nz", grp: "work" },
+    { id: "whatsapp", name: "WhatsApp", ic: "💬", url: "https://wa.me/", grp: "work" },
+    { id: "facebook", name: "Facebook-Gruppen", nameEn: "Facebook groups", ic: "👥", url: "https://www.facebook.com/groups/", grp: "work" }
+  ];
+  function nzHidden() { return R.getSettings().nzHidden || {}; }
+  function gmapsUrl(e) {
+    if (e.geo && e.geo.length === 2) return "https://www.google.com/maps/search/?api=1&query=" + e.geo[0] + "," + e.geo[1];
+    return "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent((e.note ? e.note + ", " : "") + (e.place || "") + ", New Zealand");
+  }
+  function renderNZ(s) {
+    var en = isEn(), hid = nzHidden(), edit = !!ui.nzEdit;
+    var groups = [["camp", en ? "Camping & hikes" : "Camping & Wandern"], ["road", en ? "On the road" : "Unterwegs"], ["money", en ? "Money & groceries" : "Geld & Einkaufen"], ["work", en ? "Work & phone" : "Arbeit & Handy"]];
+    var html = '<div class="nz-hero"><div><b>Kia ora' + (s.sync.person ? ", " + esc(s.sync.person) : "") + '!</b><span>' + (en ? "New Zealand extras that work with your own data." : "Neuseeland-Extras, die mit deinen eigenen Daten arbeiten.") + '</span></div><span class="nz-fern">🌿</span></div>';
+    var appsHtml = "";
+    groups.forEach(function (gr) {
+      var apps = NZ_APPS.filter(function (a) { return a.grp === gr[0] && (edit || !hid[a.id]); });
+      if (!apps.length) return;
+      appsHtml += '<div class="nz-grp">' + esc(gr[1]) + "</div>" + '<div class="nz-apps">' + apps.map(function (a) {
+        var nm = en && a.nameEn ? a.nameEn : a.name;
+        return edit
+          ? '<button class="nz-app' + (hid[a.id] ? " off" : "") + '" data-a="nz-toggle" data-v="' + a.id + '"><span class="nz-ic">' + a.ic + "</span><span>" + esc(nm) + '</span><i>' + (hid[a.id] ? "＋" : "✓") + "</i></button>"
+          : '<a class="nz-app" href="' + esc(a.url) + '" target="_blank" rel="noopener"><span class="nz-ic">' + a.ic + "</span><span>" + esc(nm) + "</span></a>";
+      }).join("") + "</div>";
+    });
+    // Letzte Orte in Google Maps öffnen
+    var seen = {}, recent = [];
+    s.expenses.forEach(function (e) {
+      if (recent.length >= 6 || !(e.place || e.geo)) return;
+      var key = e.place || (e.geo || []).join(",");
+      if (seen[key]) return; seen[key] = true; recent.push(e);
+    });
+    if (recent.length) html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">' + (en ? "Your recent places" : "Deine letzten Orte") + '</h2></div><div class="group">' + recent.map(function (e) {
+      return '<a class="item" href="' + esc(gmapsUrl(e)) + '" target="_blank" rel="noopener"><span class="ic">' + icon("pin", 18) + '</span><span class="grow" translate="no">' + esc(e.place || e.note || "") + "<small>" + esc(dDE(e.date, true)) + (e.note && e.place ? " · " + esc(e.note) : "") + '</small></span><span class="nz-go">Google Maps ↗</span></a>';
+    }).join("") + "</div></div>";
+    html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">' + (en ? "Coming next" : "Kommt als Nächstes") + '</h2></div><div class="group">' +
+      [["🏕️", en ? "DOC campsites & huts on the map (offline)" : "DOC-Campingplätze & Hütten auf der Karte (offline)", "v64"],
+       ["🌦️", en ? "Weather forecast for where you are" : "Wettervorhersage für deinen Ort", "v64"],
+       ["💼", en ? "Wages & timesheet, tax refund overview" : "Lohn & Stundenzettel, Steuer-Rückerstattung im Blick", "v65"],
+       ["🏦", en ? "Import your ASB statement (CSV)" : "ASB-Kontoauszug (CSV) einlesen", "v65"]].map(function (x) {
+        return '<div class="item"><span class="ic">' + x[0] + '</span><span class="grow">' + esc(x[1]) + '</span><span class="nz-soon">' + x[2] + "</span></div>";
+      }).join("") + "</div></div>";
+    // Schnellstart (optional, eingeklappt) — die Apps hat er meist schon auf dem Startbildschirm
+    var open = !!ui.nzApps;
+    html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">' + (en ? "Quick launch" : "Schnellstart") + '</h2><button class="sec-link" data-a="nz-apps">' + (open ? (en ? "Hide" : "Einklappen") : (en ? "Show" : "Zeigen")) + "</button></div>" +
+      (open ? appsHtml + '<button class="btn ghost sm" data-a="nz-edit" style="margin:10px 0 0">' + icon("pen", 16) + " " + (edit ? (en ? "Done" : "Fertig") : (en ? "Choose apps" : "Apps auswählen")) + "</button>"
+        : '<p class="hint" style="margin:0 2px">' + (en ? "Optional: open your NZ apps from here. Handy only if they're not on your home screen anyway." : "Optional: deine NZ-Apps von hier öffnen. Nur praktisch, wenn sie nicht eh auf dem Startbildschirm liegen.") + "</p>") + "</div>";
+    html += '<p class="hint" style="text-align:center">' + (en ? "YourTripNZ can be switched off any time under More → Extras — TripCash stays as it is." : "YourTripNZ lässt sich jederzeit unter Mehr → Extras ausschalten — TripCash bleibt, wie es ist.") + "</p>";
+    return html;
+  }
+
   function tabbar() {
     function t(id, label, ic) {
       return '<button class="tab' + (ui.tab === id ? " on" : "") + '" data-a="tab" data-tab="' + id + '">' + icon(ic, 22) + "<span>" + label + "</span></button>";
     }
-    return '<nav class="tabbar">' + t("overview", "Übersicht", "grid") + t("list", "Liste", "list") +
+    var nz = nzOn();
+    return '<nav class="tabbar' + (nz ? " six" : "") + '">' + t("overview", "Übersicht", "grid") + t("list", "Liste", "list") +
       '<button class="fab" data-a="add" aria-label="Ausgabe eintragen">' + icon("plus", 30, "var(--signal-ink)") + "</button>" +
-      t("stats", "Statistik", "chart") + t("more", "Mehr", "more") + "</nav>";
+      t("stats", "Statistik", "chart") + (nz ? '<button class="tab nz-tab' + (ui.tab === "nz" ? " on" : "") + '" data-a="tab" data-tab="nz"><span class="nz-tab-ic">🥝</span><span>NZ</span></button>' : "") + t("more", "Mehr", "more") + "</nav>";
   }
 
   /* ---------------- Render ---------------- */
@@ -317,7 +394,7 @@
       "</div>";
 
     return '<header class="board"><div class="board-top"><div class="grow">' +
-      '<div class="board-title">TripCash</div><div class="board-sub">' + (name ? "Hi " + esc(name) + " — " : "") + "deine Reisekosten, offline</div></div>" +
+      '<div class="board-title" translate="no">' + brand() + '</div><div class="board-sub">' + (name ? "Hi " + esc(name) + " — " : "") + "deine Reisekosten, offline</div></div>" +
       '<button class="board-btn" data-a="profile" aria-label="Profil">' + icon("user", 20) + "</button></div></header>" +
       '<main class="main" id="main">' + body + "</main>";
   }
@@ -329,6 +406,7 @@
     if (ui.tab === "list") content = renderList(s);
     else if (ui.tab === "stats") content = window.TripCashStats ? window.TripCashStats.render(s, ui) : "";
     else if (ui.tab === "more") content = renderMore(s);
+    else if (ui.tab === "nz" && nzOn()) content = renderNZ(s);
     else content = renderOverview(s);
     // Übersicht: große Tafel scrollt mit dem Inhalt (mehr Platz auf kleinen Handys)
     if (ui.tab === "overview") return '<main class="main main-board" id="main">' + renderBoard(s) + '<div class="main-in">' + content + "</div></main>" + tabbar();
@@ -341,7 +419,7 @@
   }
 
   function renderBoardSmall(s) {
-    var names = { list: "Alle Einträge", stats: "Statistik", more: "Reise & Einstellungen" };
+    var names = { list: "Alle Einträge", stats: "Statistik", more: "Reise & Einstellungen", nz: "YourTripNZ" };
     return '<header class="board">' + boardTop(s, names[ui.tab] || "") + "</header>";
   }
 
@@ -567,6 +645,7 @@
       itemLabel("upload", "Aus Excel importieren", ".xlsx, .xls oder .csv in diese Reise", excelInput("current")) +
       item("report", "print", "Bericht ansehen / als PDF", "Zum Ausdrucken oder Teilen") +
       item("map-open", "pin", "Karte", "Ausgaben auf der Karte — auch zum Vorladen für offline") +
+      item("places-unknown", "pin", isEn() ? "Places" : "Orte", isEn() ? "Set places without a position, e.g. your workplace" : "Orte ohne Position festlegen, z. B. deinen Arbeitsplatz") +
       item("gallery", "image", "Belege &amp; Fotos", photos + (photos === 1 ? " Foto" : " Fotos")) +
       "</div></div>";
     var st = R.getSettings();
@@ -580,6 +659,7 @@
       '<button class="item" data-a="toggle-geo"><span class="ic">' + icon("pin", 18) + '</span><span class="grow">Standort mitspeichern<small>Zeigt deine Ausgaben auf der Karte</small></span><span class="switch' + (st.geo ? " on" : "") + '" role="switch" aria-checked="' + !!st.geo + '"></span></button>' +
       "</div></div>";
     html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">Extras</h2></div><div class="group">' +
+      '<button class="item" data-a="toggle-nz"><span class="ic">🥝</span><span class="grow" translate="no">YourTripNZ<small>' + (isEn() ? "NZ mode: your NZ apps, places in Google Maps — off = plain TripCash" : "Neuseeland-Modus: deine NZ-Apps, Orte in Google Maps — aus = normales TripCash") + '</small></span><span class="switch' + (nzOn() ? " on" : "") + '" role="switch" aria-checked="' + nzOn() + '"></span></button>' +
       '<button class="item" data-a="toggle-km"><span class="ic">' + icon("gauge", 18) + '</span><span class="grow">Kilometerstand (Auto)<small>Täglich den Tacho eintragen — gefahrene km, Ø pro Tag, Sprit pro km</small></span><span class="switch' + (kmOn() ? " on" : "") + '" role="switch" aria-checked="' + kmOn() + '"></span></button>' +
       (kmOn() ? item("km", "gauge", "Kilometer", R.odoList().length ? R.odoList().length + " Einträge" : "Noch keine Einträge") : "") +
       item("converter", "swap", "Währungsrechner", esc(R.rateStatusText())) + "</div></div>";
@@ -592,7 +672,7 @@
       (isStandalone() ? "" : item("install", "download", "Als App installieren", "Eigenes Icon, Vollbild, Daten sicherer")) +
       scannerItem() + item("survey3", "pin", isEn() ? "NZ apps survey" : "NZ-Apps-Umfrage", R.getSettings().survey3Sent ? (isEn() ? "Thanks! You can send it again any time" : "Danke! Jederzeit nochmal schickbar") : (isEn() ? "Which apps should go into TripCash?" : "Welche Apps sollen in TripCash?")) + item("survey2", "plus", "Ideen-Umfrage", R.getSettings().survey2Sent ? (isEn() ? "Thanks! You can send it again any time" : "Danke! Jederzeit nochmal schickbar") : (isEn() ? "44 ideas — what should come next?" : "44 Ideen — was soll als Nächstes kommen?")) + item("survey", "pen", "Umfrage", R.getSettings().surveySent ? "Danke! Du kannst sie jederzeit nochmal schicken" : "3 Minuten — hilft, TripCash besser zu machen") + item("news", "rate", "Was ist neu?", (isEn() ? "Version " + APP_VERSION + " — all changes" : "Version " + APP_VERSION + " — alle Neuerungen")) + item("home", "plane", "Alle Reisen", R.listTrips().length + " Reise" + (R.listTrips().length === 1 ? "" : "n")) + "</div></div>";
     html += '<div class="sec"><div class="group"><button class="item danger" data-a="delete-trip"><span class="ic warn">' + icon("trash", 18) + '</span><span class="grow">Diese Reise löschen</span></button></div></div>';
-    html += '<p class="hint" style="text-align:center">TripCash ' + APP_VERSION + " · alles bleibt auf diesem Gerät</p>";
+    html += '<p class="hint" style="text-align:center" translate="no">' + brand() + " " + APP_VERSION + (isEn() ? " · everything stays on this device" : " · alles bleibt auf diesem Gerät") + "</p>";
     return html;
   }
 
@@ -660,6 +740,7 @@
       case "install-help": return renderInstallHelp();
       case "day": return renderDay(s);
       case "period": return renderPeriod(s);
+      case "places": return renderPlaces(s);
       case "km": return renderKm(s);
       default: return "";
     }
@@ -801,7 +882,8 @@
           (editing || qa.splitOn ? "" : '<button class="btn ghost sm" data-a="split-on" style="margin:0 0 12px">' + icon("list", 18) + " In mehrere Posten aufteilen</button>") +
           '<div class="field"><label for="qa-place">Ort</label><div class="place-row"><input id="qa-place" data-qa="place" type="text" maxlength="40" placeholder="z. B. Queenstown" value="' + esc(qa.place) + '" />' +
           '<button class="pin-btn' + (qa.geo ? " on" : "") + '" data-a="map-pick" aria-label="Ort auf Karte wählen">' + icon("pin", 20) + "</button></div>" +
-          '<p class="hint" style="margin:4px 2px 0">' + (qa.geo ? "Auf der Karte gesetzt ✓" : "Tipp aufs Pin-Symbol, um den Ort auf der Karte zu setzen.") + "</p></div>" +
+          '<p class="hint" style="margin:4px 2px 0">' + (qa.geo ? "Auf der Karte gesetzt ✓" : "Tipp aufs Pin-Symbol, um den Ort auf der Karte zu setzen.") +
+          (nzOn() && (qa.geo || qa.place) ? ' · <a href="' + esc(gmapsUrl({ geo: qa.geo, place: qa.place, note: qa.note })) + '" target="_blank" rel="noopener">' + (isEn() ? "Open in Google Maps ↗" : "In Google Maps öffnen ↗") + "</a>" : "") + "</p></div>" +
           (stay ? "" : '<div class="field"><label for="qa-spread">Über mehrere Tage verteilen <span class="muted">(z. B. Mietwagen, Camper, SIM)</span></label>' +
             '<input id="qa-spread" data-qa="spreadTo" type="date" value="' + esc(qa.spreadTo) + '" aria-describedby="qa-spread-hint" />' +
             '<p class="hint" id="qa-spread-hint" style="margin:4px 2px 0">' + spreadText() + "</p></div>") +
@@ -1246,7 +1328,34 @@
     }
     next();
   }
-  window.addEventListener("online", function () { setTimeout(processGeoQueue, 1500); });
+  window.addEventListener("online", function () { setTimeout(processGeoQueue, 1500); setTimeout(lookupUnknownPlaces, 4000); });
+  // Unbekannte Ortsnamen einmalig bei OpenStreetMap nachschlagen (nur mit Internet, höchstens 25 pro Durchgang)
+  var placeLookupBusy = false;
+  function lookupUnknownPlaces() {
+    if (placeLookupBusy || navigator.onLine === false || !window.TripCashMap || !window.TripCashMap.unknownPlaces || !R.activeTripCode()) return;
+    var cache = Object.assign({}, R.getSettings().geoCache || {});
+    var todo = window.TripCashMap.unknownPlaces(R.getState().expenses).filter(function (u) { return !(u.key in cache); }).slice(0, 25);
+    if (!todo.length) return;
+    placeLookupBusy = true;
+    var found = 0, i = 0;
+    function next() {
+      if (i >= todo.length) {
+        placeLookupBusy = false; R.setSetting("geoCache", cache);
+        if (found) { showToast(isEn() ? "📍 " + found + " more places found on the map" : "📍 " + found + " weitere Orte auf der Karte gefunden"); if (!ui.sheet) render(); }
+        return;
+      }
+      var u = todo[i++];
+      nominatim({ q: u.label + ", New Zealand", limit: 1 }).then(function (l) {
+        if (l === null) { placeLookupBusy = false; R.setSetting("geoCache", cache); return; } // Netz weg → später weiter
+        var h = l && l[0];
+        cache[u.key] = h && inNZ(+h.lat, +h.lon) ? [Math.round(+h.lat * 1e4) / 1e4, Math.round(+h.lon * 1e4) / 1e4] : 0;
+        if (cache[u.key]) found++;
+        R.setSetting("geoCache", Object.assign({}, R.getSettings().geoCache || {}, (function (o) { o[u.key] = cache[u.key]; return o; })({})));
+        return wait(1100).then(next);
+      });
+    }
+    window.TripCashMap.loadPlaces().then(next, function () { placeLookupBusy = false; });
+  }
 
   // Welche Dollar-Währung meint "$" auf dem Bon? Die der Reise, sonst NZD.
   function dollarHint() {
@@ -2017,6 +2126,29 @@
       : '<span style="color:var(--bad)">' + (en ? "Lower than last reading (" : "Kleiner als der letzte Stand (") + esc(kmFmt(k.last.km)) + ")" + (en ? " — typo?" : " — Tippfehler?") + "</span>";
   }
 
+  /* ----- Orte ohne Position / eigene Orte ----- */
+  function knownOwnPlaces() {
+    var own = R.getSettings().placeAliases || {}, cnt = {};
+    R.getState().expenses.forEach(function (e) { if (e.place) { var k = window.TripCashMap.normKey(e.place); if (own[k]) cnt[k] = (cnt[k] || 0) + 1; } });
+    return Object.keys(own).map(function (k) { return { key: k, label: k.replace(/(^|\s)\S/g, function (c) { return c.toUpperCase(); }), n: cnt[k] || 0, own: true }; });
+  }
+  function renderPlaces(s) {
+    var en = isEn(), unk = window.TripCashMap.unknownPlaces(s.expenses), own = knownOwnPlaces();
+    var work = {}; s.expenses.forEach(function (e) { if (e.place && window.TripCashMap.approxWork(e.place) && !(R.getSettings().placeAliases || {})[window.TripCashMap.normKey(e.place)]) { var k = window.TripCashMap.normKey(e.place); work[k] = work[k] || { key: k, label: e.place, n: 0 }; work[k].n++; } });
+    var wl = Object.keys(work).map(function (k) { return work[k]; });
+    var body = '<p class="hint" style="margin:0 2px 12px">' + (en ? "Set a place once on the map — it then applies to every entry with that name. With internet, TripCash looks up unknown places by itself." : "Einen Ort einmal auf der Karte setzen — er gilt dann für alle Einträge mit diesem Namen. Mit Internet sucht TripCash unbekannte Orte auch selbst.") + "</p>";
+    function row(u, extra) {
+      return '<div class="item"><span class="grow" translate="no">' + esc(u.label) + "<small>" + u.n + (en ? " entries" : " Einträge") + (extra || "") + "</small></span>" +
+        '<button class="btn sm" data-a="place-set" data-v="' + esc(u.key) + '">' + icon("pin", 16) + " " + (en ? "Set" : "Setzen") + "</button>" +
+        (u.own ? '<button class="btn ghost sm" data-a="place-del" data-v="' + esc(u.key) + '" aria-label="' + (en ? "Remove" : "Entfernen") + '">✕</button>' : u.ign ? "" : '<button class="btn ghost sm" data-a="place-ignore" data-v="' + esc(u.key) + '">' + (en ? "Skip" : "Ignorieren") + "</button>") + "</div>";
+    }
+    if (wl.length) body += '<div class="nt-sec">' + (en ? "Workplaces (shown at Te Puke for now)" : "Arbeitsorte (vorerst bei Te Puke)") + '</div><div class="group">' + wl.map(function (u) { u.ign = true; return row(u, en ? " · tap Set for the exact orchard" : " · „Setzen“ für die genaue Plantage"); }).join("") + "</div>";
+    if (unk.length) body += '<div class="nt-sec">' + (en ? "Without position" : "Ohne Position") + " · " + unk.length + '</div><div class="group">' + unk.slice(0, 80).map(function (u) { return row(u); }).join("") + "</div>";
+    if (own.length) body += '<div class="nt-sec">' + (en ? "Your own places" : "Deine eigenen Orte") + '</div><div class="group">' + own.map(function (u) { return row(u); }).join("") + "</div>";
+    if (!wl.length && !unk.length && !own.length) body += '<div class="empty"><p>' + (en ? "All places have a position. 👍" : "Alle Orte haben eine Position. 👍") + "</p></div>";
+    return sheet(en ? "Places" : "Orte", body);
+  }
+
   /* ----- Als App installieren ----- */
   var installEvt = null;
   window.addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); installEvt = e; if (ui.tab === "overview" && !ui.sheet) render(); });
@@ -2437,6 +2569,16 @@
   /* ----- Was ist neu? (einmal nach jedem Update) ----- */
   // Neueste Version oben. Texte direkt zweisprachig, "todo" = was der Nutzer selbst tun sollte.
   var NEWS = [
+    { v: "64", date: "2026-12-02", items: [
+      { ic: "🥝", de: ["Terrakiwi & Prokiwi auf der Karte", "Deine Arbeitsorte erscheinen jetzt bei Te Puke. Unter Mehr → Orte kannst du die genaue Plantage einmal setzen — gilt dann für alle Tage dort."],
+                 en: ["Terrakiwi & Prokiwi on the map", "Your workplaces now show up at Te Puke. Under More → Places you can set the exact orchard once — it then applies to all days there."] },
+      { ic: "📍", de: ["Viel mehr Orte erkannt", "Mit Internet sucht TripCash unbekannte Orte aus deiner Tabelle (Omarama, Lake Pukaki, Jackson Bay …) selbst. Was dann noch fehlt, setzt du unter Mehr → Orte mit einem Tipp auf die Karte."],
+                 en: ["Many more places recognised", "With internet, TripCash looks up unknown places from your sheet (Omarama, Lake Pukaki, Jackson Bay …) by itself. Anything still missing you set under More → Places with one tap on the map."] }
+    ] },
+    { v: "63", date: "2026-12-02", items: [
+      { ic: "🥝", de: ["YourTripNZ — der Neuseeland-Modus", "Unter Mehr → Extras einschalten: TripCash heißt dann YourTripNZ und bekommt einen NZ-Tab: deine letzten Orte direkt in Google Maps, beim Eintragen „In Google Maps öffnen“ und optional ein Schnellstart für deine NZ-Apps. Als Nächstes kommen DOC-Campingplätze, Wetter, Lohn und ASB-Import. Ausschalten = alles wie vorher. Kein WeChat, versprochen."],
+                 en: ["YourTripNZ — the New Zealand mode", "Switch it on under More → Extras: TripCash becomes YourTripNZ with an NZ tab: your recent places straight in Google Maps, “Open in Google Maps” when logging, and an optional quick launch for your NZ apps. Next up: DOC campsites, weather, wages and ASB import. Switch off = everything as before. Not WeChat, promised."] }
+    ] },
     { v: "62", date: "2026-12-02", items: [
       { ic: "🔥", de: ["Heatmap — dein Wunsch Nr. 1", "In der Statistik: ein Kalender, in dem jeder Tag nach Ausgaben gefärbt ist (antippen für Details) — mit Kilometer-Extra auch für gefahrene km. Auf der Karte: „🔥 Heatmap“ zeigt, wo das meiste Geld geblieben ist."],
                  en: ["Heatmap — your wish no. 1", "In stats: a calendar where each day is coloured by spending (tap for details) — with the km extra also for km driven. On the map: “🔥 Heatmap” shows where most of the money went."] }
@@ -2790,20 +2932,23 @@
     return s.expenses.filter(function (e) { return isExpense(e) && (!cat || e.category === cat); });
   }
   function renderMapView(s) {
-    var pick = ui.mapView === "pick";
+    var pick = ui.mapView === "pick" || ui.mapView === "pickplace";
+    var unknown = !pick && window.TripCashMap.unknownPlaces ? window.TripCashMap.unknownPlaces(s.expenses) : [];
     var cats = R.CATEGORIES.filter(function (c) { return s.expenses.some(function (e) { return e.category === c.id && window.TripCashMap.hasPosition(e); }); });
     var chips = pick ? "" : '<div class="chips map-chips"><button class="chip heat-chip' + (ui.mapHeat ? " on" : "") + '" data-a="map-heat-toggle">🔥 Heatmap</button><button class="chip' + (!ui.mapCat ? " on" : "") + '" data-a="map-cat" data-cat="">Alle</button>' +
       cats.map(function (c) { return '<button class="chip' + (ui.mapCat === c.id ? " on" : "") + '" data-a="map-cat" data-cat="' + c.id + '"><i style="background:' + R.catColor(c.id) + '"></i>' + esc(c.label) + "</button>"; }).join("") + "</div>";
     return '<div class="mapview" role="dialog" aria-label="Karte">' +
       '<header class="board map-head"><div class="board-top"><button class="board-btn" data-a="map-close" aria-label="Zurück">' + icon("back", 22) + "</button>" +
-      '<div class="grow"><div class="board-title">' + (pick ? "Ort wählen" : "Karte") + '</div><div class="board-sub">' +
-      (pick ? "Tipp auf die Karte, wo die Ausgabe war" : esc(s.trip.name) + " · zum Vergrößern zoomen") + "</div></div></div>" + chips + "</header>" +
+      '<div class="grow"><div class="board-title" translate="no">' + (ui.mapView === "pickplace" ? esc(ui.pickPlace.label) : pick ? tr("Ort wählen") : tr("Karte")) + '</div><div class="board-sub">' +
+      (ui.mapView === "pickplace" ? (isEn() ? "Tap the exact spot — applies to all " + ui.pickPlace.n + " entries" : "Tipp auf die genaue Stelle — gilt für alle " + ui.pickPlace.n + " Einträge") : pick ? "Tipp auf die Karte, wo die Ausgabe war" : esc(s.trip.name) + " · zum Vergrößern zoomen") + "</div></div></div>" + chips +
+      (unknown.length ? '<button class="map-unknown" data-a="places-unknown">📍 ' + (isEn() ? unknown.length + " places without a position — set them" : unknown.length + " Orte ohne Position — festlegen") + " ›</button>" : "") + "</header>" +
       '<div id="map-full" class="map-el"></div>' +
       (ui.mapHeat && !pick ? '<div class="map-heat-legend"><span>' + (isEn() ? "little" : "wenig") + '</span><i style="background:#ffc629"></i><i style="background:#f9a03f"></i><i style="background:#f46036"></i><i style="background:#d7263d"></i><span>' + (isEn() ? "a lot" : "viel") + "</span></div>" : "") +
       '<div class="map-ctrl"><button data-a="map-zoom" data-d="1" aria-label="Hineinzoomen">' + icon("plus", 22) + '</button><button data-a="map-zoom" data-d="-1" aria-label="Herauszoomen"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M5 12h14"/></svg></button>' +
       (pick ? "" : '<button data-a="map-fit" aria-label="Alle Orte zeigen">' + icon("grid", 20) + "</button>") +
       '<button data-a="map-locate" aria-label="Mein Standort">' + icon("pin", 20) + "</button></div>" +
-      (pick ? '<div class="map-foot"><button class="btn ghost" data-a="map-pick-clear">Ort entfernen</button><button class="btn" data-a="map-pick-ok">' + icon("check", 20) + " Übernehmen</button></div>" : "") +
+      (ui.mapView === "pickplace" ? '<div class="map-foot"><button class="btn ghost" data-a="map-close">' + (isEn() ? "Cancel" : "Abbrechen") + '</button><button class="btn" data-a="place-pick-ok">' + icon("check", 20) + " " + (isEn() ? "Save place" : "Ort speichern") + "</button></div>"
+        : pick ? '<div class="map-foot"><button class="btn ghost" data-a="map-pick-clear">Ort entfernen</button><button class="btn" data-a="map-pick-ok">' + icon("check", 20) + " Übernehmen</button></div>" : "") +
       "</div>";
   }
   function mountMaps() {
@@ -2817,8 +2962,8 @@
     if (prev && !ui.mapView) window.TripCashMap.mount("preview", prev, { entries: mapEntries(s), interactive: false, fitTo: nz ? "nz" : null }).catch(function () {});
     var full = document.getElementById("map-full");
     if (!full) return;
-    if (ui.mapView === "pick") {
-      var g = mapPickTmp || (qa && qa.geo);
+    if (ui.mapView === "pick" || ui.mapView === "pickplace") {
+      var g = mapPickTmp || (ui.mapView === "pick" && qa && qa.geo);
       window.TripCashMap.mount("full", full, { entries: [], interactive: true, fitTo: nz ? "nz" : null,
         picker: { lat: g ? g[0] : null, lng: g ? g[1] : null, onPick: function (lat, lng) { mapPickTmp = [Math.round(lat * 1e4) / 1e4, Math.round(lng * 1e4) / 1e4]; } } }).catch(function () {});
     } else {
@@ -3289,9 +3434,26 @@
       case "map-open": ui.mapView = "view"; ui.mapCat = null; ui.mapFresh = true; render(); return;
       case "map-close":
         if (ui.mapView === "pick") { ui.mapView = null; render(); return; }
+        if (ui.mapView === "pickplace") { ui.mapView = "view"; mapPickTmp = null; ui.sheet = "places"; render(); return; }
         ui.mapView = null; render(); return;
       case "map-pick": ui.mapView = "pick"; ui.mapFresh = true; mapPickTmp = qa && qa.geo ? qa.geo.slice() : null; render(); return;
       case "map-pick-ok": if (qa && mapPickTmp) qa.geo = mapPickTmp; ui.mapView = null; render(); return;
+      case "places-unknown": ui.sheet = "places"; render(); return;
+      case "place-set": {
+        var pk = el.getAttribute("data-v"), pn = 0, plabel = pk;
+        R.getState().expenses.forEach(function (e) { if (e.place && window.TripCashMap.normKey(e.place) === pk) { pn++; plabel = e.place; } });
+        ui.pickPlace = { key: pk, label: plabel, n: pn }; ui.sheet = null; ui.mapView = "pickplace"; ui.mapFresh = true;
+        var cur = (R.getSettings().placeAliases || {})[pk]; mapPickTmp = cur ? cur.slice() : null;
+        render(); return;
+      }
+      case "place-pick-ok": {
+        if (!mapPickTmp) { showToast(isEn() ? "Tap the map first" : "Erst auf die Karte tippen"); render(); return; }
+        var al = Object.assign({}, R.getSettings().placeAliases || {}); al[ui.pickPlace.key] = mapPickTmp; R.setSetting("placeAliases", al);
+        showToast((isEn() ? "Saved: " : "Gespeichert: ") + ui.pickPlace.label + " (" + ui.pickPlace.n + (isEn() ? " entries)" : " Einträge)"));
+        ui.mapView = "view"; ui.mapFresh = false; mapPickTmp = null; render(); return;
+      }
+      case "place-ignore": { var ig = Object.assign({}, R.getSettings().geoCache || {}); ig[el.getAttribute("data-v")] = 0; R.setSetting("geoCache", ig); render(); return; }
+      case "place-del": { var al2 = Object.assign({}, R.getSettings().placeAliases || {}); delete al2[el.getAttribute("data-v")]; R.setSetting("placeAliases", al2); render(); return; }
       case "map-pick-clear": if (qa) qa.geo = null; mapPickTmp = null; ui.mapView = null; render(); return;
       case "map-zoom": window.TripCashMap.zoom("full", +el.getAttribute("data-d")); return;
       case "map-fit": window.TripCashMap.fit("full"); return;
@@ -3391,6 +3553,14 @@
         showToast((isEn() ? "Imported: " : "Übernommen: ") + na + (isEn() ? " readings" : " Stände")); render(); return;
       }
       case "toggle-km": R.setSetting("extraKm", !kmOn()); render(); return;
+      case "toggle-nz": {
+        var on = !nzOn(); R.setSetting("nzMode", on); applyBrand();
+        showToast(on ? (isEn() ? "YourTripNZ is on — see the NZ tab 🥝" : "YourTripNZ ist an — schau in den NZ-Tab 🥝") : (isEn() ? "Back to plain TripCash" : "Zurück zum normalen TripCash"));
+        render(); return;
+      }
+      case "nz-edit": ui.nzEdit = !ui.nzEdit; render(); return;
+      case "nz-apps": ui.nzApps = !ui.nzApps; render(); return;
+      case "nz-toggle": { var hd = Object.assign({}, nzHidden()), id = el.getAttribute("data-v"); hd[id] = !hd[id]; R.setSetting("nzHidden", hd); render(); return; }
       case "map-heat-toggle": ui.mapHeat = !ui.mapHeat; render(); return;
       case "map-heat": ui.mapHeat = true; ui.mapView = "view"; ui.mapCat = null; ui.mapFresh = true; render(); return;
       case "install-later": R.setSetting("installLater", Date.now()); render(); return;
@@ -3733,10 +3903,12 @@
       if (R.activeTripCode() && R.listTrips().length) ui.view = "trip";
       if (R.getSettings().pinHash) locked = true;
       maybeShowNews();
+      applyBrand();
       if (isStandalone()) { if (!R.getSettings().installed) R.setSetting("installed", true); askPersist(); }
       render(); dismissBoot();
       fetchNews();
       setTimeout(processGeoQueue, 2500);
+      setTimeout(lookupUnknownPlaces, 6000);
       document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") { fetchNews(); processGeoQueue(); if (!ui.sheet) refreshBell(); } });
     },
     rerender: function () { if (ui.sheet || ui.photoView || ui.reportView || ui.mapView) return; render(); },

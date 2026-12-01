@@ -96,8 +96,27 @@
   }
   function hit(k, sub) { var d = places[k]; return d ? { key: k, lat: d[0], lng: d[1], suburb: sub || "" } : null; }
 
+  // Eigene Orte (vom Nutzer auf der Karte gesetzt), nachgeschlagene Orte (OpenStreetMap) und bekannte Arbeitsorte
+  // Terrakiwi / Prokiwi: große Kiwi-Packhäuser/Plantagen-Betriebe bei Te Puke — genaue Stelle unbekannt, daher Te Puke
+  var WORK_PLACES = { "terrakiwi": "te puke", "terra kiwi": "te puke", "prokiwi": "te puke", "pro kiwi": "te puke" };
+  // Kein Ort: Ort-Spalte für Notizen benutzt
+  var NOT_A_PLACE = /^(arbeitslos|zuhause|home|unterwegs|krank|frei|ruhetag|-|–|\?)\b|arbeitslos/i;
+  function normKey(t) { return normPlace(t).replace(/[^a-z0-9' -]/g, " ").replace(/\s+/g, " ").trim(); }
+  function userPlace(text) {
+    var R = window.Reisekasse; if (!R || !R.getSettings) return null;
+    var st = R.getSettings(), k = normKey(text);
+    var own = st.placeAliases || {}, gc = st.geoCache || {};
+    if (own[k]) return { key: k, lat: own[k][0], lng: own[k][1], own: true, label: text };
+    for (var name in own) if (name.length >= 4 && (" " + k + " ").indexOf(" " + name + " ") !== -1) return { key: name, lat: own[name][0], lng: own[name][1], own: true, label: name };
+    if (gc[k] && gc[k].length === 2) return { key: k, lat: gc[k][0], lng: gc[k][1], looked: true, label: text };
+    return null;
+  }
   function findPlace(text) {
     if (!places || !text) return null;
+    var up = userPlace(text);
+    if (up) return up;
+    var kk = normKey(text);
+    for (var wp in WORK_PLACES) if ((" " + kk + " ").indexOf(" " + wp + " ") !== -1 && places[WORK_PLACES[wp]]) return { key: WORK_PLACES[wp], lat: places[WORK_PLACES[wp]][0], lng: places[WORK_PLACES[wp]][1], work: wp };
     var t = " " + normPlace(text).replace(/[^a-z0-9' -]/g, " ").replace(/\s+/g, " ") + " ";
     if (places[t.trim()]) return hit(t.trim());
     var tm = t.replace(/ mt /g, " mount ");
@@ -319,6 +338,20 @@
       if (!f) return "";
       return f.suburb ? titleCase(f.suburb.replace(/^mount /, "mt ")).replace(/^Mt /, "Mt ") + ", " + titleCase(f.key) : titleCase(f.key);
     },
-    hasPosition: function (e) { return !!((e.geo && e.geo.length === 2) || findPlace(e.place)); }
+    hasPosition: function (e) { return !!((e.geo && e.geo.length === 2) || findPlace(e.place)); },
+    normKey: function (t) { return normKey(t); },
+    isNotAPlace: function (t) { return NOT_A_PLACE.test(String(t || "").trim()); },
+    // Orte aus den Einträgen, die (noch) keine Position haben — mit Anzahl
+    unknownPlaces: function (entries) {
+      var c = {}, label = {};
+      (entries || []).forEach(function (e) {
+        if (!e.place || (e.geo && e.geo.length === 2) || NOT_A_PLACE.test(e.place) || findPlace(e.place)) return;
+        var k = normKey(e.place); if (!k) return;
+        c[k] = (c[k] || 0) + 1; label[k] = label[k] || e.place;
+      });
+      return Object.keys(c).sort(function (a, b) { return c[b] - c[a]; }).map(function (k) { return { key: k, label: label[k], n: c[k] }; });
+    },
+    // Wird bei Terrakiwi/Prokiwi nur ungefähr (Te Puke) angezeigt?
+    approxWork: function (text) { var f = places && findPlace(text); return !!(f && f.work); }
   };
 })();
