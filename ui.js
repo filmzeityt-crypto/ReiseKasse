@@ -8,7 +8,7 @@
   "use strict";
   var R = window.Reisekasse;
   var appEl = document.getElementById("app");
-  var APP_VERSION = "48";
+  var APP_VERSION = "49";
 
   var ui = {
     view: "home",        // "home" | "trip"
@@ -106,7 +106,8 @@
       wallet: '<rect x="3" y="6" width="18" height="14" rx="2.5" /><path d="M3 10h18" /><circle cx="17" cy="15" r="1.2" />',
       cal: '<rect x="3" y="5" width="18" height="16" rx="2" /><path d="M8 3v4M16 3v4M3 10h18" />',
       pin: '<path d="M12 21s-6.5-5.4-6.5-10A6.5 6.5 0 0 1 18.5 11c0 4.6-6.5 10-6.5 10Z" /><circle cx="12" cy="11" r="2.3" />',
-      refund: '<path d="M9 14L4 9l5-5" /><path d="M4 9h11a5 5 0 0 1 0 10h-3" />'
+      refund: '<path d="M9 14L4 9l5-5" /><path d="M4 9h11a5 5 0 0 1 0 10h-3" />',
+      bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15Z" /><path d="M10 20.5a2 2 0 0 0 4 0" />'
     }[name] || "";
     return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="' + (color || "currentColor") +
       '" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + body + "</svg>";
@@ -316,7 +317,7 @@
 
   function boardTop(s, sub) {
     return '<div class="board-top"><button class="board-btn" data-a="home" aria-label="Alle Reisen">' + icon("back", 22) + "</button>" +
-      '<div class="grow"><div class="board-title" translate="no">' + esc(s.trip.name || "Meine Reise") + '</div><div class="board-sub">' + sub + "</div></div></div>";
+      '<div class="grow"><div class="board-title" translate="no">' + esc(s.trip.name || "Meine Reise") + '</div><div class="board-sub">' + sub + "</div></div>" + bellBtn(s) + "</div>";
   }
 
   function renderBoardSmall(s) {
@@ -628,6 +629,7 @@
       case "pin": return renderPinSheet();
       case "favorites": return renderFavorites();
       case "news": return renderNews();
+      case "notifs": return renderNotifs(s);
       default: return "";
     }
   }
@@ -1256,9 +1258,128 @@
     return sheet("Profil & App", body);
   }
 
+  /* ----- Mitteilungen: Hinweise aus den eigenen Daten + Nachrichten (news.json) ----- */
+  var NOTIF_TYPES = [
+    ["limit", "Tageslimit überschritten"], ["budget", "Budget-Stand (50 / 80 / 100 %)"], ["gap", "Tag ohne Eintrag"],
+    ["week", "Wochenrückblick"], ["best", "Erfolge (günstigste Woche)"], ["rates", "Alte Wechselkurse"], ["backup", "Sicherung fällig"], ["news", "Nachrichten & Tipps"]
+  ];
+  var NEWS_KEY = "tripcash:news";
+  var newsFeed = (function () { try { return JSON.parse(localStorage.getItem(NEWS_KEY) || "[]") || []; } catch (e) { return []; } })();
+  function fetchNews() {
+    if (!window.fetch || navigator.onLine === false) return;
+    fetch("news.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      if (!j || !Array.isArray(j.items)) return;
+      newsFeed = j.items.filter(function (it) { return it && it.id && (it.de || it.en); }).slice(0, 30);
+      try { localStorage.setItem(NEWS_KEY, JSON.stringify(newsFeed)); } catch (e) {}
+      if (!ui.sheet && R.isOnboarded() && R.activeTripCode()) refreshBell();
+    }).catch(function () {});
+  }
+  function notifOff(type) { return !!((R.getSettings().notifOff || {})[type]); }
+  function notifRead(id) { return !!((R.getSettings().notifRead || {})[id]); }
+  function markAllRead(list) {
+    var rd = Object.assign({}, R.getSettings().notifRead || {}), now = Date.now();
+    list.forEach(function (n) { rd[n.id] = now; });
+    // Alte Einträge (> 90 Tage) aufräumen
+    Object.keys(rd).forEach(function (k) { if (now - rd[k] > 90 * 86400000) delete rd[k]; });
+    R.setSetting("notifRead", rd);
+  }
+  function weekStart(iso) { var d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return window.tcISO(d); }
+
+  function buildNotifs(s) {
+    var out = [], today = R.todayISO(), base = s.trip.baseCurrency, code = R.activeTripCode() || "";
+    var en = isEn();
+    function add(type, id, ic, tone, title, text, action) { if (!notifOff(type)) out.push({ type: type, id: id, ic: ic, tone: tone, title: title, text: text, action: action || null }); }
+    var ex = s.expenses.filter(function (e) { return isExpense(e) && !e.reimbursed; });
+    var tripOn = ex.length > 0 && (!s.trip.startDate || s.trip.startDate <= today) && (!s.trip.endDate || s.trip.endDate >= addDays(today, -1));
+    // Tageslimit
+    var lim = dailyLimit(s), ts = todaySum(s);
+    if (lim && lim.limit > 0 && ts > lim.limit) add("limit", "limit-" + code + "-" + today, "⚠️", "bad",
+      en ? "Daily limit exceeded by " + money(ts - lim.limit, base) : "Tageslimit heute um " + money(ts - lim.limit, base) + " überschritten",
+      en ? "Spent today: " + money(ts, base) + " of " + money(lim.limit, base) + "." : "Heute ausgegeben: " + money(ts, base) + " von " + money(lim.limit, base) + ".", "tab-overview");
+    // Budget-Schwellen
+    if (s.trip.budget > 0) {
+      var tot = 0; ex.forEach(function (e) { tot += R.convertExpense(e); });
+      var pct = tot / s.trip.budget * 100, td = tripDays(s);
+      [100, 80, 50].some(function (th) {
+        if (pct < th) return false;
+        add("budget", "budget-" + code + "-" + th, th >= 100 ? "🚨" : "📉", th >= 80 ? "bad" : "",
+          en ? th + " % of the budget used" : th + " % vom Budget verbraucht",
+          (en ? "Spent " + money(tot, base) + " of " + money(s.trip.budget, base) : money(tot, base) + " von " + money(s.trip.budget, base) + " ausgegeben") +
+          (td && td.left > 0 ? (en ? " · " + td.left + " days left." : " · noch " + td.left + " Tage.") : "."), "tab-stats");
+        return true;
+      });
+    }
+    // Gestern nichts eingetragen
+    var yest = addDays(today, -1);
+    if (tripOn && (!s.trip.startDate || s.trip.startDate <= yest) && !s.expenses.some(function (e) { return e.date === yest; }))
+      add("gap", "gap-" + code + "-" + yest, "✏️", "", en ? "Nothing logged yesterday" : "Gestern nichts eingetragen", en ? "Forgot something? Tap to add it for " + dDE(yest, true) + "." : "Etwas vergessen? Antippen und für den " + dDE(yest, true) + " nachtragen.", "add-yesterday");
+    // Wochenrückblick + günstigste Woche (Woche = Mo–So, ohne Vorab-Kosten)
+    var weeks = {};
+    ex.forEach(function (e) { if (!e.prepaid) { var w = weekStart(e.date); weeks[w] = (weeks[w] || 0) + R.convertExpense(e); } });
+    var thisWeek = weekStart(today), lastWeek = addDays(thisWeek, -7), prevWeek = addDays(thisWeek, -14);
+    if (weeks[lastWeek] > 0) {
+      var diff = weeks[prevWeek] > 0 ? Math.round((weeks[lastWeek] / weeks[prevWeek] - 1) * 100) : null;
+      add("week", "week-" + code + "-" + lastWeek, "📊", "",
+        en ? "Last week: " + money(weeks[lastWeek], base) : "Letzte Woche: " + money(weeks[lastWeek], base),
+        (en ? "Ø " + money(weeks[lastWeek] / 7, base) + " per day" : "Ø " + money(weeks[lastWeek] / 7, base) + " pro Tag") +
+        (diff == null ? "." : diff <= 0 ? (en ? " · " + (-diff) + " % less than the week before." : " · " + (-diff) + " % weniger als die Woche davor.") : (en ? " · " + diff + " % more than the week before." : " · " + diff + " % mehr als die Woche davor.")), "tab-stats");
+      var full = Object.keys(weeks).filter(function (w) { return w < thisWeek; });
+      if (full.length >= 3 && full.every(function (w) { return weeks[w] >= weeks[lastWeek]; }))
+        add("best", "best-" + code + "-" + lastWeek, "🏆", "good", en ? "Your cheapest week so far" : "Deine günstigste Woche bisher", en ? money(weeks[lastWeek], base) + " from " + dDE(lastWeek, true) + ". Nice!" : money(weeks[lastWeek], base) + " ab " + dDE(lastWeek, true) + ". Stark!", "tab-stats");
+    }
+    // Wechselkurse
+    var foreign = ex.some(function (e) { return e.currency !== base && e.date >= addDays(today, -14); });
+    var age = R.ratesAgeDays();
+    if (foreign && age != null && age > 7) add("rates", "rates-" + code + "-" + weekStart(today), "💱", "", en ? "Exchange rates are " + age + " days old" : "Wechselkurse sind " + age + " Tage alt",
+      en ? "Open the app with internet, or update them under More → Rates." : "Mit Internet aktualisiert die App sie selbst, sonst unter Mehr → Kurse.", "rates");
+    // Sicherung
+    if (backupDue()) add("backup", "backup-" + (R.lastBackupAt() || 0) + "-" + weekStart(today), "🛡️", "bad", en ? "Time for a backup" : "Zeit für eine Sicherung", tr(backupAgeText()) + (en ? ". Your entries only live on this phone." : ". Deine Einträge liegen nur auf diesem Handy."), "backup");
+    // Nachrichten
+    if (!notifOff("news")) newsFeed.forEach(function (n) {
+      if (n.until && n.until < today) return;
+      var t = (en ? n.en : n.de) || n.de || n.en;
+      out.push({ type: "news", id: "news-" + n.id, ic: n.ic || "📣", tone: "news", title: t.title || "", text: t.text || "", link: /^https:\/\//.test(n.link || "") ? n.link : "", linkText: t.link || (en ? "Open" : "Öffnen"), date: n.date || "" });
+    });
+    return out;
+  }
+  function unreadNotifs(s) { return buildNotifs(s).filter(function (n) { return !notifRead(n.id); }); }
+  function bellBtn(s) {
+    var n = unreadNotifs(s).length;
+    return '<button class="board-btn bell" data-a="notifs" id="bell" aria-label="' + (isEn() ? "Notifications" + (n ? ": " + n + " new" : "") : "Mitteilungen" + (n ? ": " + n + " neu" : "")) + '" translate="no">' + icon("bell", 22) + (n ? '<span class="bell-n">' + (n > 9 ? "9+" : n) + "</span>" : "") + "</button>";
+  }
+  function refreshBell() {
+    var b = document.getElementById("bell");
+    if (b) b.outerHTML = bellBtn(R.getState());
+  }
+  function renderNotifs(s) {
+    var list = buildNotifs(s);
+    var fresh = list.filter(function (n) { return ui.notifUnread && ui.notifUnread[n.id]; });
+    var old = list.filter(function (n) { return !(ui.notifUnread && ui.notifUnread[n.id]); });
+    function card(n) {
+      var t = '<span class="nt-ic">' + n.ic + '</span><span class="grow"><b>' + esc(n.title) + "</b><small>" + esc(n.text) + "</small>" +
+        (n.link ? '<a class="nt-link" href="' + esc(n.link) + '" target="_blank" rel="noopener">' + esc(n.linkText) + " ↗</a>" : "") + "</span>" + (n.action ? icon("chev", 18) : "");
+      return n.action ? '<button class="nt ' + (n.tone || "") + '" data-a="notif-go" data-v="' + esc(n.action) + '">' + t + "</button>"
+        : '<div class="nt ' + (n.tone || "") + '" translate="no">' + t + "</div>";
+    }
+    var body = "";
+    if (!list.length) body = '<div class="empty" style="padding:24px 8px"><h3>Alles ruhig</h3><p>Hier erscheinen Hinweise zu Budget, Tageslimit und Sicherung — und Nachrichten zu neuen Funktionen.</p></div>';
+    if (fresh.length) body += '<div class="nt-sec">' + (isEn() ? "New" : "Neu") + "</div>" + fresh.map(card).join("");
+    if (old.length) body += '<div class="nt-sec">' + (isEn() ? "Earlier" : "Gelesen") + "</div>" + old.map(card).join("");
+    body += '<button class="btn ghost sm" data-a="notif-settings" style="margin-top:14px">' + icon("pen", 16) + " Welche Hinweise? Einstellen</button>";
+    if (ui.notifSettings) body += '<div class="group" style="margin-top:10px">' + NOTIF_TYPES.map(function (t) {
+      var on = !notifOff(t[0]);
+      return '<button class="item" data-a="notif-toggle" data-v="' + t[0] + '"><span class="grow">' + esc(t[1]) + '</span><span class="switch' + (on ? " on" : "") + '" role="switch" aria-checked="' + on + '"></span></button>';
+    }).join("") + "</div>";
+    return sheet("Mitteilungen", body);
+  }
+
   /* ----- Was ist neu? (einmal nach jedem Update) ----- */
   // Neueste Version oben. Texte direkt zweisprachig, "todo" = was der Nutzer selbst tun sollte.
   var NEWS = [
+    { v: "49", date: "2026-12-01", items: [
+      { ic: "🔔", de: ["Mitteilungen", "Oben rechts gibt es jetzt eine Glocke: Hinweise zu Tageslimit, Budget, vergessenen Tagen, Wochenrückblick und Sicherung, dazu Nachrichten zu neuen Funktionen. Was du nicht willst, schaltest du dort ab."],
+                 en: ["Notifications", "There is a bell at the top right: hints about your daily limit, budget, forgotten days, weekly review and backup, plus news about new features. Turn off what you don't want right there."] }
+    ] },
     { v: "48", date: "2026-11-30", items: [
       { ic: "✦", de: ["Was ist neu?", "Nach jedem Update zeigt TripCash einmal kurz, was sich geändert hat. Nachlesen unter Mehr → Was ist neu?"],
                  en: ["What's new?", "After every update TripCash shows once what changed. Read it again under More → What's new?"] }
@@ -1983,6 +2104,27 @@
       case "rates": ui.sheet = "rates"; render(); return;
       case "news": ui.sheet = "news"; ui.newsFrom = ""; ui.newsAll = true; ui.newsFrom = String(+APP_VERSION - 1); render(); return;
       case "news-ok": ui.sheet = null; render(); return;
+      case "notifs": {
+        var un = {}; unreadNotifs(R.getState()).forEach(function (n) { un[n.id] = true; });
+        ui.notifUnread = un; ui.notifSettings = false; ui.sheet = "notifs";
+        markAllRead(buildNotifs(R.getState()));
+        render(); return;
+      }
+      case "notif-settings": ui.notifSettings = !ui.notifSettings; render(); return;
+      case "notif-toggle": {
+        var off = Object.assign({}, R.getSettings().notifOff || {}), k = el.getAttribute("data-v");
+        off[k] = !off[k]; R.setSetting("notifOff", off); render(); return;
+      }
+      case "notif-go": {
+        var v = el.getAttribute("data-v");
+        ui.sheet = null;
+        if (v === "tab-stats") { ui.view = "trip"; ui.tab = "stats"; }
+        else if (v === "tab-overview") { ui.view = "trip"; ui.tab = "overview"; }
+        else if (v === "rates") { ui.sheet = "rates"; }
+        else if (v === "backup") { render(); doBackup(); return; }
+        else if (v === "add-yesterday") { openAdd("expense"); qa.date = addDays(R.todayISO(), -1); qa.details = true; }
+        render(); return;
+      }
       case "rates-refresh":
         el.disabled = true;
         R.refreshRatesIfNeeded(true).then(function () { render(); });
@@ -2273,8 +2415,9 @@
       if (R.activeTripCode() && R.listTrips().length) ui.view = "trip";
       if (R.getSettings().pinHash) locked = true;
       maybeShowNews();
-      if (R.isOnboarded()) maybePromptBackup();
       render(); dismissBoot();
+      fetchNews();
+      document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") { fetchNews(); if (!ui.sheet) refreshBell(); } });
     },
     rerender: function () { if (ui.sheet || ui.photoView || ui.reportView || ui.mapView) return; render(); },
     rerenderStatus: function () {},

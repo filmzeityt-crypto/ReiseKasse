@@ -1,0 +1,34 @@
+{
+  "_hinweis": "Nachrichten für die Glocke in TripCash. Neueste oben. id nie ändern (sonst erscheint sie als neu). until = ab diesem Tag nicht mehr zeigen (optional). link nur https.",
+  "items": [
+    {
+      "id": "2026-12-01-umfrage",
+      "date": "2026-12-01",
+      "ic": "📝",
+      "link": "https://claude.ai/artifact/W4XfSsmbA7GvX9S6Ek1Npp",
+      "de": {
+        "title": "Kurze Umfrage: Wie hilft dir TripCash?",
+        "text": "3 Minuten, alles freiwillig. Deine Antworten entscheiden, was als Nächstes verbessert wird. Ohne Login einfach ausfüllen und am Ende „Antworten kopieren“ per WhatsApp schicken.",
+        "link": "Zur Umfrage"
+      },
+      "en": {
+        "title": "Quick survey: how does TripCash help you?",
+        "text": "3 minutes, all optional (the survey is in German). Your answers decide what gets improved next. Without a login, just fill it in and send “Antworten kopieren” via WhatsApp.",
+        "link": "Open survey"
+      }
+    },
+    {
+      "id": "2026-12-01-tipp-aufteilen",
+      "date": "2026-12-01",
+      "ic": "💡",
+      "de": {
+        "title": "Tipp: Einkauf aufteilen",
+        "text": "Bon gescannt, aber Essen und Ausrüstung in einer Summe? Im Eintragen-Fenster bekommt jeder Artikel seine eigene Kategorie. Geht auch ohne Scan unter Details → „In mehrere Posten aufteilen“."
+      },
+      "en": {
+        "title": "Tip: split a shopping trip",
+        "text": "Scanned a receipt with food and gear on it? Each item can get its own category in the entry sheet. Works without scanning too: Details → “Split into several items”."
+      }
+    }
+  ]
+}
