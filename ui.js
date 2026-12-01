@@ -8,7 +8,7 @@
   "use strict";
   var R = window.Reisekasse;
   var appEl = document.getElementById("app");
-  var APP_VERSION = "61";
+  var APP_VERSION = "62";
 
   var ui = {
     view: "home",        // "home" | "trip"
@@ -2437,6 +2437,10 @@
   /* ----- Was ist neu? (einmal nach jedem Update) ----- */
   // Neueste Version oben. Texte direkt zweisprachig, "todo" = was der Nutzer selbst tun sollte.
   var NEWS = [
+    { v: "62", date: "2026-12-02", items: [
+      { ic: "🔥", de: ["Heatmap — dein Wunsch Nr. 1", "In der Statistik: ein Kalender, in dem jeder Tag nach Ausgaben gefärbt ist (antippen für Details) — mit Kilometer-Extra auch für gefahrene km. Auf der Karte: „🔥 Heatmap“ zeigt, wo das meiste Geld geblieben ist."],
+                 en: ["Heatmap — your wish no. 1", "In stats: a calendar where each day is coloured by spending (tap for details) — with the km extra also for km driven. On the map: “🔥 Heatmap” shows where most of the money went."] }
+    ] },
     { v: "61", date: "2026-12-02", items: [
       { ic: "🧾", de: ["Scanner liest echte Bons viel besser", "Getestet an deinen Bons von The Warehouse, Supercheap Auto, Noel Leeming und Kmart: TripCash schneidet den Bon aus dem Foto aus, dreht seitliche Fotos von selbst, schärft blassen Druck und prüft die Summe mit der GST (15 %). Ergebnis: alle Summen, Daten und Läden richtig."],
                  en: ["Scanner reads real receipts much better", "Tested with your receipts from The Warehouse, Supercheap Auto, Noel Leeming and Kmart: TripCash crops the receipt from the photo, rotates sideways photos by itself, sharpens faint print and checks the total against the GST (15 %). Result: all totals, dates and shops right."] },
@@ -2788,13 +2792,14 @@
   function renderMapView(s) {
     var pick = ui.mapView === "pick";
     var cats = R.CATEGORIES.filter(function (c) { return s.expenses.some(function (e) { return e.category === c.id && window.TripCashMap.hasPosition(e); }); });
-    var chips = pick ? "" : '<div class="chips map-chips"><button class="chip' + (!ui.mapCat ? " on" : "") + '" data-a="map-cat" data-cat="">Alle</button>' +
+    var chips = pick ? "" : '<div class="chips map-chips"><button class="chip heat-chip' + (ui.mapHeat ? " on" : "") + '" data-a="map-heat-toggle">🔥 Heatmap</button><button class="chip' + (!ui.mapCat ? " on" : "") + '" data-a="map-cat" data-cat="">Alle</button>' +
       cats.map(function (c) { return '<button class="chip' + (ui.mapCat === c.id ? " on" : "") + '" data-a="map-cat" data-cat="' + c.id + '"><i style="background:' + R.catColor(c.id) + '"></i>' + esc(c.label) + "</button>"; }).join("") + "</div>";
     return '<div class="mapview" role="dialog" aria-label="Karte">' +
       '<header class="board map-head"><div class="board-top"><button class="board-btn" data-a="map-close" aria-label="Zurück">' + icon("back", 22) + "</button>" +
       '<div class="grow"><div class="board-title">' + (pick ? "Ort wählen" : "Karte") + '</div><div class="board-sub">' +
       (pick ? "Tipp auf die Karte, wo die Ausgabe war" : esc(s.trip.name) + " · zum Vergrößern zoomen") + "</div></div></div>" + chips + "</header>" +
       '<div id="map-full" class="map-el"></div>' +
+      (ui.mapHeat && !pick ? '<div class="map-heat-legend"><span>' + (isEn() ? "little" : "wenig") + '</span><i style="background:#ffc629"></i><i style="background:#f9a03f"></i><i style="background:#f46036"></i><i style="background:#d7263d"></i><span>' + (isEn() ? "a lot" : "viel") + "</span></div>" : "") +
       '<div class="map-ctrl"><button data-a="map-zoom" data-d="1" aria-label="Hineinzoomen">' + icon("plus", 22) + '</button><button data-a="map-zoom" data-d="-1" aria-label="Herauszoomen"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M5 12h14"/></svg></button>' +
       (pick ? "" : '<button data-a="map-fit" aria-label="Alle Orte zeigen">' + icon("grid", 20) + "</button>") +
       '<button data-a="map-locate" aria-label="Mein Standort">' + icon("pin", 20) + "</button></div>" +
@@ -2817,7 +2822,7 @@
       window.TripCashMap.mount("full", full, { entries: [], interactive: true, fitTo: nz ? "nz" : null,
         picker: { lat: g ? g[0] : null, lng: g ? g[1] : null, onPick: function (lat, lng) { mapPickTmp = [Math.round(lat * 1e4) / 1e4, Math.round(lng * 1e4) / 1e4]; } } }).catch(function () {});
     } else {
-      window.TripCashMap.mount("full", full, { entries: mapEntries(s, ui.mapCat), interactive: true, fitTo: nz ? "nz" : null, keepView: !ui.mapFresh }).catch(function () {});
+      window.TripCashMap.mount("full", full, { entries: mapEntries(s, ui.mapCat), interactive: true, fitTo: nz ? "nz" : null, keepView: !ui.mapFresh, heat: !!ui.mapHeat }).catch(function () {});
     }
   }
 
@@ -3386,6 +3391,8 @@
         showToast((isEn() ? "Imported: " : "Übernommen: ") + na + (isEn() ? " readings" : " Stände")); render(); return;
       }
       case "toggle-km": R.setSetting("extraKm", !kmOn()); render(); return;
+      case "map-heat-toggle": ui.mapHeat = !ui.mapHeat; render(); return;
+      case "map-heat": ui.mapHeat = true; ui.mapView = "view"; ui.mapCat = null; ui.mapFresh = true; render(); return;
       case "install-later": R.setSetting("installLater", Date.now()); render(); return;
       case "backup-snooze": R.setSetting("backupLater", Date.now()); render(); return;
       case "sv-pick": {

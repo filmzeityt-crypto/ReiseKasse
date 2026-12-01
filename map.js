@@ -250,8 +250,22 @@
         L.polyline(pts, { className: "route-casing", weight: 6, interactive: false }).addTo(map);
         L.polyline(pts, { className: "route-line", weight: 3, dashArray: "2 8", interactive: false }).addTo(map);
       }
+      // Heatmap: weiche Kreise, Größe und Farbe nach Betrag (mehrere übereinander = heißer)
+      if (opts.heat && groups.length) {
+        var hmax = Math.max.apply(null, groups.map(function (g) { return g.total; }).concat([1]));
+        groups.slice().sort(function (a, b) { return a.total - b.total; }).forEach(function (g) {
+          var f = Math.sqrt(g.total / hmax);
+          var col = f > 0.75 ? "#d7263d" : f > 0.5 ? "#f46036" : f > 0.3 ? "#f9a03f" : "#ffc629";
+          [3, 2, 1].forEach(function (ring) {
+            var cm = L.circleMarker([g.lat, g.lng], { radius: (14 + 46 * f) * ring / 2, stroke: false, fillColor: col, fillOpacity: ring === 1 ? 0.5 : ring === 2 ? 0.22 : 0.1, interactive: interactive && ring === 1, className: "heat" }).addTo(map);
+            // Kern antippbar: gleiche Liste wie bei den Markierungen
+            if (interactive && ring === 1) cm.bindPopup(popupHtml(g), { className: "mpop", maxWidth: 280, minWidth: 220, autoPanPadding: [20, 80] });
+          });
+        });
+      }
       groups.forEach(function (g) {
-        var m = L.marker([g.lat, g.lng], { icon: markerIcon(L, g, maxTotal), keyboard: interactive, riseOnHover: true }).addTo(map);
+        if (opts.heat) return; // Heatmap: keine Markierungen, die Flecken sprechen für sich
+        var m = L.marker([g.lat, g.lng], { icon: markerIcon(L, g, maxTotal), keyboard: interactive, riseOnHover: true, opacity: opts.heat ? 0.9 : 1 }).addTo(map);
         if (interactive) m.bindPopup(popupHtml(g), { className: "mpop", maxWidth: 280, minWidth: 220, autoPanPadding: [20, 80] });
       });
 
