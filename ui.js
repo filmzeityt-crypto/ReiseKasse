@@ -653,6 +653,7 @@
       case "notifs": return renderNotifs(s);
       case "install-help": return renderInstallHelp();
       case "day": return renderDay(s);
+      case "period": return renderPeriod(s);
       default: return "";
     }
   }
@@ -1391,12 +1392,8 @@
   }
 
   /* ----- Ein Tag im Detail: wofür ging das Geld drauf? (wie eine Zeile in seiner Excel) ----- */
-  function renderDay(s) {
-    var date = ui.dayView, base = s.trip.baseCurrency, en = isEn();
-    var list = s.expenses.filter(function (e) { return isExpense(e) && e.date === date && !e.prepaid; });
-    var total = list.reduce(function (a, e) { return a + R.convertExpense(e); }, 0);
-    // Spalten wie in der Excel: Sonstige, Tank, Transport, Unterkunft, Aktivitäten, Essen, Einkauf
-    var cols = [
+  function excelCols(en) {
+    return [
       { k: "sonstiges", label: R.catFor("sonstiges").label, color: R.catColor("sonstiges"), f: function (e) { return e.category === "sonstiges"; } },
       { k: "sprit", label: en ? "Fuel" : "Tank", color: R.catColor("transport"), f: function (e) { return e.category === "transport" && e.sub === "Sprit"; } },
       { k: "transport", label: R.catFor("transport").label, color: R.catColor("transport"), f: function (e) { return e.category === "transport" && e.sub !== "Sprit"; } },
@@ -1405,7 +1402,78 @@
       { k: "essen", label: R.catFor("essen").label, color: R.catColor("essen"), f: function (e) { return e.category === "essen"; } },
       { k: "einkauf", label: R.catFor("einkauf").label, color: R.catColor("einkauf"), f: function (e) { return e.category === "einkauf"; } }
     ];
-    var parts = cols.map(function (c) { return { c: c, v: list.filter(c.f).reduce(function (a, e) { return a + R.convertExpense(e); }, 0) }; }).filter(function (p) { return p.v > 0; });
+  }
+  function partsOf(list, en) {
+    return excelCols(en).map(function (c) { return { c: c, v: list.filter(c.f).reduce(function (a, e) { return a + R.convertExpense(e); }, 0) }; }).filter(function (p) { return p.v > 0; });
+  }
+  function partsHtml(parts, total, base, sorted) {
+    if (sorted) parts = parts.slice().sort(function (a, b) { return b.v - a.v; });
+    var bar = total > 0 ? '<div class="day-stack">' + parts.map(function (p) { return '<i style="width:' + (p.v / total * 100) + "%;background:" + p.c.color + (p.c.k === "sprit" ? ";background-image:repeating-linear-gradient(135deg,transparent 0 4px,rgba(255,255,255,.28) 4px 7px)" : "") + '"></i>'; }).join("") + "</div>" : "";
+    return bar + '<div class="day-parts">' + parts.map(function (p, ix) {
+      return '<div class="day-part' + (sorted && ix === 0 && parts.length > 1 ? " top" : "") + '" style="--tc:' + p.c.color + '"><i style="background:' + p.c.color + '"></i><span class="grow">' + esc(tr(p.c.label)) + "</span><b>" + money(p.v, base) + '</b><small>' + Math.round(p.v / total * 100) + " %</small></div>";
+    }).join("") + "</div>";
+  }
+
+  // Monat oder Woche im Detail
+  function periodRange(p) {
+    if (p.type === "month") {
+      var d = new Date(p.key + "-01T12:00:00"); d.setMonth(d.getMonth() + 1); d.setDate(0);
+      return { from: p.key + "-01", to: window.tcISO(d) };
+    }
+    return { from: p.key, to: addDays(p.key, 6) };
+  }
+  function renderPeriod(s) {
+    var p = ui.period, en = isEn(), base = s.trip.baseCurrency, rg = periodRange(p), today = R.todayISO();
+    var list = s.expenses.filter(function (e) { return isExpense(e) && !e.prepaid && !e.reimbursed && e.date >= rg.from && e.date <= rg.to; });
+    var total = list.reduce(function (a, e) { return a + R.convertExpense(e); }, 0);
+    // Tage im Zeitraum, begrenzt auf Reisezeit und heute
+    var from = s.trip.startDate && s.trip.startDate > rg.from ? s.trip.startDate : rg.from;
+    var to = rg.to > today ? today : rg.to;
+    var nDays = to >= from ? daysBetween(from, to) + 1 : 0;
+    var avg = nDays ? total / nDays : 0;
+    var tripAvg = R.computeDerived("all", false).avgPerDay;
+    var title = p.type === "month" ? monthName(p.key) : (en ? "Week from " : "Woche ab ") + dDE(p.key, true);
+    var head = '<div class="day-head"><button class="board-btn day-nav" data-a="period-step" data-v="-1" aria-label="' + (en ? "Previous" : "Davor") + '">' + icon("back", 20) + "</button>" +
+      '<div class="grow"><div class="day-date">' + esc(title) + '</div><div class="day-total">' + money(total, base) + "</div>" +
+      '<div class="hint">' + (en ? "Ø " + money(avg, base) + " per day · " + nDays + " days" : "Ø " + money(avg, base) + " pro Tag · " + nDays + " Tage") +
+      (tripAvg > 0 && avg > 0 ? ' · <b style="color:' + (avg <= tripAvg ? "var(--good)" : "var(--bad)") + '">' + (avg <= tripAvg ? "▼ " : "▲ ") + Math.abs(Math.round((avg / tripAvg - 1) * 100)) + " % " + (en ? "vs. trip average" : "zum Reiseschnitt") + "</b>" : "") + "</div>" +
+      '</div><button class="board-btn day-nav fwd" data-a="period-step" data-v="1" aria-label="' + (en ? "Next" : "Danach") + '">' + icon("back", 20) + "</button></div>";
+    if (!list.length) return sheet(p.type === "month" ? (en ? "Month" : "Monat") : (en ? "Week" : "Woche"), head + '<div class="empty" style="padding:22px 8px"><p>' + (en ? "No expenses in this period." : "In diesem Zeitraum keine Ausgaben.") + "</p></div>");
+    // Mini-Diagramm: jeder Tag ein Balken (gestapelt), antippbar
+    var byDay = {};
+    list.forEach(function (e) { var d = byDay[e.date] || (byDay[e.date] = {}); d[e.category] = (d[e.category] || 0) + R.convertExpense(e); });
+    var dayKeys = [], dt = rg.from;
+    while (dt <= rg.to) { dayKeys.push(dt); dt = addDays(dt, 1); }
+    var maxD = Math.max.apply(null, dayKeys.map(function (k) { var c = byDay[k] || {}; return Object.keys(c).reduce(function (a, x) { return a + c[x]; }, 0); }).concat([1]));
+    var mini = '<div class="pd-chart' + (dayKeys.length > 10 ? " dense" : "") + '">' + dayKeys.map(function (k) {
+      var c = byDay[k] || {}, sum = Object.keys(c).reduce(function (a, x) { return a + c[x]; }, 0);
+      var segs = R.CATEGORIES.map(function (cat) { return c[cat.id] ? '<i style="flex:' + c[cat.id].toFixed(2) + " 0 0;background:" + R.catColor(cat.id) + '"></i>' : ""; }).join("");
+      return '<button class="pd-day' + (k > today ? " future" : "") + '" data-a="day-detail" data-v="' + k + '" aria-label="' + esc(dDE(k, true) + " " + money(sum, base)) + '">' +
+        '<span class="pd-bar" style="height:' + (sum ? Math.max(4, sum / maxD * 100) : 0) + '%">' + segs + "</span>" +
+        "<small>" + (p.type === "month" ? Number(k.slice(8, 10)) : esc(tr(WD[weekday(k)]))) + "</small></button>";
+    }).join("") + "</div>";
+    var top = list.slice().sort(function (a, b) { return R.convertExpense(b) - R.convertExpense(a); }).slice(0, 5);
+    var body = head + mini + '<p class="hint" style="margin:2px 2px 12px">' + (en ? "Tap a day for details." : "Tag antippen für Details.") + "</p>" +
+      (function () {
+        // Gleiche Rechnung wie in der Monatsliste: nach Kategorie (Transport inkl. Tank)
+        var byCat = {};
+        list.forEach(function (e) { byCat[e.category] = (byCat[e.category] || 0) + R.convertExpense(e); });
+        var top = Object.keys(byCat).sort(function (x, y) { return byCat[y] - byCat[x]; })[0];
+        if (!top) return "";
+        var fuel = top === "transport" ? list.filter(function (e) { return e.category === "transport" && e.sub === "Sprit"; }).reduce(function (x, e) { return x + R.convertExpense(e); }, 0) : 0;
+        return '<div class="top-note"><i style="background:' + R.catColor(top) + '"></i><span>' + (en ? "Most money went to " : "Am meisten ging für ") + "<b>" + esc(tr(R.catFor(top).label)) + "</b>" + (en ? "" : " drauf") + " — " + Math.round(byCat[top] / total * 100) + " %" +
+          (fuel > 0 ? (en ? " (fuel " : " (davon Tank ") + Math.round(fuel / total * 100) + " %)" : "") + "</span></div>";
+      })() +
+      partsHtml(partsOf(list, en), total, base, true) +
+      '<div class="nt-sec">' + (en ? "Biggest expenses" : "Größte Ausgaben") + "</div>" + '<div class="list">' + top.map(function (e) { return entryRow(e); }).join("") + "</div>";
+    return sheet(p.type === "month" ? (en ? "Month" : "Monat") : (en ? "Week" : "Woche"), body);
+  }
+
+  function renderDay(s) {
+    var date = ui.dayView, base = s.trip.baseCurrency, en = isEn();
+    var list = s.expenses.filter(function (e) { return isExpense(e) && e.date === date && !e.prepaid; });
+    var total = list.reduce(function (a, e) { return a + R.convertExpense(e); }, 0);
+    var parts = partsOf(list, en);
     var lim = dailyLimit(s);
     var head = '<div class="day-head"><button class="board-btn day-nav" data-a="day-step" data-v="-1" aria-label="' + (en ? "Previous day" : "Vortag") + '">' + icon("back", 20) + "</button>" +
       '<div class="grow"><div class="day-date">' + esc(tr(WD_LONG[weekday(date)])) + ", " + dDE(date, true) + '</div><div class="day-total">' + money(total, base) + "</div>" +
@@ -1696,6 +1764,8 @@
                  en: ["Shop pin even after a dead zone", "If you scan without internet, TripCash remembers the shop and looks it up automatically once you're back online. The map pin then sits right at the shop."] },
       { ic: "💲", de: ["Scanner: Dollar bleibt Dollar", "Ein verschwommenes „$“ wurde manchmal als „£“ gelesen und dann umgerechnet (314 $ → 754 $). In Neuseeland wechselt der Scanner jetzt nur noch bei eindeutigem Code (GBP, EUR …) die Währung. Auch „noel lee…“ wird als Noel Leeming erkannt."],
                  en: ["Scanner: dollars stay dollars", "A blurry “$” was sometimes read as “£” and then converted (314 $ → 754 $). In New Zealand the scanner now only switches currency on a clear code (GBP, EUR …). “noel lee…” is now recognised as Noel Leeming too."] },
+      { ic: "📅", de: ["Monate und Wochen antippen", "In der Statistik sind die Monats- und Wochenbalken nach Kategorie gefärbt, darunter steht, wofür am meisten draufging. Antippen zeigt den Monat: Tagesschnitt im Vergleich zur Reise, jeder Tag als Balken (antippbar), Aufteilung und die größten Ausgaben."],
+                 en: ["Tap months and weeks", "In the stats, month and week bars are coloured by category, with the biggest category below. Tap to open the month: daily average vs. the trip, every day as a bar (tappable), the split and the biggest expenses."] },
       { ic: "↩️", de: ["Du bleibst, wo du warst", "Nach Bearbeiten, Speichern oder Schließen (✕) bist du wieder genau an der Stelle — in der Liste, Übersicht, Statistik und auch im geöffneten Tag. Jeder Tab merkt sich seine Position; nochmal auf den Tab tippen springt nach oben."],
                  en: ["You stay where you were", "After editing, saving or closing (✕) you're back at exactly the same spot — in the list, overview, stats and the opened day. Each tab remembers its position; tap the tab again to jump to the top."] }
     ] },
@@ -2359,7 +2429,9 @@
   /* ---------------- Events (delegiert) ---------------- */
 
   function closeSheet() {
-    if (ui.sheet === "add") leaveAdd(); else { ui.sheet = null; qa = null; ui.sheetBack = null; }
+    if (ui.sheet === "add") leaveAdd();
+    else if (ui.sheet === "day" && ui.dayBack) { ui.sheet = "period"; pendingSheetScroll = ui.dayBack.scroll; ui.dayBack = null; }
+    else { ui.sheet = null; qa = null; ui.sheetBack = null; ui.dayBack = null; }
     importDraft = null; tripDraft = null; render();
   }
 
@@ -2513,7 +2585,21 @@
           (ev.userChoice || Promise.resolve({})).then(function (c) { if (c && c.outcome === "accepted") { R.setSetting("installed", true); askPersist(); } render(); });
         } else { ui.sheet = "install-help"; render(); }
         return;
-      case "day-detail": hideTip(); ui.dayView = el.getAttribute("data-v"); ui.sheet = "day"; render(); return;
+      case "day-detail": {
+        hideTip();
+        // Aus Monat/Woche heraus: ✕ am Tag führt zurück dorthin (an dieselbe Stelle)
+        var psb = appEl.querySelector(".sheet-body");
+        ui.dayBack = ui.sheet === "period" ? { scroll: psb ? psb.scrollTop : 0 } : null;
+        ui.dayView = el.getAttribute("data-v"); ui.sheet = "day"; render(); return;
+      }
+      case "period-month": case "period-week":
+        hideTip(); ui.period = { type: a === "period-month" ? "month" : "week", key: el.getAttribute("data-cat") }; ui.sheet = "period"; render(); return;
+      case "period-step": {
+        var pp = ui.period, st = +el.getAttribute("data-v");
+        if (pp.type === "month") { var md = new Date(pp.key + "-15T12:00:00"); md.setMonth(md.getMonth() + st); pp.key = window.tcISO(md).slice(0, 7); }
+        else pp.key = addDays(pp.key, 7 * st);
+        render(); return;
+      }
       case "day-step": ui.dayView = addDays(ui.dayView, +el.getAttribute("data-v")); render(); return;
       case "day-add": { var dd = ui.dayView; openAdd("expense"); qa.date = dd; qa.details = true; render(); return; }
       case "install-later": R.setSetting("installLater", Date.now()); render(); return;

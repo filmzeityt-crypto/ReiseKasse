@@ -141,9 +141,13 @@
     return items.map(function (i) {
       var tag = action ? "button" : "div";
       return "<" + tag + ' class="hbar" style="width:100%;border:none;background:none;color:inherit;text-align:left;padding:6px 0"' + (action ? ' data-a="' + action + '" data-cat="' + i.id + '"' : "") + ">" +
-        '<span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + k.esc(i.label) + "</span>" +
-        '<span class="trk"><i style="width:' + Math.max(1.5, i.v / max * 100) + "%;background:" + colorFn(i) + '"></i></span>' +
-        "<b>" + valueFmt(i) + "</b></" + tag + ">";
+        '<span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0">' + k.esc(i.label) +
+          (i.top ? '<span class="hb-top"><i style="background:' + i.top.color + '"></i>' + k.esc(i.top.label) + "</span>" : "") + "</span>" +
+        (i.segs ? '<span class="trk"><span class="trk-stack" style="width:' + Math.max(1.5, i.v / max * 100) + '%">' + i.segs.map(function (sg) {
+            return '<i style="flex:' + sg.v.toFixed(2) + " 0 0;background:" + sg.color + '"></i>';
+          }).join("") + "</span></span>"
+          : '<span class="trk"><i style="width:' + Math.max(1.5, i.v / max * 100) + "%;background:" + colorFn(i) + '"></i></span>') +
+        "<b>" + valueFmt(i) + (action ? ' <span class="hb-go">›</span>' : "") + "</b></" + tag + ">";
     }).join("");
   }
 
@@ -265,18 +269,34 @@
       weeks[monday] = (weeks[monday] || 0) + x.v;
     });
     var wkKeys = Object.keys(weeks).sort();
-    var months = {};
-    days.forEach(function (x) { var m = x.date.slice(0, 7); months[m] = (months[m] || 0) + x.v; });
+    var months = {}, monthCats = {}, weekCats = {};
+    days.forEach(function (x) {
+      var m = x.date.slice(0, 7); months[m] = (months[m] || 0) + x.v;
+      var mc = monthCats[m] || (monthCats[m] = {});
+      Object.keys(x.cats || {}).forEach(function (c) { mc[c] = (mc[c] || 0) + x.cats[c]; });
+      var dd = new Date(x.date + "T12:00:00"); dd.setDate(dd.getDate() - (k.weekday(x.date) + 6) % 7);
+      var w = window.tcISO(dd), wc = weekCats[w] || (weekCats[w] = {});
+      Object.keys(x.cats || {}).forEach(function (c) { wc[c] = (wc[c] || 0) + x.cats[c]; });
+    });
+    function topOf(cats) {
+      var R2 = window.Reisekasse, best = null, sum = 0;
+      Object.keys(cats).forEach(function (c) { sum += cats[c]; if (!best || cats[c] > cats[best]) best = c; });
+      return best ? { color: R2.catColor(best), label: R2.catFor(best).label + " " + Math.round(cats[best] / sum * 100) + " %" } : null;
+    }
+    function segsOf(cats) {
+      return window.Reisekasse.CATEGORIES.map(function (c) { return { v: cats[c.id] || 0, color: window.Reisekasse.catColor(c.id) }; }).filter(function (x) { return x.v > 0; });
+    }
     var moKeys = Object.keys(months).sort();
     if (wkKeys.length > 16 && moKeys.length >= 2) {
       var moMax = Math.max.apply(null, moKeys.map(function (x) { return months[x]; }));
-      html += section("Pro Monat", hbars(moKeys.map(function (x) { return { id: x, label: k.monthName(x), v: months[x] }; }),
-        function (i) { return i.v === moMax ? "var(--signal)" : "var(--bar)"; }, function (i) { return k.money(i.v); }) +
-        '<p class="hint" style="margin-top:6px">Ohne Vorab-Kosten. Angefangene Monate zählen nur bis heute.</p>');
+      html += section("Pro Monat", hbars(moKeys.map(function (x) { return { id: x, label: k.monthName(x), v: months[x], segs: segsOf(monthCats[x] || {}), top: topOf(monthCats[x] || {}) }; }),
+        function (i) { return i.v === moMax ? "var(--signal)" : "var(--bar)"; }, function (i) { return k.money(i.v); }, "period-month") +
+        '<p class="hint" style="margin-top:6px">Ohne Vorab-Kosten. <b>Monat antippen</b> für Details.</p>');
     } else if (wkKeys.length >= 2) {
       var wkMax = Math.max.apply(null, wkKeys.map(function (x) { return weeks[x]; }));
-      html += section("Pro Woche", hbars(wkKeys.map(function (x) { return { id: x, label: "ab " + k.dDE(x), v: weeks[x] }; }),
-        function (i) { return i.v === wkMax ? "var(--signal)" : "var(--bar)"; }, function (i) { return k.money(i.v); }));
+      html += section("Pro Woche", hbars(wkKeys.map(function (x) { return { id: x, label: "ab " + k.dDE(x), v: weeks[x], segs: segsOf(weekCats[x] || {}), top: topOf(weekCats[x] || {}) }; }),
+        function (i) { return i.v === wkMax ? "var(--signal)" : "var(--bar)"; }, function (i) { return k.money(i.v); }, "period-week") +
+        '<p class="hint" style="margin-top:6px"><b>Woche antippen</b> für Details.</p>');
     }
 
     // ---- Wochentage (Durchschnitt je Wochentag, Mo zuerst)
