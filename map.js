@@ -101,14 +101,16 @@
     var t = " " + normPlace(text).replace(/[^a-z0-9' -]/g, " ").replace(/\s+/g, " ") + " ";
     if (places[t.trim()]) return hit(t.trim());
     var tm = t.replace(/ mt /g, " mount ");
+    var found = null;
     for (var i = 0; i < placeKeys.length; i++) {
       var k = placeKeys[i];
-      if (t.indexOf(" " + k + " ") !== -1 || tm.indexOf(" " + k + " ") !== -1) return hit(k);
+      if (t.indexOf(" " + k + " ") !== -1 || tm.indexOf(" " + k + " ") !== -1) { found = k; break; }
     }
-    // Stadtteil → Stadt
+    // Stadtteil → Stadt ("Mt Roskill, Auckland" bleibt "Mt Roskill, Auckland", nicht nur "Auckland")
     for (var s = 0; s < SUB_LIST.length; s++) {
-      if (t.indexOf(" " + SUB_LIST[s][0] + " ") !== -1) return hit(SUB_LIST[s][1], SUB_LIST[s][0]);
+      if (t.indexOf(" " + SUB_LIST[s][0] + " ") !== -1 && (!found || found === SUB_LIST[s][1])) return hit(SUB_LIST[s][1], SUB_LIST[s][0]);
     }
+    if (found) return hit(found);
     // Lesefehler: Wort(e) mit höchstens 1 (ab 8 Buchstaben 2) falschen Zeichen
     var words = t.trim().split(" ");
     for (var b = 0; b < BIG.length; b++) {
