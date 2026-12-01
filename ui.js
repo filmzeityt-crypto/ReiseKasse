@@ -8,7 +8,7 @@
   "use strict";
   var R = window.Reisekasse;
   var appEl = document.getElementById("app");
-  var APP_VERSION = "66";
+  var APP_VERSION = "67";
 
   var ui = {
     view: "home",        // "home" | "trip"
@@ -252,7 +252,7 @@
     80: ["🌦️", "Schauer", "Showers"], 81: ["🌧️", "Kräftige Schauer", "Heavy showers"], 82: ["⛈️", "Heftige Schauer", "Violent showers"], 85: ["🌨️", "Schneeschauer", "Snow showers"], 86: ["🌨️", "Schneeschauer", "Snow showers"],
     95: ["⛈️", "Gewitter", "Thunderstorm"], 96: ["⛈️", "Gewitter mit Hagel", "Thunderstorm, hail"], 99: ["⛈️", "Gewitter mit Hagel", "Thunderstorm, hail"] };
   function wxOf(code) { return WX[code] || ["🌡️", "Wetter", "Weather"]; }
-  function kmBetween(a, b) {
+  function nzKm(a, b) {
     var r = Math.PI / 180, dLa = (b[0] - a[0]) * r, dLo = (b[1] - a[1]) * r;
     var h = Math.sin(dLa / 2) * Math.sin(dLa / 2) + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dLo / 2) * Math.sin(dLo / 2);
     return 12742 * Math.asin(Math.sqrt(h));
@@ -276,39 +276,80 @@
       });
     });
   }
+  // Mehrere Adressen nacheinander probieren (Zeitlimit je Versuch); Fehler mit Grund sammeln
+  function fetchJsonAny(urls, ms) {
+    var errs = [];
+    function one(i) {
+      if (i >= urls.length) { var e = new Error("net"); e.detail = errs.join(" · "); throw e; }
+      var ctl = typeof AbortController !== "undefined" ? new AbortController() : null, timer = ctl ? setTimeout(function () { ctl.abort(); }, ms || 30000) : null;
+      var host = urls[i].replace(/^https:\/\/([^/]+).*/, "$1");
+      return fetch(urls[i], ctl ? { signal: ctl.signal } : {}).then(function (r) {
+        if (timer) clearTimeout(timer);
+        return r.text().then(function (t) {
+          var j = null; try { j = JSON.parse(t); } catch (x) {}
+          if (!r.ok || !j) throw new Error(host + ": HTTP " + r.status + (j && j.reason ? " " + j.reason : (!r.ok ? "" : " (keine Daten)")));
+          return j;
+        });
+      }).catch(function (err) {
+        if (timer) clearTimeout(timer);
+        var m = err && err.name === "AbortError" ? host + ": Zeitüberschreitung" : (err && /HTTP/.test(err.message) ? err.message : host + ": " + ((err && err.message) || "Fehler"));
+        errs.push(m);
+        return one(i + 1);
+      });
+    }
+    return Promise.resolve().then(function () { return one(0); });
+  }
+  function spotOk(sp) { return sp && isFinite(sp.lat) && isFinite(sp.lng) && Math.abs(sp.lat) <= 90 && Math.abs(sp.lng) <= 180; }
+  function nzFail(k, err) {
+    ui.nzBusy = null;
+    ui.nzErr = { k: k, m: err && err.message === "nospot" ? "nospot" : (navigator.onLine === false ? "offline" : "server"), d: (err && (err.detail || (err.message !== "nospot" && err.message))) || "" };
+    render();
+  }
+  function nzErrHtml(k, okTxtDe, okTxtEn) {
+    var en = isEn(), e = ui.nzErr && ui.nzErr.k === k ? ui.nzErr : null;
+    if (!e) return "";
+    var t = e.m === "nospot" ? (en ? "No location yet — allow GPS or add an entry with a place." : "Noch kein Ort — GPS erlauben oder einen Eintrag mit Ort anlegen.")
+      : e.m === "offline" ? (en ? "No internet right now. " + okTxtEn : "Gerade kein Internet. " + okTxtDe)
+      : (en ? "The service didn't answer — try again in a moment. " : "Der Dienst hat nicht geantwortet — gleich nochmal versuchen. ") + (en ? okTxtEn : okTxtDe);
+    return '<p class="hint nz-err">' + esc(t) + (e.d ? '<small class="nz-errd">' + esc(e.d) + "</small>" : "") + "</p>";
+  }
   function nzWeatherLoad(s, useGps) {
     ui.nzBusy = "wx"; render();
     nzSpot(s, useGps).then(function (sp) {
-      if (!sp) throw new Error("nospot");
-      var url = "https://api.open-meteo.com/v1/forecast?latitude=" + sp.lat + "&longitude=" + sp.lng +
-        "&current=temperature_2m,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,uv_index_max,sunrise,sunset&timezone=auto&forecast_days=7";
-      return fetch(url).then(function (r) { if (!r.ok) throw new Error("http"); return r.json(); }).then(function (j) {
+      if (!spotOk(sp)) throw new Error("nospot");
+      var ll = "latitude=" + (+sp.lat).toFixed(3) + "&longitude=" + (+sp.lng).toFixed(3);
+      var full = "https://api.open-meteo.com/v1/forecast?" + ll + "&current=temperature_2m,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,uv_index_max,sunrise,sunset&timezone=auto&forecast_days=7";
+      var lite = "https://api.open-meteo.com/v1/forecast?" + ll + "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum&timezone=Pacific%2FAuckland&forecast_days=7";
+      return fetchJsonAny([full, lite], 25000).then(function (j) {
+        if (!j.daily || !j.daily.time) { var e = new Error("net"); e.detail = "open-meteo: keine Tagesdaten"; throw e; }
         nzCacheSet("wx", { at: Date.now(), spot: sp, cur: j.current || null, daily: j.daily });
       });
-    }).then(function () { ui.nzBusy = null; ui.nzErr = null; render(); }, function (err) {
-      ui.nzBusy = null; ui.nzErr = { k: "wx", m: err && err.message === "nospot" ? "nospot" : "net" }; render();
-    });
+    }).then(function () { ui.nzBusy = null; ui.nzErr = null; render(); }, function (err) { nzFail("wx", err); });
   }
   function nzCampsLoad(s, useGps) {
     ui.nzBusy = "camp"; render();
     nzSpot(s, useGps).then(function (sp) {
-      if (!sp) throw new Error("nospot");
-      var q = '[out:json][timeout:25];nwr["tourism"~"^(camp_site|caravan_site|alpine_hut|wilderness_hut)$"](around:40000,' + sp.lat + "," + sp.lng + ");out center tags 120;";
-      return fetch("https://overpass-api.de/api/interpreter", { method: "POST", body: "data=" + encodeURIComponent(q), headers: { "Content-Type": "application/x-www-form-urlencoded" } })
-        .then(function (r) { if (!r.ok) throw new Error("http"); return r.json(); }).then(function (j) {
+      if (!spotOk(sp)) throw new Error("nospot");
+      // Campingplätze, Hütten + Gratis-Stellplätze (in NZ oft als Parkplatz mit motorhome=yes oder camping=yes eingetragen)
+      var ar = "(around:100000," + sp.lat + "," + sp.lng + ")";
+      var q = '[out:json][timeout:60];(nwr["tourism"~"^(camp_site|caravan_site|alpine_hut|wilderness_hut)$"]' + ar + ';nwr["amenity"="parking"]["motorhome"~"^(yes|designated)$"]' + ar +
+        ';nwr["camping"~"^(yes|designated|permissive)$"]' + ar + ';nwr["amenity"="parking"]["caravans"~"^(yes|designated)$"]' + ar + ";);out center tags 900;";
+      var qs = "?data=" + encodeURIComponent(q);
+      return fetchJsonAny(["https://overpass-api.de/api/interpreter" + qs, "https://overpass.private.coffee/api/interpreter" + qs, "https://overpass.kumi.systems/api/interpreter" + qs], 45000).then(function (j) {
           var list = (j.elements || []).map(function (el) {
             var t = el.tags || {}, lat = el.lat != null ? el.lat : el.center && el.center.lat, lng = el.lon != null ? el.lon : el.center && el.center.lon;
             if (lat == null) return null;
             var op = (t.operator || "") + " " + (t["operator:short"] || "");
-            return { name: t.name || "", type: t.tourism, doc: /department of conservation|\bdoc\b/i.test(op), fee: t.fee || "", charge: t.charge || "",
-              free: t.fee === "no", toilets: t.toilets || "", water: t.drinking_water || "", showers: t.shower || "", dogs: t.dog || "", sites: t.capacity || "",
-              lat: +(+lat).toFixed(5), lng: +(+lng).toFixed(5), km: Math.round(kmBetween([sp.lat, sp.lng], [lat, lng]) * 10) / 10, web: t.website || t["contact:website"] || "" };
-          }).filter(function (x) { return x && (x.name || x.doc); }).sort(function (a, b) { return a.km - b.km; }).slice(0, 60);
+            var type = t.tourism && /^(camp_site|caravan_site|alpine_hut|wilderness_hut)$/.test(t.tourism) ? t.tourism : "freedom";
+            return { name: t.name || "", type: type, doc: /department of conservation|\bdoc\b/i.test(op), fee: t.fee || "", charge: t.charge || "",
+              free: t.fee === "no" || (type === "freedom" && t.fee !== "yes"), sc: t.self_contained || t["motorhome:self_contained"] || "", toilets: t.toilets || "", water: t.drinking_water || "", showers: t.shower || "", dogs: t.dog || "", sites: t.capacity || "",
+              lat: +(+lat).toFixed(5), lng: +(+lng).toFixed(5), km: Math.round(nzKm([sp.lat, sp.lng], [lat, lng]) * 10) / 10, web: t.website || t["contact:website"] || "" };
+          }).filter(Boolean).sort(function (a, b) { return a.km - b.km; });
+          // gleiche Stelle doppelt (Platz + Parkplatz) → einmal
+          var seenP = {}; list = list.filter(function (x) { var k = x.lat.toFixed(3) + "," + x.lng.toFixed(3) + (x.name ? "|" + x.name.toLowerCase() : ""); if (seenP[k]) return false; seenP[k] = 1; return true; }).slice(0, 300);
           nzCacheSet("camp", { at: Date.now(), spot: sp, list: list });
         });
-    }).then(function () { ui.nzBusy = null; ui.nzErr = null; render(); }, function (err) {
-      ui.nzBusy = null; ui.nzErr = { k: "camp", m: err && err.message === "nospot" ? "nospot" : "net" }; render();
-    });
+    }).then(function () { ui.nzBusy = null; ui.nzErr = null; render(); }, function (err) { nzFail("camp", err); });
   }
   function agoTxt(ts) {
     var en = isEn(), m = Math.round((Date.now() - ts) / 60000);
@@ -337,37 +378,63 @@
       if (d.sunset && d.sunset[0]) tips.push((en ? "Sunset today " : "Sonnenuntergang heute ") + d.sunset[0].slice(11, 16));
       if (tips.length) body += '<div class="wx-tips">' + tips.map(function (t) { return "<p>" + esc(t) + "</p>"; }).join("") + "</div>";
       body += '<p class="hint wx-meta">' + (en ? "As of " : "Stand ") + agoTxt(c.at) + ' · Open-Meteo · <button class="linkbtn" data-a="nz-wx" data-v="last">' + (en ? "use last entry instead" : "lieber letzten Eintrag nehmen") + "</button></p>";
+      body += '<p class="hint">' + (en ? "A forecast, not a guarantee — before hikes, passes or with storms check the official warnings at MetService."
+        : "Eine Vorhersage, keine Garantie — vor Wanderungen, Pässen oder bei Unwetter die offiziellen Warnungen bei MetService checken.") + ' <a href="https://www.metservice.com/warnings/home" target="_blank" rel="noopener">MetService ↗</a></p>';
     } else {
       body += '<div class="nz-empty"><p>' + (en ? "7-day forecast for where you are — needs internet once, then stays readable offline." : "7-Tage-Vorhersage für deinen Ort — braucht einmal Internet, bleibt danach offline lesbar.") + '</p><button class="btn sm" data-a="nz-wx" data-v="gps">' + (busy ? "…" : "🌦️ " + (en ? "Load weather" : "Wetter laden")) + "</button></div>";
     }
-    if (err) body += '<p class="hint nz-err">' + (err === "nospot" ? (en ? "No location yet — allow GPS or add an entry with a place." : "Noch kein Ort — GPS erlauben oder einen Eintrag mit Ort anlegen.") : (en ? "No connection — showing the last saved forecast." : "Keine Verbindung — es bleibt die zuletzt geladene Vorhersage.")) + "</p>";
+    if (err) body += nzErrHtml("wx", c ? "Die zuletzt geladene Vorhersage bleibt." : "", c ? "The last saved forecast stays." : "");
     return '<div class="sec">' + head + body + "</div>";
+  }
+  var NZ_CTYPE = { camp_site: ["🏕️", "Campingplatz", "Campsite"], caravan_site: ["🚐", "Stellplatz", "Campervan site"], alpine_hut: ["🛖", "Hütte", "Hut"], wilderness_hut: ["🛖", "Hütte", "Hut"], freedom: ["🅿️", "Freedom-Stellplatz", "Freedom camping spot"] };
+  function nzCampFiltered(c, f) { return c.list.filter(function (x) { return f === "all" || (f === "doc" && x.doc) || (f === "free" && x.free) || (f === "hut" && /hut/.test(x.type)); }); }
+  function mountCampMap() {
+    var el = document.getElementById("nz-camp-map"), c = nzCache().camp;
+    if (!el || !c || !c.list || !window.TripCashMap || !window.TripCashMap.mountPoints) return;
+    var en = isEn(), list = nzCampFiltered(c, ui.nzCampF || "all");
+    var key = (ui.nzCampF || "all") + "|" + c.at;
+    if (el.getAttribute("data-k") === key && el.querySelector(".leaflet-container, .leaflet-pane")) return;
+    el.setAttribute("data-k", key);
+    window.TripCashMap.mountPoints("camps", el, { center: { lat: c.spot.lat, lng: c.spot.lng, label: c.spot.label },
+      points: list.map(function (x) {
+        var ty = NZ_CTYPE[x.type] || NZ_CTYPE.camp_site;
+        var bits = [en ? ty[2] : ty[1]];
+        if (x.doc) bits.push("DOC");
+        if (x.free) bits.push(en ? "free" : "gratis"); else if (x.charge) bits.push(x.charge); else if (x.fee === "yes") bits.push(en ? "paid" : "kostet");
+        if (x.sc === "yes") bits.push(en ? "self-contained only" : "nur self-contained");
+        return { lat: x.lat, lng: x.lng, emoji: ty[0], cls: x.free ? "free" : x.doc ? "doc" : "",
+          html: '<b translate="no">' + esc(x.name || (en ? ty[2] : ty[1])) + "</b><br>" + esc(bits.join(" · ")) + "<br>" + String(x.km).replace(".", en ? "." : ",") + ' km · <a href="https://www.google.com/maps/search/?api=1&query=' + x.lat + "," + x.lng + '" target="_blank" rel="noopener">Google Maps ↗</a>' };
+      }) }).catch(function () {});
   }
   function nzCampsHtml() {
     var en = isEn(), c = nzCache().camp, busy = ui.nzBusy === "camp", err = ui.nzErr && ui.nzErr.k === "camp" ? ui.nzErr.m : null, f = ui.nzCampF || "all";
     var head = '<div class="sec-head"><h2 class="sec-title">' + (en ? "Campsites & huts nearby" : "Campingplätze & Hütten in der Nähe") + "</h2>" + (c ? '<button class="sec-link" data-a="nz-camp" data-v="gps">' + (busy ? "…" : (en ? "Update" : "Aktualisieren")) + "</button>" : "") + "</div>";
     var body = "";
     if (c && c.list) {
-      var TYPE = { camp_site: ["🏕️", "Campingplatz", "Campsite"], caravan_site: ["🚐", "Stellplatz", "Campervan site"], alpine_hut: ["🛖", "Hütte", "Hut"], wilderness_hut: ["🛖", "Hütte", "Hut"] };
+      var TYPE = NZ_CTYPE;
       var chips = [["all", en ? "All" : "Alle"], ["doc", "DOC"], ["free", en ? "Free" : "Gratis"], ["hut", en ? "Huts" : "Hütten"]];
       body += '<div class="chips nz-chips">' + chips.map(function (x) { return '<button class="chip' + (f === x[0] ? " on" : "") + '" data-a="nz-campf" data-v="' + x[0] + '">' + esc(x[1]) + "</button>"; }).join("") + "</div>";
-      var list = c.list.filter(function (x) { return f === "all" || (f === "doc" && x.doc) || (f === "free" && x.free) || (f === "hut" && /hut/.test(x.type)); });
+      var list = nzCampFiltered(c, f);
+      body += '<div id="nz-camp-map" class="nz-map"></div><p class="hint" style="margin:4px 2px 10px">' + (en ? "🟢 free · 🔵 DOC · tap a spot for details" : "🟢 gratis · 🔵 DOC · Punkt antippen für Details") + "</p>";
       var lim = ui.nzCampAll ? list.length : 12;
       body += list.length ? '<div class="group">' + list.slice(0, lim).map(function (x) {
         var ty = TYPE[x.type] || TYPE.camp_site, bits = [];
         if (x.doc) bits.push("DOC");
         bits.push(x.free ? (en ? "free" : "gratis") : x.charge ? esc(x.charge) : x.fee === "yes" ? (en ? "paid" : "kostet") : "");
+        if (x.sc === "yes") bits.push(en ? "self-contained only" : "nur self-contained");
         if (x.toilets === "yes") bits.push("🚻"); if (x.water === "yes") bits.push("💧"); if (x.showers === "yes" || x.showers === "hot") bits.push("🚿"); if (x.dogs === "no") bits.push(en ? "no dogs" : "keine Hunde");
         return '<a class="item" href="https://www.google.com/maps/search/?api=1&query=' + x.lat + "," + x.lng + '" target="_blank" rel="noopener"><span class="ic">' + ty[0] + '</span><span class="grow" translate="no">' + esc(x.name || (en ? ty[2] : ty[1])) +
-          "<small>" + esc(en ? ty[2] : ty[1]) + bits.filter(Boolean).map(function (b) { return " · " + b; }).join("") + '</small></span><span class="nz-go">' + String(x.km).replace(".", en ? "." : ",") + " km ↗</span></a>";
-      }).join("") + "</div>" : '<p class="hint">' + (en ? "Nothing in this filter within 40 km." : "Nichts mit diesem Filter im Umkreis von 40 km.") + "</p>";
+          "<small>" + (x.name ? esc(en ? ty[2] : ty[1]) : (en ? "no name" : "ohne Namen")) + bits.filter(Boolean).map(function (b) { return " · " + b; }).join("") + '</small></span><span class="nz-go">' + String(x.km).replace(".", en ? "." : ",") + " km ↗</span></a>";
+      }).join("") + "</div>" : '<p class="hint">' + (en ? "Nothing in this filter within 100 km." : "Nichts mit diesem Filter im Umkreis von 100 km.") + "</p>";
       if (list.length > lim) body += '<button class="btn ghost sm" data-a="nz-campall" style="margin-top:8px">' + (en ? "Show all " + list.length : "Alle " + list.length + " zeigen") + "</button>";
       body += '<p class="hint wx-meta">' + (en ? "Around " : "Rund um ") + '<span translate="no">' + esc(c.spot.label) + "</span> · " + agoTxt(c.at) + ' · OpenStreetMap · <button class="linkbtn" data-a="nz-camp" data-v="last">' + (en ? "use last entry instead" : "lieber letzten Eintrag nehmen") + "</button></p>";
-      body += '<p class="hint">' + (en ? "Check the official DOC page or CamperMate before you go — rules and fees change." : "Vor der Fahrt kurz bei DOC oder CamperMate gegenchecken — Regeln und Preise ändern sich.") + "</p>";
+      body += '<p class="hint">' + (en ? "The spots come from OpenStreetMap — not every free spot is in there. CamperMate or WikiCamps often know more. Check rules and fees there before you go."
+        : "Die Plätze kommen aus OpenStreetMap — da ist nicht jeder Gratis-Platz drin. CamperMate oder WikiCamps kennen oft mehr. Regeln und Preise vor der Fahrt dort checken.") +
+        ' <a href="https://campermate.com" target="_blank" rel="noopener">CamperMate ↗</a> · <a href="https://wikicamps.co.nz" target="_blank" rel="noopener">WikiCamps ↗</a></p>';
     } else {
-      body += '<div class="nz-empty"><p>' + (en ? "DOC campsites, freedom camping spots and huts within 40 km — loaded once, then saved offline for the road." : "DOC-Campingplätze, Stellplätze und Hütten im Umkreis von 40 km — einmal laden, dann offline dabei.") + '</p><button class="btn sm" data-a="nz-camp" data-v="gps">' + (busy ? "…" : "🏕️ " + (en ? "Find campsites" : "Plätze suchen")) + "</button></div>";
+      body += '<div class="nz-empty"><p>' + (en ? "DOC campsites, freedom camping spots and huts within 100 km — loaded once, then saved offline for the road." : "DOC-Campingplätze, Stellplätze und Hütten im Umkreis von 100 km — einmal laden, dann offline dabei.") + '</p><button class="btn sm" data-a="nz-camp" data-v="gps">' + (busy ? "…" : "🏕️ " + (en ? "Find campsites" : "Plätze suchen")) + "</button></div>";
     }
-    if (err) body += '<p class="hint nz-err">' + (err === "nospot" ? (en ? "No location yet — allow GPS or add an entry with a place." : "Noch kein Ort — GPS erlauben oder einen Eintrag mit Ort anlegen.") : (en ? "No connection — try again when you have internet." : "Keine Verbindung — mit Internet nochmal versuchen.")) + "</p>";
+    if (err) body += nzErrHtml("camp", c ? "Die gespeicherte Liste bleibt." : "", c ? "The saved list stays." : "");
     return '<div class="sec">' + head + body + "</div>";
   }
   function renderNZ(s) {
@@ -392,14 +459,13 @@
       var key = e.place || (e.geo || []).join(",");
       if (seen[key]) return; seen[key] = true; recent.push(e);
     });
-    html += nzWeatherHtml() + nzCampsHtml();
+    html += (payCard(s) || '<button class="notice pay-card" data-a="pay-open"><span class="inst-ic">💼</span><div class="grow"><b>' + (en ? "Work & pay" : "Arbeit & Lohn") + '</b><span class="hint">' + (en ? "Log your pay — see earnings per job and your tax refund estimate." : "Lohn eintragen — Verdienst pro Job und Steuer-Rückerstattung im Blick.") + "</span></div></button>") + nzWeatherHtml() + nzCampsHtml();
     if (recent.length) html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">' + (en ? "Your recent places" : "Deine letzten Orte") + '</h2></div><div class="group">' + recent.map(function (e) {
       return '<a class="item" href="' + esc(gmapsUrl(e)) + '" target="_blank" rel="noopener"><span class="ic">' + icon("pin", 18) + '</span><span class="grow" translate="no">' + esc(e.place || e.note || "") + "<small>" + esc(dDE(e.date, true)) + (e.note && e.place ? " · " + esc(e.note) : "") + '</small></span><span class="nz-go">Google Maps ↗</span></a>';
     }).join("") + "</div></div>";
     html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">' + (en ? "Coming next" : "Kommt als Nächstes") + '</h2></div><div class="group">' +
-      [["💼", en ? "Wages & timesheet, tax refund overview" : "Lohn & Stundenzettel, Steuer-Rückerstattung im Blick", "v66"],
-       ["🏦", en ? "Import your ASB statement (CSV)" : "ASB-Kontoauszug (CSV) einlesen", "v67"],
-       ["🖼️", en ? "Trip poster & PDF to share" : "Reise-Poster & PDF zum Teilen", "v68"]].map(function (x) {
+      [["🏦", en ? "Import your ASB statement (CSV)" : "ASB-Kontoauszug (CSV) einlesen", "v68"],
+       ["🖼️", en ? "Trip poster & PDF to share" : "Reise-Poster & PDF zum Teilen", "v69"]].map(function (x) {
         return '<div class="item"><span class="ic">' + x[0] + '</span><span class="grow">' + esc(x[1]) + '</span><span class="nz-soon">' + x[2] + "</span></div>";
       }).join("") + "</div></div>";
     // Schnellstart (optional, eingeklappt) — die Apps hat er meist schon auf dem Startbildschirm
@@ -470,6 +536,7 @@
 
   function afterRender() {
     mountMaps();
+    if (ui.tab === "nz" && !ui.sheet) mountCampMap();
     if (ui.sheet === "add") loadThumbs();
     if (ui.sheet === "gallery") loadGallery();
     if (ui.photoView) {
@@ -629,7 +696,7 @@
         '<label class="btn ghost">' + icon("table", 20) + " Aus Excel importieren" + excelInput("current") + "</label>" +
         '<button class="btn ghost" data-a="map-open">' + icon("pin", 20) + " Karte ansehen</button></div></div>";
     }
-    var html = quickActions() + installCard() + backupCard() + kmCard(s);
+    var html = quickActions() + installCard() + backupCard() + kmCard(s) + payCard(s);
     var today = R.todayISO();
 
     // Bargeld
@@ -792,6 +859,7 @@
       '<button class="item" data-a="toggle-nz"><span class="ic">🥝</span><span class="grow" translate="no">YourTripNZ<small>' + (isEn() ? "NZ mode: your NZ apps, places in Google Maps — off = plain TripCash" : "Neuseeland-Modus: deine NZ-Apps, Orte in Google Maps — aus = normales TripCash") + '</small></span><span class="switch' + (nzOn() ? " on" : "") + '" role="switch" aria-checked="' + nzOn() + '"></span></button>' +
       '<button class="item" data-a="toggle-km"><span class="ic">' + icon("gauge", 18) + '</span><span class="grow">Kilometerstand (Auto)<small>Täglich den Tacho eintragen — gefahrene km, Ø pro Tag, Sprit pro km</small></span><span class="switch' + (kmOn() ? " on" : "") + '" role="switch" aria-checked="' + kmOn() + '"></span></button>' +
       (kmOn() ? item("km", "gauge", "Kilometer", R.odoList().length ? R.odoList().length + " Einträge" : "Noch keine Einträge") : "") +
+      item("pay-open", "wallet", isEn() ? "Work & pay" : "Arbeit & Lohn", R.payList().length ? R.payList().length + (isEn() ? " payments" : " Zahlungen") : (isEn() ? "Pay, timesheet, tax refund" : "Lohn, Stunden, Steuer-Rückerstattung")) +
       item("converter", "swap", "Währungsrechner", esc(R.rateStatusText())) + "</div></div>";
     html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">Teilen</h2></div><div class="group">' +
       item("share-image", "image", "Reise in Zahlen als Bild", "Für Instagram, WhatsApp oder die Familie") + "</div></div>";
@@ -866,6 +934,8 @@
       case "favorites": return renderFavorites();
       case "news": return renderNews();
       case "nzguide": return renderNZGuide();
+      case "pay": return renderPay(s);
+      case "payedit": return renderPayEdit(s);
       case "survey": return renderSurvey();
       case "notifs": return renderNotifs(s);
       case "install-help": return renderInstallHelp();
@@ -2700,6 +2770,18 @@
   /* ----- Was ist neu? (einmal nach jedem Update) ----- */
   // Neueste Version oben. Texte direkt zweisprachig, "todo" = was der Nutzer selbst tun sollte.
   var NEWS = [
+    { v: "67", date: "2026-12-04", items: [
+      { ic: "💼", de: ["Arbeit & Lohn", "Deine Lohnzahlungen pro Job — DCF, Prokiwi, Pieters, Terrakiwi: verdient gegen ausgegeben (deine Bilanz), Lohn pro Woche als Balken, beste Woche, Ø pro Woche. Unter Mehr → Arbeit & Lohn, im NZ-Tab und auf der Übersicht."],
+                 en: ["Work & pay", "Your pay per job — DCF, Prokiwi, Pieters, Terrakiwi: earned vs. spent (your balance), pay per week as bars, best week, Ø per week. Under More → Work & pay, in the NZ tab and on the overview."] },
+      { ic: "📥", todo: true, de: ["Lohn aus deiner Excel holen", "Deine Spalte „Einnahmen / Wo / Zeitraum“ wird jetzt mit importiert (34 Zahlungen), Rückzahlungen von Freunden auch. Excel einfach nochmal in die Reise importieren — Ausgaben werden nicht doppelt angelegt."],
+                 en: ["Get your pay from Excel", "Your “Einnahmen / Wo / Zeitraum” column is now imported too (34 payments), money paid back by friends as well. Just import the Excel into your trip again — expenses won't be duplicated."] },
+      { ic: "🗺️", de: ["Campingplätze auf der Karte, 100 km", "Alle Plätze bis 100 km jetzt auch auf einer Karte (🟢 gratis, 🔵 DOC). Neu dabei: Freedom-Stellplätze und Plätze ohne Namen — da fehlten z. B. bei Greymouth einige. Einmal „Aktualisieren“ tippen."],
+                 en: ["Campsites on a map, 100 km", "All spots up to 100 km now on a map too (🟢 free, 🔵 DOC). New: freedom camping spots and unnamed sites — some were missing e.g. around Greymouth. Tap “Update” once."] },
+      { ic: "🔧", de: ["Wetter & Plätze laden zuverlässiger", "Klappt ein Dienst nicht, probiert TripCash automatisch Ersatz-Server. Und statt „kein Internet“ steht jetzt der echte Grund da — falls es nochmal hakt, bitte Screenshot schicken."],
+                 en: ["Weather & campsites load more reliably", "If a service fails, TripCash tries backup servers automatically. And instead of “no internet” you now see the real reason — if it still fails, please send a screenshot."] },
+      { ic: "🧾", de: ["Steuer-Rückerstattung schätzen", "Trag bei einer Zahlung Brutto und Steuer (PAYE) vom Payslip ein — TripCash rechnet mit den NZ-Steuersätzen aus, was du pro Steuerjahr (1.4.–31.3.) ungefähr zurückbekommst. Mit Stunden auch dein Stundenlohn."],
+                 en: ["Estimate your tax refund", "Add gross and tax (PAYE) from a payslip — TripCash uses the NZ tax rates to estimate what you get back per tax year (1 Apr – 31 Mar). Add hours for your hourly rate too."] }
+    ] },
     { v: "66", date: "2026-12-03", items: [
       { ic: "🥝", de: ["YourTripNZ erklärt", "Was der Neuseeland-Modus alles kann — Wetter, Campingplätze, deine Arbeitsorte, Orte auf der Karte — und wie du ihn ein- und ausschaltest."],
                  en: ["YourTripNZ explained", "Everything the New Zealand mode can do — weather, campsites, your workplaces, places on the map — and how to switch it on and off."],
@@ -2881,6 +2963,180 @@
     }).join("");
   }
 
+
+  /* ---------------- Arbeit & Lohn (Einnahmen, Stundenzettel, Steuer-Schätzung NZ) ---------------- */
+  var PAY_COLORS = ["#0b8f6a", "#d9822b", "#3d7fd6", "#a855c7", "#c0392b", "#2a9d8f", "#8d6e63", "#e0a800"];
+  function payEmployers(list) {
+    var seen = [], tot = {};
+    list.forEach(function (p) { if (p.kind !== "wage") return; var k = p.employer || "–"; if (seen.indexOf(k) === -1) seen.push(k); tot[k] = (tot[k] || 0) + R.payToBase(p); });
+    return seen.map(function (k, i) { return { name: k, color: PAY_COLORS[i % PAY_COLORS.length], total: tot[k] }; });
+  }
+  // NZ-Einkommensteuer (ab 31.07.2024 bzw. Steuerjahr 2025/26) + ACC-Abgabe; PAYE auf dem Payslip enthält beides
+  function nzIncomeTax(g) {
+    var br = [[15600, 0.105], [53500, 0.175], [78100, 0.30], [180000, 0.33], [Infinity, 0.39]], prev = 0, t = 0;
+    for (var i = 0; i < br.length && g > prev; i++) { t += (Math.min(g, br[i][0]) - prev) * br[i][1]; prev = br[i][0]; }
+    return t;
+  }
+  function nzAccRate(startYear) { return startYear <= 2025 ? 0.0167 : 0.0175; }
+  function nzTaxYear(isoD) { var y = +isoD.slice(0, 4), m = +isoD.slice(5, 7); return m >= 4 ? y : y - 1; }
+  function payWeeks(p) {
+    if (!p.from || !p.to) return 1;
+    var d = (new Date(p.to + "T12:00:00") - new Date(p.from + "T12:00:00")) / 864e5 + 1;
+    return Math.max(1 / 7, d / 7);
+  }
+  function spentBetween(s, from, to) {
+    var t = 0;
+    s.expenses.forEach(function (e) { if (e.kind === "settlement" || e.kind === "withdrawal" || e.prepaid) return; if (e.date >= from && e.date <= to) t += R.convertExpense(e); });
+    return t;
+  }
+  function payPeriodTxt(p) {
+    if (!p.from || !p.to) return dDE(p.date, true);
+    if (p.from === p.to) return dDE(p.from, true);
+    return dDE(p.from, true).replace(/\.\d{4}$/, ".") + " – " + dDE(p.to, true);
+  }
+  function payCard(s) {
+    var list = R.payList ? R.payList() : [];
+    if (!list.length || !R.activeTripCode()) return "";
+    var en = isEn(), earned = 0;
+    list.forEach(function (p) { earned += R.payToBase(p); });
+    var spent = R.computeDerived("all", false).totalBase, bal = earned - spent;
+    return '<button class="notice pay-card" data-a="pay-open" translate="no"><span class="inst-ic">💼</span><div class="grow"><b>' + (en ? "Work & pay" : "Arbeit & Lohn") + "</b>" +
+      '<span class="hint">' + (en ? "Earned " : "Verdient ") + money(earned) + " · " + (en ? "spent " : "ausgegeben ") + money(spent) + "</span>" +
+      '<span class="pay-bal ' + (bal >= 0 ? "pos" : "neg") + '">' + (en ? "Balance " : "Bilanz ") + (bal >= 0 ? "+" : "−") + money(Math.abs(bal)) + "</span></div></button>";
+  }
+  function renderPay(s) {
+    var en = isEn(), list = R.payList(), wages = list.filter(function (p) { return p.kind === "wage"; });
+    var emps = payEmployers(list), col = {};
+    emps.forEach(function (e) { col[e.name] = e.color; });
+    var earned = 0, wageSum = 0, taxBack = 0, otherBack = 0;
+    list.forEach(function (p) { var v = R.payToBase(p); earned += v; if (p.kind === "wage") wageSum += v; else if (p.kind === "refund") taxBack += v; else otherBack += v; });
+    var spent = R.computeDerived("all", false).totalBase, bal = earned - spent;
+    var body = "";
+    if (!list.length) {
+      body += '<div class="nz-empty"><p>' + (en ? "Log your pay — each week or each payslip. TripCash shows what you earned per job, per week, your balance (earned minus spent) and estimates your NZ tax refund."
+        : "Trag deinen Lohn ein — pro Woche oder pro Payslip. TripCash zeigt dir, was du pro Job und Woche verdient hast, deine Bilanz (verdient minus ausgegeben) und schätzt deine Steuer-Rückerstattung.") + "</p>" +
+        '<p class="hint">' + (en ? "Already in your Excel sheet (column “Einnahmen”)? Import it again — the pay comes along." : "Steht schon in deiner Excel-Tabelle (Spalte „Einnahmen“)? Einfach neu importieren — der Lohn kommt mit.") + "</p></div>";
+    } else {
+      body += '<div class="pay-hero"><div><span>' + (en ? "Earned" : "Verdient") + "</span><b>" + money(earned) + "</b></div><div><span>" + (en ? "Spent" : "Ausgegeben") + "</span><b>" + money(spent) + "</b></div>" +
+        '<div class="' + (bal >= 0 ? "pos" : "neg") + '"><span>' + (en ? "Balance" : "Bilanz") + "</span><b>" + (bal >= 0 ? "+" : "−") + money(Math.abs(bal)) + "</b></div></div>";
+      if (taxBack || otherBack) body += '<p class="hint" style="margin:-4px 2px 12px">' + (en ? "Of that: wages " : "Davon Lohn ") + money(wageSum) + (taxBack ? (en ? " · tax back " : " · Steuer zurück ") + money(taxBack) : "") + (otherBack ? (en ? " · paid back by others " : " · von anderen zurück ") + money(otherBack) : "") + "</p>";
+      // Wochen-Balken
+      if (wages.length > 1) {
+        var mx = Math.max.apply(null, wages.map(function (p) { return R.payToBase(p); }));
+        body += '<div class="sec"><div class="sec-head"><h2 class="sec-title">' + (en ? "Pay by week" : "Lohn pro Woche") + '</h2></div><div class="pay-chart">' + wages.map(function (p) {
+          var v = R.payToBase(p);
+          return '<button class="pay-bar" data-a="pay-edit" data-v="' + esc(p.id) + '" title="' + esc((p.employer || "") + " · " + payPeriodTxt(p) + " · " + money(v)) + '"><i style="height:' + Math.max(3, v / mx * 100) + "%;background:" + (col[p.employer || "–"] || "#888") + '"></i></button>';
+        }).join("") + '</div><div class="pay-axis"><span>' + dDE(wages[0].from || wages[0].date, true) + "</span><span>" + dDE(wages[wages.length - 1].to || wages[wages.length - 1].date, true) + "</span></div>" +
+          '<div class="legend pay-legend">' + emps.map(function (e) { return '<span><i style="background:' + e.color + '"></i>' + esc(e.name) + "</span>"; }).join("") + "</div></div>";
+        var best = wages.slice().sort(function (a, b) { return R.payToBase(b) - R.payToBase(a); })[0];
+        var wk = 0; wages.forEach(function (p) { wk += payWeeks(p); });
+        var hrs = 0, hrsPay = 0; wages.forEach(function (p) { if (p.hours > 0) { hrs += p.hours; hrsPay += p.gross > 0 ? R.payToBase({ amount: p.gross, currency: p.currency }) : R.payToBase(p); } });
+        body += '<div class="pay-facts"><div><span>' + (en ? "Ø per week" : "Ø pro Woche") + "</span><b>" + money(wageSum / Math.max(1, wk)) + "</b></div>" +
+          "<div><span>" + (en ? "Best week" : "Beste Woche") + "</span><b>" + money(R.payToBase(best)) + '</b><small translate="no">' + esc(best.employer || "") + " · " + payPeriodTxt(best) + "</small></div>" +
+          "<div><span>" + (en ? "Weeks worked" : "Wochen gearbeitet") + "</span><b>" + (Math.round(wk * 10) / 10).toString().replace(".", en ? "." : ",") + "</b></div>" +
+          (hrs > 0 ? "<div><span>" + (en ? "Per hour" : "Pro Stunde") + "</span><b>" + money(hrsPay / hrs) + "</b><small>" + Math.round(hrs) + (en ? " h logged" : " Std. erfasst") + "</small></div>" : "") + "</div>";
+      }
+      // Pro Arbeitgeber
+      if (emps.length) {
+        body += '<div class="sec"><div class="sec-head"><h2 class="sec-title">' + (en ? "Per job" : "Pro Job") + '</h2></div><div class="group">' + emps.map(function (e) {
+          var ps = wages.filter(function (p) { return (p.employer || "–") === e.name; });
+          var from = ps.map(function (p) { return p.from || p.date; }).sort()[0], to = ps.map(function (p) { return p.to || p.date; }).sort().pop();
+          var wk2 = 0; ps.forEach(function (p) { wk2 += payWeeks(p); });
+          var sp = spentBetween(s, from, to), near = window.TripCashMap && window.TripCashMap.approxWork ? window.TripCashMap.approxWork(e.name) : "";
+          return '<div class="item pay-emp"><span class="ic" style="background:' + e.color + ';color:#fff">💼</span><span class="grow" translate="no">' + esc(e.name) + (near ? ' <em class="pay-near">' + esc(near) + "</em>" : "") +
+            "<small>" + dDE(from, true) + " – " + dDE(to, true) + " · " + ps.length + (en ? (ps.length === 1 ? " payout · Ø " : " payouts · Ø ") : (ps.length === 1 ? " Zahlung · Ø " : " Zahlungen · Ø ")) + money(e.total / Math.max(1, wk2)) + (en ? "/week" : "/Woche") +
+            " · " + (en ? "spent meanwhile " : "in der Zeit ausgegeben ") + money(sp) + '</small></span><span class="val">' + money(e.total) + "</span></div>";
+        }).join("") + "</div></div>";
+      }
+    }
+    // Steuer-Rückerstattung (Schätzung) je NZ-Steuerjahr
+    var years = {};
+    wages.forEach(function (p) { var y = nzTaxYear(p.to || p.date); (years[y] = years[y] || []).push(p); });
+    var ys = Object.keys(years).sort();
+    if (wages.length) {
+      body += '<div class="sec"><div class="sec-head"><h2 class="sec-title">' + (en ? "Tax refund (estimate)" : "Steuer-Rückerstattung (Schätzung)") + "</h2></div>";
+      ys.forEach(function (y) {
+        var ps = years[y], withSlip = ps.filter(function (p) { return p.gross > 0 && p.tax > 0; });
+        var lbl = y + "/" + String(+y + 1).slice(2), g = 0, t = 0;
+        withSlip.forEach(function (p) { g += p.gross; t += p.tax; });
+        var html = '<div class="card pay-tax"><div class="pay-tax-h"><b>' + (en ? "Tax year " : "Steuerjahr ") + lbl + "</b><small>" + (en ? "1 Apr " : "1.4.") + y + " – " + (en ? "31 Mar " : "31.3.") + (+y + 1) + "</small></div>";
+        if (!withSlip.length) {
+          html += '<p class="hint">' + (en ? "Add gross pay and tax (PAYE) from your payslips to a payout — then TripCash estimates what you get back. Tap a payout below to add them."
+            : "Trag bei den Lohnzahlungen Brutto und Steuer (PAYE) vom Payslip ein — dann schätzt TripCash, was du zurückbekommst. Unten eine Zahlung antippen.") + "</p>";
+        } else {
+          var cur = withSlip[0].currency || s.trip.baseCurrency, due = nzIncomeTax(g) + g * nzAccRate(+y), back = t - due;
+          html += '<div class="pay-tax-rows"><span>' + (en ? "Gross" : "Brutto") + "</span><b>" + money(g, cur) + "</b><span>" + (en ? "Tax paid (PAYE)" : "Bezahlte Steuer (PAYE)") + "</span><b>" + money(t, cur) + "</b>" +
+            "<span>" + (en ? "Tax actually due" : "Tatsächlich fällig") + "</span><b>" + money(due, cur) + "</b></div>" +
+            '<div class="pay-back ' + (back >= 0 ? "pos" : "neg") + '">' + (back >= 0 ? (en ? "≈ you get back " : "≈ du bekommst zurück ") + money(back, cur) : (en ? "≈ you may owe " : "≈ evtl. Nachzahlung ") + money(-back, cur)) + "</div>" +
+            (withSlip.length < ps.length ? '<p class="hint">' + withSlip.length + (en ? " of " : " von ") + ps.length + (en ? " payouts have payslip data — the estimate is only reliable once all are in." : " Zahlungen haben Payslip-Daten — die Schätzung stimmt erst, wenn alle drin sind.") + "</p>" : "");
+        }
+        body += html + "</div>";
+      });
+      body += '<p class="hint">' + (en ? "Rough estimate with NZ tax rates (10.5 % up to $15,600, 17.5 % up to $53,500, 30 % …) plus ACC levy. Your real refund comes from IRD after 31 March — check in myIR. No tax advice."
+        : "Grobe Schätzung mit den NZ-Steuersätzen (10,5 % bis 15.600 $, 17,5 % bis 53.500 $, 30 % …) plus ACC-Abgabe. Die echte Rückerstattung kommt von IRD nach dem 31. März — in myIR nachsehen. Keine Steuerberatung.") +
+        ' <a href="https://myir.ird.govt.nz" target="_blank" rel="noopener">myIR ↗</a></p></div>';
+    }
+    // Liste
+    if (list.length) {
+      var KIND = { wage: ["💼", en ? "Pay" : "Lohn"], refund: ["🧾", en ? "Tax back" : "Steuer zurück"], other: ["↩️", en ? "Paid back" : "Zurückbekommen"] };
+      body += '<div class="sec"><div class="sec-head"><h2 class="sec-title">' + (en ? "All payments" : "Alle Zahlungen") + " (" + list.length + ')</h2></div><div class="group">' +
+        list.slice().reverse().map(function (p) {
+          var k = KIND[p.kind] || KIND.wage, extra = [];
+          if (p.hours > 0) extra.push(p.hours + (en ? " h" : " Std."));
+          if (p.gross > 0) extra.push((en ? "gross " : "brutto ") + money(p.gross, p.currency));
+          if (p.tax > 0) extra.push((en ? "tax " : "Steuer ") + money(p.tax, p.currency));
+          if (p.note) extra.push(esc(p.note));
+          return '<button class="item" data-a="pay-edit" data-v="' + esc(p.id) + '"><span class="ic"' + (p.kind === "wage" ? ' style="background:' + (col[p.employer || "–"] || "#888") + ';color:#fff"' : "") + ">" + k[0] + '</span><span class="grow" translate="no">' + esc(p.employer || k[1]) +
+            "<small>" + payPeriodTxt(p) + (extra.length ? " · " + extra.join(" · ") : "") + '</small></span><span class="val">' + money(p.amount, p.currency) + "</span></button>";
+        }).join("") + "</div></div>";
+    }
+    return sheet(en ? "Work & pay" : "Arbeit & Lohn", body, { full: true, foot: '<button class="btn" data-a="pay-add">' + icon("plus", 20) + " " + (en ? "Add pay" : "Lohn eintragen") + "</button>" });
+  }
+  function payDraftRead() {
+    var d = ui.payEdit || {};
+    function v(id) { var el = document.getElementById(id); return el ? el.value : undefined; }
+    ["amount", "employer", "from", "to", "date", "gross", "tax", "hours", "note", "currency"].forEach(function (k) { var x = v("pay-" + k); if (x !== undefined) d[k] = x; });
+    ui.payEdit = d;
+    return d;
+  }
+  function renderPayEdit(s) {
+    var en = isEn(), d = ui.payEdit || {}, kind = d.kind || "wage", base = s.trip.baseCurrency;
+    var emps = payEmployers(R.payList()).map(function (e) { return e.name; }).filter(function (n) { return n !== "–"; });
+    var curs = Object.keys(s.rates).sort(); if (curs.indexOf(d.currency || base) === -1) curs.unshift(d.currency || base);
+    var more = ui.payMore || d.gross || d.tax || d.hours;
+    function f(id, lbl, val, type, extra) { return '<div class="field"><label for="pay-' + id + '">' + lbl + '</label><input id="pay-' + id + '" type="' + (type || "text") + '"' + (extra || "") + ' value="' + esc(val == null ? "" : String(val)) + '" /></div>'; }
+    var body = '<div class="seg" style="margin-bottom:14px">' + [["wage", en ? "💼 Pay" : "💼 Lohn"], ["refund", en ? "🧾 Tax back" : "🧾 Steuer zurück"], ["other", en ? "↩️ Paid back" : "↩️ Zurück"]].map(function (k) {
+      return '<button class="' + (kind === k[0] ? "on" : "") + '" data-a="pay-kind" data-v="' + k[0] + '">' + k[1] + "</button>"; }).join("") + "</div>" +
+      '<div class="field-row">' + f("amount", (en ? "Amount received (net)" : "Bekommen (netto)"), d.amount, "text", ' inputmode="decimal" autocomplete="off" placeholder="0,00"') +
+      '<div class="field" style="max-width:120px"><label for="pay-currency">' + (en ? "Currency" : "Währung") + '</label><select id="pay-currency">' + curs.map(function (c) { return '<option value="' + c + '"' + (c === (d.currency || base) ? " selected" : "") + ">" + c + "</option>"; }).join("") + "</select></div></div>" +
+      (kind === "wage" ? f("employer", en ? "Employer" : "Arbeitgeber", d.employer, "text", ' maxlength="40" placeholder="Terrakiwi" autocomplete="off"') +
+        (emps.length ? '<div class="chips" style="margin-top:-6px">' + emps.map(function (n) { return '<button class="chip" data-a="pay-emp" data-v="' + esc(n) + '" translate="no">' + esc(n) + "</button>"; }).join("") + "</div>" : "") +
+        '<div class="field-row">' + f("from", en ? "Week from" : "Woche von", d.from, "date") + f("to", en ? "to" : "bis", d.to, "date") + "</div>"
+        : f("date", en ? "Date" : "Datum", d.date || R.todayISO(), "date") + f("note", en ? "Note" : "Notiz", d.note, "text", ' maxlength="60" placeholder="' + (kind === "refund" ? "IRD" : (en ? "e.g. Anton for the cinema" : "z. B. Anton fürs Kino")) + '"')) +
+      (kind === "wage" ? (more ? '<div class="pay-more"><p class="hint" style="margin:0 2px 8px">' + (en ? "Optional, from your payslip — for hourly pay and the tax refund estimate." : "Optional, vom Payslip — für Stundenlohn und die Steuer-Schätzung.") + "</p>" +
+          '<div class="field-row">' + f("hours", en ? "Hours" : "Stunden", d.hours, "text", ' inputmode="decimal"') + f("gross", en ? "Gross" : "Brutto", d.gross, "text", ' inputmode="decimal"') + f("tax", en ? "Tax (PAYE)" : "Steuer (PAYE)", d.tax, "text", ' inputmode="decimal"') + "</div>" +
+          f("note", en ? "Note" : "Notiz", d.note, "text", ' maxlength="60" placeholder="' + (en ? "e.g. incl. holiday pay" : "z. B. inkl. Holiday Pay") + '"') + "</div>"
+        : '<button class="linkbtn" data-a="pay-more" style="margin:0 2px 14px">＋ ' + (en ? "Hours, gross & tax from the payslip" : "Stunden, Brutto & Steuer vom Payslip") + "</button>") : "") +
+      '<p class="hint nz-err" id="pay-err"></p>';
+    var foot = '<div class="btn-row">' + (d.id ? '<button class="btn danger sm" data-a="pay-del" data-v="' + esc(d.id) + '">' + icon("trash", 16) + "</button>" : "") +
+      '<button class="btn" data-a="pay-save">' + icon("check", 20) + " " + (en ? "Save" : "Speichern") + "</button></div>";
+    return sheet(d.id ? (en ? "Edit payment" : "Zahlung bearbeiten") : (en ? "Add pay" : "Lohn eintragen"), body, { foot: foot });
+  }
+  function paySave() {
+    var en = isEn(), d = payDraftRead();
+    function n(v) { return v == null || v === "" ? null : Number(String(v).replace(/\s/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".")); }
+    var amt = n(d.amount), err = document.getElementById("pay-err");
+    if (!(amt > 0)) { if (err) err.textContent = en ? "Please enter the amount." : "Bitte den Betrag eintragen."; return; }
+    var kind = d.kind || "wage", from = d.from || "", to = d.to || "";
+    if (kind === "wage" && !from && !to) { from = to = R.todayISO(); }
+    if (kind === "wage" && from && !to) to = from; if (kind === "wage" && to && !from) from = to;
+    if (from && to && to < from) { var x = from; from = to; to = x; }
+    R.setPay({ id: d.id, kind: kind, amount: amt, currency: d.currency, employer: kind === "wage" ? d.employer : (kind === "refund" ? "IRD" : ""), from: kind === "wage" ? from : "", to: kind === "wage" ? to : "",
+      date: kind === "wage" ? to : (d.date || R.todayISO()), gross: n(d.gross), tax: n(d.tax), hours: n(d.hours), note: d.note || "" });
+    ui.payEdit = null; ui.payMore = false; ui.sheet = "pay"; render();
+    showToast(en ? "💼 Saved" : "💼 Gespeichert");
+  }
+
   /* ---------- YourTripNZ-Anleitung ---------- */
   function renderNZGuide() {
     var en = isEn(), on = nzOn();
@@ -2891,25 +3147,27 @@
       ["🥝", "What is it?", ["A New Zealand edition of TripCash — not a new app. Your expenses, stats, kilometres and receipts stay exactly as they are; you just get an extra <b>NZ tab</b> with things that help on the road."]],
       ["🔛", "On & off", ["<b>More → Extras → YourTripNZ.</b> The app is then called YourTripNZ and the <b>🥝 NZ</b> tab appears in the bar at the bottom.", "Switch it off any time — nothing is lost, it's simply plain TripCash again."]],
       ["🌦️", "Weather", ["7-day forecast for your GPS location or the place of your last entry: temperature, rain (mm or chance), very wet days outlined in blue.", "Tips like “UV 9 — sunscreen”, “strong wind — careful with the Estima”, “3 rainy days — good time for work or a hut”, plus today's sunset.", "Load once with internet, then readable offline. “Update” fetches a fresh one."]],
-      ["🏕️", "Campsites & huts nearby", ["DOC campsites, campervan spots and huts within 40 km, sorted by distance.", "Filters: <b>All · DOC · Free · Huts</b>. Where known: price, 🚻 toilets, 💧 drinking water, 🚿 showers.", "Tap a spot → Google Maps navigation. The list is saved, so you have it in a dead zone too.", "Data from OpenStreetMap — quickly double-check with DOC or CamperMate, rules and prices change."]],
+      ["🏕️", "Campsites & huts nearby", ["DOC campsites, campervan spots and huts within 100 km, sorted by distance.", "Filters: <b>All · DOC · Free · Huts</b>. Where known: price, 🚻 toilets, 💧 drinking water, 🚿 showers.", "Tap a spot → Google Maps navigation. The list is saved, so you have it in a dead zone too.", "Data from OpenStreetMap — quickly double-check with DOC or CamperMate, rules and prices change."]],
       ["📍", "Your recent places", ["The last places from your entries, one tap opens them in Google Maps — handy to find yesterday's shop or campsite again."]],
       ["🚀", "Quick launch (optional)", ["Open your NZ apps (CamperMate, DOC, MetService, Gaspy …) from here. “Choose apps” shows only the ones you want. If they're on your home screen anyway, just leave it collapsed."]],
       ["🍒", "Your workplaces", ["Terrakiwi, Prokiwi and Pieters Horticulture show up near Te Puke, Deep Creek Fruits near Tarras (cherries on the Lindis River).", "Under <b>More → Places</b> you can set the exact orchard once on the map — it then applies to every day there."]],
       ["🗺️", "Places from your sheet", ["Unknown places (Omarama, Lake Pukaki …) TripCash looks up online by itself. Anything still missing: More → Places, one tap on the map.", "Travel days like “Prokiwi (→ Waihi Beach → Thames)” count at the destination."]],
       ["🔥", "Map & heatmap", ["The map starts on New Zealand and shows where you spent how much — and everywhere you've been."]],
-      ["🔜", "Coming next", ["💼 Wages & timesheet — work days, earnings, tax refund", "🏦 ASB statement import (CSV)", "🖼️ Trip poster & PDF to share"]],
+      ["💼", "Work & pay", ["Every pay slip per job: earned vs. spent (your balance), pay per week, best week, Ø per week and per hour.", "Add gross and tax (PAYE) from your payslips and TripCash estimates your tax refund per NZ tax year. Your Excel column “Einnahmen” is imported too."]],
+      ["🔜", "Coming next", ["🏦 ASB statement import (CSV)", "🖼️ Trip poster & PDF to share"]],
       ["🔒", "Good to know", ["Everything stays on your phone — no account, no login.", "Only weather, campsites and place lookup need internet. Everything else works offline."]]
     ] : [
       ["🥝", "Was ist das?", ["Eine Neuseeland-Version von TripCash — keine neue App. Deine Ausgaben, Statistiken, Kilometer und Bons bleiben genau so; du bekommst nur einen eigenen <b>NZ-Tab</b> mit Sachen, die dir unterwegs helfen."]],
       ["🔛", "Ein & aus", ["<b>Mehr → Extras → YourTripNZ.</b> Dann heißt die App oben „YourTripNZ“ und unten erscheint der Tab <b>🥝 NZ</b>.", "Jederzeit wieder ausschalten — es geht nichts verloren, es ist dann einfach wieder normales TripCash."]],
       ["🌦️", "Wetter", ["7-Tage-Vorhersage für deinen Standort (GPS) oder den Ort deines letzten Eintrags: Temperatur, Regen (mm bzw. Wahrscheinlichkeit), richtig nasse Tage blau umrandet.", "Tipps wie „UV 9 – Sonnencreme“, „Starker Wind – Vorsicht mit dem Estima“, „3 Regentage – gute Zeit für Arbeit oder eine Hütte“ und der Sonnenuntergang.", "Einmal mit Internet laden, danach auch ohne Netz lesbar. „Aktualisieren“ holt einen neuen Stand."]],
-      ["🏕️", "Campingplätze & Hütten in der Nähe", ["DOC-Campingplätze, Stellplätze und Hütten im Umkreis von 40 km, nach Entfernung sortiert.", "Filter: <b>Alle · DOC · Gratis · Hütten</b>. Soweit bekannt: Preis, 🚻 WC, 💧 Trinkwasser, 🚿 Dusche.", "Tipp auf einen Platz → Google Maps zur Navigation. Die Liste wird gespeichert, du hast sie also auch im Funkloch.", "Daten aus OpenStreetMap — kurz bei DOC oder CamperMate gegenchecken, Preise und Regeln ändern sich."]],
+      ["🏕️", "Campingplätze & Hütten in der Nähe", ["DOC-Campingplätze, Stellplätze und Hütten im Umkreis von 100 km, nach Entfernung sortiert.", "Filter: <b>Alle · DOC · Gratis · Hütten</b>. Soweit bekannt: Preis, 🚻 WC, 💧 Trinkwasser, 🚿 Dusche.", "Tipp auf einen Platz → Google Maps zur Navigation. Die Liste wird gespeichert, du hast sie also auch im Funkloch.", "Daten aus OpenStreetMap — kurz bei DOC oder CamperMate gegenchecken, Preise und Regeln ändern sich."]],
       ["📍", "Deine letzten Orte", ["Die letzten Orte aus deinen Einträgen, mit einem Tipp in Google Maps — praktisch, um zum Laden oder Platz von gestern zurückzufinden."]],
       ["🚀", "Schnellstart (optional)", ["Deine NZ-Apps (CamperMate, DOC, MetService, Gaspy …) direkt von hier öffnen. Mit „Apps auswählen“ nur die, die du willst. Liegen die eh auf dem Startbildschirm, lass es einfach zu."]],
       ["🍒", "Deine Arbeitsorte", ["Terrakiwi, Prokiwi und Pieters Horticulture landen bei Te Puke, Deep Creek Fruits bei Tarras (Kirschen am Lindis River).", "Unter <b>Mehr → Orte</b> kannst du die genaue Plantage einmal auf der Karte setzen — gilt dann für alle Tage dort."]],
       ["🗺️", "Orte aus deiner Tabelle", ["Unbekannte Orte (Omarama, Lake Pukaki …) sucht die App mit Internet selbst. Was dann noch fehlt: Mehr → Orte, ein Tipp auf die Karte.", "Bei Reisetagen wie „Prokiwi (→ Waihi Beach → Thames)“ zählt das Ziel."]],
       ["🔥", "Karte & Heatmap", ["Die Karte startet auf Neuseeland und zeigt dir, wo du wie viel ausgegeben hast — und wo du überall warst."]],
-      ["🔜", "Kommt als Nächstes", ["💼 Lohn & Stundenzettel — Arbeitstage, Verdienst, Steuer-Rückerstattung", "🏦 ASB-Kontoauszug einlesen (CSV)", "🖼️ Reise-Poster & PDF zum Teilen"]],
+      ["💼", "Arbeit & Lohn", ["Jede Lohnzahlung pro Job: verdient gegen ausgegeben (deine Bilanz), Lohn pro Woche, beste Woche, Ø pro Woche und pro Stunde.", "Trag Brutto und Steuer (PAYE) vom Payslip ein, dann schätzt TripCash deine Steuer-Rückerstattung pro NZ-Steuerjahr. Deine Excel-Spalte „Einnahmen“ wird mit importiert."]],
+      ["🔜", "Kommt als Nächstes", ["🏦 ASB-Kontoauszug einlesen (CSV)", "🖼️ Reise-Poster & PDF zum Teilen"]],
       ["🔒", "Gut zu wissen", ["Alles bleibt auf deinem Handy — kein Konto, keine Anmeldung.", "Internet brauchen nur Wetter, Campingplätze und die Ortssuche. Alles andere geht offline."]]
     ];
     var body = '<div class="nz-hero"><div><b translate="no">YourTripNZ</b><span>' + (en ? "Your New Zealand mode, explained" : "Dein Neuseeland-Modus, kurz erklärt") + '</span></div><span class="nz-fern">🌿</span></div>' +
@@ -3291,6 +3549,27 @@
     return { start: daily[0] || all[0], end: all[all.length - 1] };
   }
 
+  function payKey(r) { return (r.employer || "").toLowerCase() + "|" + r.date + "|" + Math.round(r.amount * 100); }
+  // nur Zahlungen, die es in der Reise noch nicht gibt (beim zweiten Import nichts doppelt zählen)
+  function wbPayRows(d) {
+    var out = [], have = {};
+    if (d.target !== "new") R.payList().forEach(function (p) { have[payKey(p)] = true; });
+    (d.result.pay || []).forEach(function (b) { if (d.sel[b.id] === false) return; b.rows.forEach(function (x) { if (!have[payKey(x)]) out.push(Object.assign({}, x, { currency: d.cur })); }); });
+    return out;
+  }
+  function wbPayBlocks(d) {
+    return (d.result.pay || []).map(function (b) {
+      if (d.sel[b.id] == null) d.sel[b.id] = true;
+      var on = d.sel[b.id] !== false, w = b.rows.filter(function (x) { return x.kind === "wage"; }).length, o = b.rows.length - w;
+      var have = {}; if (d.target !== "new") R.payList().forEach(function (p) { have[payKey(p)] = true; });
+      var old = b.rows.filter(function (x) { return have[payKey(x)]; }).length;
+      var ds = b.rows.map(function (x) { return x.date; }).sort();
+      return '<button class="item imp-block" data-a="imp-block" data-id="' + esc(b.id) + '" role="checkbox" aria-checked="' + on + '">' +
+        '<span class="ic' + (on ? " sig" : "") + '">' + (on ? icon("check", 18) : "💼") + '</span><span class="grow">' + esc(b.title) +
+        "<small>" + w + (isEn() ? " pay slips" : " Lohnzahlungen") + (o ? " + " + o + (isEn() ? " paid back" : " Rückzahlungen") : "") + " · " + dDE(ds[0], true) + " – " + dDE(ds[ds.length - 1], true) + " · " + (old ? (old === b.rows.length ? (isEn() ? "all already there" : "alle schon vorhanden") : old + (isEn() ? " already there" : " schon vorhanden")) : (isEn() ? "→ Work & pay" : "→ Arbeit & Lohn")) + "</small></span>" +
+        '<span class="val">' + money(b.total, d.cur) + "</span></button>";
+    }).join("");
+  }
   function renderImportWorkbook(s, d) {
     var r = d.result;
     if (!d.sel) {
@@ -3333,8 +3612,8 @@
       '<div class="hint">' + (dates.length ? dDE(dates[0], true) + " – " + dDE(dates[dates.length - 1], true) + " · " : "") + "Summe " + money(sum, d.cur) + "</div>" +
       (all.dupes ? '<div class="hint">' + all.dupes + " schon vorhanden — werden nicht doppelt angelegt</div>" : "") +
       (prepaidN ? '<div class="hint">' + prepaidN + " Anschaffungen vor Reisebeginn → als Vorab-Kosten (nicht im Tagesschnitt)</div>" : "") +
-      '<div class="hint">Nicht übernommen: Summen, Tagesbilanzen, Einnahmen und leere Tage.</div></div>' +
-      '<div class="field"><span class="lbl">Was übernehmen?</span><div class="group">' + blocks + "</div>" +
+      '<div class="hint">Nicht übernommen: Summen, Tagesbilanzen und leere Tage.</div></div>' +
+      '<div class="field"><span class="lbl">Was übernehmen?</span><div class="group">' + blocks + wbPayBlocks(d) + "</div>" +
       (d.otherSheets ? '<p class="hint" style="margin:6px 2px 0">Mehrere Blätter gefunden — vorausgewählt ist das mit den neuesten Daten. Andere Blätter (z. B. eine frühere Reise) bei Bedarf antippen.</p>' : "") + "</div>" +
       (function () {
         var dl = wbDupes(d);
@@ -3367,14 +3646,19 @@
       (d.target === "new" && !(multi && d.perCountry) ? '<div class="field"><label for="imp-name">Name der Reise</label><input id="imp-name" type="text" maxlength="40" value="' + esc(def) + '" /></div>' : "") +
       (d.target !== "new" ? '<p class="hint" style="margin-bottom:14px">Wird in <b>' + esc(s.trip.name) + "</b> übernommen.</p>" : "") +
       '<p class="hint" style="margin-bottom:14px">Jede Tageszeile wird je Kategorie zu einer Ausgabe (Tank → Transport/Sprit). Die Anmerkung des Tages hängt an der größten Ausgabe, der Ort kommt aus der Spalte „Ort“.</p>' +
-      (rows.length ? '<button class="btn" data-a="import-go">' + icon("check", 20) + " " + rows.length + " übernehmen</button>" : '<button class="btn ghost" data-a="close">Nichts ausgewählt — schließen</button>');
+      (rows.length || wbPayRows(d).length ? '<button class="btn" data-a="import-go">' + icon("check", 20) + " " + (rows.length + wbPayRows(d).length) + " übernehmen</button>" : '<button class="btn ghost" data-a="close">Nichts ausgewählt — schließen</button>');
     return sheet("Excel-Import", body, { full: true });
   }
 
   function runImportWorkbook() {
     var d = importDraft, r = d.result;
     var rows = splitDuplicates(wbRows(d)).fresh;
-    var trips = 0, added = 0;
+    var trips = 0, added = 0, pays = wbPayRows(d), payAdded = 0;
+    function takePay(from, to) {
+      var mine = pays.filter(function (p) { return !p.done && p.date >= from && p.date <= to; });
+      mine.forEach(function (p) { p.done = true; });
+      if (mine.length) payAdded += R.importPay(mine);
+    }
     function makeTrip(name, list) {
       if (!list.length) return;
       R.createTrip(name);
@@ -3382,6 +3666,7 @@
       var rg = wbRange(list);
       R.updateTrip({ startDate: rg.start, endDate: rg.end });
       added += R.importExpenses(list).added;
+      takePay(rg.start, rg.end);
       trips++;
     }
     var selC = wbCountries(rows);
@@ -3400,10 +3685,12 @@
     } else {
       added = R.importExpenses(rows).added;
     }
+    takePay("0000", "9999"); // Rest (oder Import in die aktuelle Reise)
     importDraft = null;
     ui.sheet = null;
-    if (trips > 1) { ui.view = "home"; showToast(trips + " Reisen angelegt · " + added + " Ausgaben übernommen"); }
-    else { ui.view = "trip"; ui.tab = "overview"; showToast(added + " Ausgaben übernommen"); }
+    var payTxt = payAdded ? " · " + payAdded + (isEn() ? " payments" : " Zahlungen") : "";
+    if (trips > 1) { ui.view = "home"; showToast(trips + " Reisen angelegt · " + added + " Ausgaben übernommen" + payTxt); }
+    else { ui.view = "trip"; ui.tab = "overview"; showToast(added + " Ausgaben übernommen" + payTxt); }
     render();
   }
 
@@ -3527,6 +3814,7 @@
 
   function closeSheet() {
     if (ui.sheet === "add") leaveAdd();
+    else if (ui.sheet === "payedit") { ui.sheet = "pay"; ui.payEdit = null; importDraft = null; tripDraft = null; render(); return; }
     else if (ui.sheet === "day" && ui.dayBack) { ui.sheet = "period"; pendingSheetScroll = ui.dayBack.scroll; ui.dayBack = null; }
     else { ui.sheet = null; qa = null; ui.sheetBack = null; ui.dayBack = null; }
     importDraft = null; tripDraft = null; render();
@@ -3742,6 +4030,14 @@
         render(); return;
       }
       case "nz-guide": ui.sheet = "nzguide"; render(); return;
+      case "pay-open": ui.sheet = "pay"; ui.payEdit = null; pendingSheetScroll = 0; render(); return;
+      case "pay-add": { var lp = R.payList().filter(function (p) { return p.kind === "wage"; }).pop(); ui.payEdit = { kind: "wage", employer: lp ? lp.employer : "", currency: lp ? lp.currency : R.getState().trip.baseCurrency }; ui.payMore = false; ui.sheet = "payedit"; render(); return; }
+      case "pay-edit": { var pe = R.payList().filter(function (p) { return p.id === el.getAttribute("data-v"); })[0]; if (!pe) return; ui.payEdit = Object.assign({}, pe); ui.payMore = false; ui.sheet = "payedit"; render(); return; }
+      case "pay-kind": payDraftRead(); ui.payEdit.kind = el.getAttribute("data-v"); render(); return;
+      case "pay-more": payDraftRead(); ui.payMore = true; render(); return;
+      case "pay-emp": { var pi = document.getElementById("pay-employer"); if (pi) pi.value = el.getAttribute("data-v"); return; }
+      case "pay-save": paySave(); return;
+      case "pay-del": if (confirm(isEn() ? "Delete this payment?" : "Diese Zahlung löschen?")) { R.deletePay(el.getAttribute("data-v")); ui.payEdit = null; ui.sheet = "pay"; render(); } return;
       case "nz-guide-on": R.setSetting("nzMode", true); applyBrand(); ui.sheet = null; ui.tab = "nz"; render(); showToast(isEn() ? "YourTripNZ is on 🥝" : "YourTripNZ ist an 🥝"); return;
       case "nz-guide-go": ui.sheet = null; ui.tab = "nz"; render(); return;
       case "nz-edit": ui.nzEdit = !ui.nzEdit; render(); return;

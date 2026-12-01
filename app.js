@@ -77,6 +77,7 @@
       ratesMeta: { lastUpdated: null, lastAttempt: null, lastStatus: null },
       expenses: [],
       odo: [], // Kilometerstände { id, date, km, note }
+      pay: [], // Einnahmen { id, date, from, to, employer, amount, currency, kind: wage|refund|other, gross, tax, hours, note }
       sync: { dbUrl: DEFAULT_DB_URL, tripCode: "", person: "" },
       pendingOps: [],
       syncedIds: {},
@@ -124,6 +125,7 @@
         ratesMeta: parsed.ratesMeta || base.ratesMeta,
         expenses: parsed.expenses || [],
         odo: Array.isArray(parsed.odo) ? parsed.odo : [],
+        pay: Array.isArray(parsed.pay) ? parsed.pay : [],
         sync: Object.assign(base.sync, parsed.sync || {}),
         pendingOps: parsed.pendingOps || [],
         syncedIds: parsed.syncedIds || {},
@@ -177,6 +179,41 @@
 
   function tripSliceKey(code) { return "reisekasse:tripslice:" + code; }
 
+  /* ---------------- Einnahmen: Lohn, Steuer-Rückzahlung (optional) ---------------- */
+  function payList() { return (state.pay || []).slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.at || 0) - (b.at || 0); }); }
+  function num2(v) { var n = Number(v); return n > 0 ? Math.round(n * 100) / 100 : null; }
+  function setPay(entry) {
+    state.pay = state.pay || [];
+    var amt = Math.round(Number(entry.amount) * 100) / 100;
+    if (!(amt > 0) || !entry.date) return null;
+    var e = entry.id ? state.pay.filter(function (x) { return x.id === entry.id; })[0] : null;
+    if (!e) { e = { id: uid() }; state.pay.push(e); }
+    e.date = entry.date; e.from = entry.from || ""; e.to = entry.to || "";
+    e.employer = String(entry.employer || "").trim().slice(0, 40); e.amount = amt;
+    e.currency = entry.currency || state.trip.baseCurrency; e.kind = entry.kind === "refund" || entry.kind === "other" ? entry.kind : "wage";
+    e.gross = num2(entry.gross); e.tax = num2(entry.tax); e.hours = num2(entry.hours);
+    e.note = String(entry.note || "").slice(0, 80); e.at = Date.now();
+    save();
+    return e;
+  }
+  function deletePay(id) { state.pay = (state.pay || []).filter(function (x) { return x.id !== id; }); save(); }
+  // Import: gleicher Arbeitgeber + Datum + Betrag wird nicht doppelt angelegt
+  function importPay(rows) {
+    state.pay = state.pay || [];
+    var have = {}, added = 0;
+    function k(r) { return (r.employer || "").toLowerCase() + "|" + r.date + "|" + Math.round(r.amount * 100); }
+    state.pay.forEach(function (o) { have[k(o)] = true; });
+    rows.forEach(function (r) {
+      if (!(r.amount > 0) || !r.date || have[k(r)]) return;
+      have[k(r)] = true;
+      state.pay.push({ id: uid(), date: r.date, from: r.from || "", to: r.to || "", employer: r.employer || "", amount: Math.round(r.amount * 100) / 100,
+        currency: r.currency || state.trip.baseCurrency, kind: r.kind || "wage", gross: null, tax: null, hours: null, note: r.note || "", at: Date.now() });
+      added++;
+    });
+    save();
+    return added;
+  }
+  function payToBase(p) { var r = state.rates[p.currency || state.trip.baseCurrency]; return p.currency === state.trip.baseCurrency || !p.currency ? p.amount : r ? p.amount * r : 0; }
   function genTripCode(name) {
     var slug = (name || "reise").toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 10) || "reise";
     return slug + "-" + Math.random().toString(36).slice(2, 8);
@@ -185,7 +222,7 @@
   function activeSlice() {
     return {
       trip: state.trip, rates: state.rates, ratesMeta: state.ratesMeta,
-      expenses: state.expenses, odo: state.odo || [], syncedIds: state.syncedIds,
+      expenses: state.expenses, odo: state.odo || [], pay: state.pay || [], syncedIds: state.syncedIds,
       pendingOps: state.pendingOps, syncMeta: state.syncMeta,
       dbUrl: state.sync.dbUrl, tripCode: state.sync.tripCode
     };
@@ -203,7 +240,7 @@
     d.trip.name = name || "Meine Reise";
     return {
       trip: d.trip, rates: d.rates, ratesMeta: d.ratesMeta,
-      expenses: [], odo: [], syncedIds: {}, pendingOps: [], syncMeta: d.syncMeta,
+      expenses: [], odo: [], pay: [], syncedIds: {}, pendingOps: [], syncMeta: d.syncMeta,
       dbUrl: dbUrl || state.sync.dbUrl || "", tripCode: code
     };
   }
@@ -214,6 +251,7 @@
     state.ratesMeta = slice.ratesMeta;
     state.expenses = slice.expenses || [];
     state.odo = Array.isArray(slice.odo) ? slice.odo : [];
+    state.pay = Array.isArray(slice.pay) ? slice.pay : [];
     state.syncedIds = slice.syncedIds || {};
     state.pendingOps = slice.pendingOps || [];
     state.syncMeta = slice.syncMeta || { lastSync: null, lastStatus: null };
@@ -1613,6 +1651,7 @@
     refreshRatesIfNeeded: refreshRatesIfNeeded, rateStatusText: rateStatusText,
     syncNow: syncNow, syncConfigured: syncConfigured, syncStatusText: syncStatusText,
     odoList: odoList, setOdo: setOdo, deleteOdo: deleteOdo, importOdo: importOdo,
+    payList: payList, setPay: setPay, deletePay: deletePay, importPay: importPay, payToBase: payToBase,
     updateTrip: function (trip) {
       // Felder zusammenführen — sonst gehen nicht übergebene Werte (z. B. Budget) verloren
       state.trip = Object.assign({}, state.trip, trip, { updatedAt: Date.now() });

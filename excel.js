@@ -548,6 +548,11 @@
           if (!text && !(amt > 0) && !d) { empty++; continue; }
           empty = 0;
           if (d) lastDate = d;
+          if (amt < 0 && text && /steuer|rückzahl|ruckzahl|refund|\bird\b|tax back/i.test(text) && (d || lastDate)) {
+            var taxy = /steuer|\btax\b|\bird\b/i.test(text);
+            (sh.refunds = sh.refunds || []).push({ date: d || lastDate, from: "", to: "", employer: taxy ? "IRD" : "", amount: Math.round(-amt * 100) / 100, kind: taxy ? "refund" : "other", note: text.slice(0, 80) });
+            continue;
+          }
           if (!(amt > 0) || !text || ITEM_HEAD.test(norm(text))) continue;
           var cat = flight ? "transport" : (guessCategory(text) || "einkauf");
           out.push({ date: d || lastDate, amount: Math.round(amt * 100) / 100, category: cat, sub: flight ? "Flug" : "", note: text.slice(0, 80), place: "", country: "" });
@@ -558,6 +563,60 @@
       }
     }
     return blocks;
+  }
+
+  /* Einnahmen-Block: Kopf „Einnahmen“ (+ „Wo“/„Arbeitgeber“, „Zeitraum“) → Lohnzahlungen
+     z. B. 218,07 | DCF | 17.1-18.1   ·   49,85 | Pieters | 11.06.2026   ·   15,33 | Pieters | bin bonus */
+  var PAY_HEAD = /^(einnahmen|einahmen|lohn|gehalt|income|wages?|verdienst)$/;
+  var PAY_WHO = /^(wo|arbeitgeber|firma|job|employer|bei|von)$/;
+  var PAY_WHEN = /^(zeitraum|wann|woche|periode|period|datum|date)$/;
+  function pickYear(d, m, year, range) {
+    if (!range) return iso(year, m, d);
+    var best = null;
+    [year - 1, year, year + 1].forEach(function (y) {
+      var c = iso(y, m, d);
+      if (c >= range[0] && c <= range[1] && (!best || Math.abs(+y - year) < Math.abs(+best.slice(0, 4) - year))) best = c;
+    });
+    return best || iso(year, m, d);
+  }
+  function addDays(isoS, n) { var p = isoS.split("-"); var dt = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2] + n)); return iso(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate()); }
+  function parsePeriod(v, year, range) {
+    if (v instanceof Date || typeof v === "number") { var d0 = parseDate(v, year); return d0 ? { from: d0, to: d0 } : null; }
+    var s = String(v == null ? "" : v).trim();
+    var full = s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{2,4})$/);
+    if (full) { var dd = parseDate(s, year); return dd ? { from: dd, to: dd } : null; }
+    var ds = s.match(/\d{1,2}\.\d{1,2}/g);
+    if (!ds) return null;
+    var parts = ds.map(function (x) { var q = x.split("."); return pickYear(+q[0], +q[1], year, range); });
+    var from = parts[0], to = parts[parts.length - 1];
+    if (to < from) { var q2 = ds[ds.length - 1].split("."); to = iso(+from.slice(0, 4) + 1, +q2[1], +q2[0]); }
+    return { from: from, to: to };
+  }
+  function findPayBlocks(sh, year, range) {
+    var rows = sh.rows, out = [];
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i] || [];
+      for (var c = 0; c < r.length; c++) {
+        if (typeof r[c] !== "string" || !PAY_HEAD.test(norm(r[c]))) continue;
+        var who = -1, when = -1;
+        for (var k = c + 1; k <= c + 3; k++) { var t = norm(r[k]); if (who < 0 && PAY_WHO.test(t)) who = k; else if (when < 0 && PAY_WHEN.test(t)) when = k; }
+        if (who < 0 && when < 0) continue;
+        var empty = 0, last = null;
+        for (var j = i + 1; j < rows.length && empty < 3; j++) {
+          var rr = rows[j] || [], amt = typeof rr[c] === "number" ? rr[c] : parseAmount(rr[c]);
+          if (!(amt > 0)) { empty++; continue; }
+          empty = 0;
+          var emp = who >= 0 ? String(rr[who] == null ? "" : rr[who]).trim() : "";
+          var raw = when >= 0 ? rr[when] : null, per = raw != null && raw !== "" ? parsePeriod(raw, year, range) : null;
+          var note = !per && typeof raw === "string" ? raw.trim() : "";
+          if (!per && last) per = { from: last.to, to: last.to };
+          if (!per) continue;
+          var row = { date: per.to, from: per.from, to: per.to, employer: emp.slice(0, 40), amount: Math.round(amt * 100) / 100, kind: "wage", note: note.slice(0, 80) };
+          out.push(row); last = per;
+        }
+      }
+    }
+    return out;
   }
 
   // Jahresdreher korrigieren: "31.12.2026" zwischen 24.12.2025 und 04.01.2026 → 2025
@@ -575,7 +634,7 @@
 
   function analyzeWorkbook(sheets, opts) {
     var year = opts.year || new Date().getFullYear();
-    var blocks = [], anyDaily = false, byDate = {};
+    var blocks = [], anyDaily = false, byDate = {}, payBlocks = [];
     sheets.forEach(function (sh) {
       if (!sh.fmt) sh.fmt = function () { return ""; };
       var h = findDailyHeader(sh.rows);
@@ -587,6 +646,11 @@
       findListBlocks(sh, h, year).forEach(function (b, n) {
         blocks.push({ id: sh.name + ":list" + n, kind: "list", sheet: sh.name, title: sh.name + " · " + b.title, rows: b.rows, currency: b.currency });
       });
+      var dts = d.rows.map(function (e) { return e.date; }).sort();
+      var rng = dts.length ? [addDays(dts[0], -45), addDays(dts[dts.length - 1], 75)] : null;
+      var pays = findPayBlocks(sh, year, rng), seenR = {};
+      (sh.refunds || []).forEach(function (x) { var k = x.date + "|" + x.amount; if (!seenR[k]) { seenR[k] = 1; pays.push(x); } });
+      if (pays.length) payBlocks.push({ id: sh.name + ":pay", sheet: sh.name, title: sh.name + " · " + "Einnahmen", rows: pays, total: pays.reduce(function (t, x) { return t + x.amount; }, 0) });
     });
     if (!anyDaily || !blocks.length) return null;
 
@@ -616,7 +680,7 @@
     var curCount = {};
     blocks.forEach(function (b) { if (b.currency) curCount[b.currency] = (curCount[b.currency] || 0) + b.rows.length; });
     var currency = Object.keys(curCount).sort(function (a, b) { return curCount[b] - curCount[a]; })[0] || opts.baseCurrency || "EUR";
-    return { ok: true, kind: "workbook", blocks: blocks, countries: countries, currency: currency };
+    return { ok: true, kind: "workbook", blocks: blocks, countries: countries, currency: currency, pay: payBlocks };
   }
 
   // Bestes Blatt einer Datei auswerten
@@ -763,6 +827,22 @@
         // Tagestabelle als erstes Blatt
         wb.SheetNames.unshift(wb.SheetNames.splice(wb.SheetNames.indexOf(en ? "Daily" : "Tagestabelle"), 1)[0]);
         if (pre.length) wb.SheetNames.splice(1, 0, wb.SheetNames.splice(wb.SheetNames.indexOf(en ? "Special purchases" : "Besondere Anschaffungen"), 1)[0]);
+      }
+
+      // Einnahmen wie in seiner Tabelle: Einnahmen | Wo | Zeitraum (+ Brutto, Steuer, Stunden)
+      var pays = R.payList ? R.payList() : [];
+      if (pays.length) {
+        var en3 = window.TripCashI18n && window.TripCashI18n.lang() === "en";
+        function dd(x) { return x ? x.slice(8, 10).replace(/^0/, "") + "." + x.slice(5, 7).replace(/^0/, "") : ""; }
+        var KIND = { wage: en3 ? "Pay" : "Lohn", refund: en3 ? "Tax refund" : "Steuer zurück", other: en3 ? "Paid back" : "Zurückbekommen" };
+        var eAoa = [[str(en3 ? "Income" : "Einnahmen"), str(en3 ? "Where" : "Wo"), str(en3 ? "Period" : "Zeitraum"), str(en3 ? "Type" : "Art"), str(en3 ? "Gross" : "Brutto"), str(en3 ? "Tax" : "Steuer"), str(en3 ? "Hours" : "Stunden"), str(en3 ? "Note" : "Notiz"), str(en3 ? "Currency" : "Währung")]];
+        pays.forEach(function (p) {
+          eAoa.push([num(p.amount), str(p.employer || ""), str(p.from && p.to ? (p.from === p.to ? dd(p.from) + "." + p.from.slice(0, 4) : dd(p.from) + "-" + dd(p.to)) : dd(p.date) + "." + p.date.slice(0, 4)), str(KIND[p.kind] || ""),
+            p.gross > 0 ? num(p.gross) : null, p.tax > 0 ? num(p.tax) : null, p.hours > 0 ? { t: "n", v: p.hours } : null, str(p.note || ""), str(p.currency || "")]);
+        });
+        eAoa.push([]);
+        eAoa.push([{ t: "n", f: "SUM(A2:A" + (pays.length + 1) + ")", v: pays.reduce(function (t, p) { return t + p.amount; }, 0), z: "#,##0.00" }, str(en3 ? "Total" : "Summe")]);
+        X.utils.book_append_sheet(wb, sheetFrom(X, eAoa, [12, 18, 14, 14, 10, 10, 9, 28, 9]), en3 ? "Income" : "Einnahmen");
       }
 
       // Kilometerstand (Extra): Datum, Stand, gefahren seit letztem Stand
