@@ -2,6 +2,19 @@
   "_hinweis": "Nachrichten für die Glocke in TripCash. Neueste oben. id nie ändern (sonst erscheint sie als neu). until = ab diesem Tag nicht mehr zeigen (optional). link nur https.",
   "items": [
     {
+      "id": "2026-12-02-neu-importieren",
+      "date": "2026-12-02",
+      "ic": "🔁",
+      "de": {
+        "title": "Bitte einmal neu importieren",
+        "text": "Deine Excel-Reise stammt noch aus einer alten Version: falsches Datum (1 Tag zu früh), € statt NZ$ und Anmerkungen am falschen Betrag. So geht's: 1) Reise öffnen → Mehr → ganz unten „Diese Reise löschen“. 2) Startseite → „Reise aus Excel übernehmen“ → Datei wählen. 3) Prüfen: Tabelle2 angehakt, Währung NZD → übernehmen. Was du nach dem Import direkt in der App eingetragen hast, vorher kurz notieren und danach neu eintragen."
+      },
+      "en": {
+        "title": "Please import once more",
+        "text": "Your Excel trip is from an old version: wrong date (1 day early), € instead of NZ$ and notes on the wrong amount. How: 1) Open the trip → More → at the bottom “Delete this trip”. 2) Home → “Import trip from Excel” → pick the file. 3) Check: Tabelle2 ticked, currency NZD → import. Anything you added directly in the app after the import: note it down first and add it again afterwards."
+      }
+    },
+    {
       "id": "2026-12-01-umfrage-app",
       "date": "2026-12-01",
       "ic": "📝",
