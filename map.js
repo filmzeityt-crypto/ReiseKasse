@@ -104,7 +104,7 @@
     "terrakiwi": { lat: -37.778, lng: 176.33, near: "Te Puke" }, "terra kiwi": { lat: -37.778, lng: 176.33, near: "Te Puke" },
     "prokiwi": { lat: -37.778, lng: 176.33, near: "Te Puke" }, "pro kiwi": { lat: -37.778, lng: 176.33, near: "Te Puke" },
     "pieters horticulture": { lat: -37.778, lng: 176.33, near: "Te Puke" },
-    "deep creek fruits": { lat: -44.833, lng: 169.417, near: "Tarras" }, "deep creek": { lat: -44.833, lng: 169.417, near: "Tarras" }
+    "deep creek fruits": { lat: -44.833, lng: 169.417, near: "Tarras" }, "deep creek": { lat: -44.833, lng: 169.417, near: "Tarras" }, "dcf": { lat: -44.833, lng: 169.417, near: "Tarras" }
   };
   // Kein Ort: Ort-Spalte für Notizen benutzt
   var NOT_A_PLACE = /^(arbeitslos|zuhause|home|unterwegs|krank|frei|ruhetag|-|–|\?)\b|arbeitslos/i;
@@ -326,7 +326,46 @@
     }
   }
 
+  // Einfache Punktkarte (z. B. Campingplätze): Emoji-Markierungen mit Popup, „Du“-Punkt in der Mitte
+  function mountPoints(id, el, opts) {
+    opts = opts || {};
+    destroy(id);
+    return Promise.all([loadLib(), loadGeo()]).then(function (res) {
+      var L = res[0], geo = res[1];
+      if (!el.isConnected) return null;
+      var map = L.map(el, { zoomControl: true, attributionControl: true, minZoom: 4, maxZoom: 18, zoomSnap: 0.5, tap: false });
+      map.attributionControl.setPrefix(false);
+      map.createPane("basePane"); map.getPane("basePane").style.zIndex = 150; map.getPane("basePane").style.pointerEvents = "none";
+      var rr = L.svg({ pane: "basePane", padding: 0.5 });
+      L.geoJSON(geo.nz, { pane: "basePane", renderer: rr, style: { className: "land", weight: 0.8 }, interactive: false }).addTo(map);
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, className: "osm", crossOrigin: true,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
+        errorTileUrl: "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" }).addTo(map);
+      var pts = [];
+      (opts.points || []).forEach(function (p) {
+        var ic = L.divIcon({ className: "mk-wrap", html: '<span class="cmk ' + (p.cls || "") + '">' + (p.emoji || "•") + "</span>", iconSize: [30, 30], iconAnchor: [15, 15] });
+        var m = L.marker([p.lat, p.lng], { icon: ic }).addTo(map);
+        if (p.html) m.bindPopup(p.html, { className: "mpop", maxWidth: 260, minWidth: 180, autoPanPadding: [20, 60] });
+        pts.push([p.lat, p.lng]);
+      });
+      if (opts.center) {
+        L.circleMarker([opts.center.lat, opts.center.lng], { radius: 8, color: "#fff", weight: 3, fillColor: "#3d7fd6", fillOpacity: 1 }).addTo(map).bindPopup(esc(opts.center.label || ""));
+        pts.push([opts.center.lat, opts.center.lng]);
+      }
+      function fit() {
+        if (pts.length > 1) map.fitBounds(L.latLngBounds(pts), { padding: [24, 24], maxZoom: 13 });
+        else if (pts.length) map.setView(pts[0], 11);
+        else map.fitBounds([[-47.5, 166], [-34, 178.8]]);
+      }
+      fit();
+      maps[id] = { map: map, fit: fit, count: pts.length };
+      setTimeout(function () { if (maps[id] && maps[id].map === map) { map.invalidateSize(); fit(); } }, 80);
+      return maps[id];
+    });
+  }
+
   window.TripCashMap = {
+    mountPoints: mountPoints,
     mount: mount,
     destroy: destroy,
     get: function (id) { return maps[id] || null; },

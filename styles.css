@@ -907,3 +907,34 @@ a.item { text-decoration: none; color: inherit; }
 .nzg-h span { font-size: 20px; }
 .nzg-h b { font-size: 16px; }
 .nzg-sec p { margin: 4px 0; font-size: 14px; line-height: 1.45; color: var(--ink); }
+/* v67 Arbeit & Lohn */
+.pay-card { width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.pay-bal { display: inline-block; margin-top: 4px; font-weight: 800; font-size: 14px; }
+.pay-bal.pos, .pay-hero .pos b, .pay-back.pos { color: var(--good, #0b8f6a); }
+.pay-bal.neg, .pay-hero .neg b, .pay-back.neg { color: var(--bad, #c0392b); }
+.pay-hero { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-bottom: 12px; }
+.pay-hero > div { padding: 10px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); min-width: 0; }
+.pay-hero span, .pay-facts span { display: block; font-size: 12px; color: var(--muted); }
+.pay-hero b { font-size: 15.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+.pay-chart { display: flex; align-items: flex-end; gap: 2px; height: 120px; padding: 8px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); }
+.pay-bar { flex: 1; height: 100%; display: flex; align-items: flex-end; background: none; border: 0; padding: 0; cursor: pointer; min-width: 0; }
+.pay-bar i { display: block; width: 100%; border-radius: 3px 3px 0 0; }
+.pay-axis { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--muted); margin: 4px 4px 0; }
+.pay-legend { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 8px; font-size: 12.5px; }
+.pay-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; }
+.pay-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 4px 0 16px; }
+.pay-facts > div { padding: 10px 12px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); min-width: 0; }
+.pay-facts b { font-size: 17px; }
+.pay-facts small { display: block; color: var(--muted); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pay-near { font-style: normal; font-size: 11.5px; color: var(--muted); font-weight: 600; }
+.pay-tax { margin-bottom: 8px; }
+.pay-tax-h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+.pay-tax-h small { color: var(--muted); font-size: 12px; }
+.pay-tax-rows { display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; font-size: 14px; }
+.pay-back { margin-top: 8px; font-weight: 800; font-size: 16px; }
+.pay-more { padding: 10px 12px 2px; border-radius: 14px; border: 1px dashed var(--line); margin-bottom: 12px; }
+.nz-errd { display: block; margin-top: 4px; font-size: 11.5px; color: var(--muted); word-break: break-word; }
+.nz-map { height: 300px; border-radius: 16px; overflow: hidden; border: 1px solid var(--line); background: var(--card); }
+.cmk { display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%; background: #fff; border: 2.5px solid #8a8f98; font-size: 16px; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
+.cmk.free { border-color: #16a34a; }
+.cmk.doc { border-color: #3d7fd6; }
