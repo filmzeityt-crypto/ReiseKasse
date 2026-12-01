@@ -8,6 +8,41 @@
 
   function K() { return window.TripCashKit; }
   var openTables = {};
+  var heatMode = "money"; // "money" | "km"
+
+  /* --- Kalender-Heatmap: jeder Tag ein Kästchen, je teurer desto kräftiger --- */
+  function heatCalendar(values, fmt, start, end, kind) {
+    var k = K(), en = k.isEn();
+    var nz = Object.keys(values).filter(function (d) { return values[d] > 0; }).map(function (d) { return values[d]; }).sort(function (a, b) { return a - b; });
+    if (!nz.length) return '<p class="hint">' + (en ? "No data yet." : "Noch keine Daten.") + "</p>";
+    // 5 Stufen nach Quantilen der Tage mit Ausgaben (Ausreißer verzerren so nicht)
+    var q = [0.2, 0.4, 0.6, 0.8].map(function (f) { return nz[Math.min(nz.length - 1, Math.floor(nz.length * f))]; });
+    function level(v) { if (!(v > 0)) return 0; var l = 1; q.forEach(function (t) { if (v > t) l++; }); return Math.min(5, l); }
+    var today = window.Reisekasse.todayISO();
+    var html = '<div class="hcal-wrap">';
+    var m = start.slice(0, 7), last = end.slice(0, 7);
+    var WD = en ? ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"] : ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+    var guard = 0;
+    while (m <= last && guard++ < 40) {
+      var first = new Date(m + "-01T12:00:00"), dim = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+      var off = (first.getDay() + 6) % 7, sum = 0, cells = "";
+      for (var i = 0; i < off; i++) cells += "<i></i>";
+      for (var d = 1; d <= dim; d++) {
+        var iso = m + "-" + (d < 10 ? "0" : "") + d, v = values[iso] || 0, inside = iso >= start && iso <= end;
+        sum += inside ? v : 0;
+        cells += inside
+          ? '<button class="hc l' + level(v) + (iso === today ? " today" : "") + '" data-a="day-detail" data-v="' + iso + '" data-tip="' + k.esc(k.dDE(iso, true)) + '" data-tip2="' + k.esc(fmt(v)) + '"><span>' + d + "</span></button>"
+          : '<i class="out"><span>' + d + "</span></i>";
+      }
+      html += '<div class="hcal"><div class="hcal-h"><b>' + k.esc(k.monthName(m)) + "</b><span>" + k.esc(fmt(sum)) + "</span></div>" +
+        '<div class="hcal-g">' + WD.map(function (w) { return '<em>' + w + "</em>"; }).join("") + cells + "</div></div>";
+      var nx = new Date(m + "-15T12:00:00"); nx.setMonth(nx.getMonth() + 1); m = window.tcISO(nx).slice(0, 7);
+    }
+    html += "</div>";
+    html += '<div class="hcal-legend"><span>' + (en ? "less" : "wenig") + '</span><i class="hc l1"></i><i class="hc l2"></i><i class="hc l3"></i><i class="hc l4"></i><i class="hc l5"></i><span>' + (en ? "more" : "viel") + "</span>" +
+      '<span class="hcal-note">' + (en ? "Grey = nothing " + (kind === "km" ? "driven" : "spent") : "Grau = nichts " + (kind === "km" ? "gefahren" : "ausgegeben")) + "</span></div>";
+    return html;
+  }
 
   // Balken mit runder Oberkante, unten am Nullpunkt flach
   function barPath(x, y, w, h, r) {
@@ -260,6 +295,18 @@
       '<p class="hint" style="margin-top:6px">Gelber Punkt = teuerster Tag, gestrichelt = dein Schnitt. <b>Tag antippen</b> zeigt, wofür du das Geld ausgegeben hast.</p>' +
       tableToggle("days", days.map(function (x) { return [k.WD[k.weekday(x.date)] + " " + k.dDE(x.date, true), k.money(x.v), x.date]; })));
 
+    // ---- Kalender-Heatmap (Geld oder Kilometer)
+    var kmOn = k.kmOn && k.kmOn(), kmS = kmOn ? k.kmStats(s) : null, useKm = heatMode === "km" && kmS && kmS.days.length;
+    var hv = {}, hs = days.length ? days[0].date : null, he = days.length ? days[days.length - 1].date : null;
+    if (useKm) { kmS.days.forEach(function (x) { hv[x.date] = x.km; }); hs = kmS.days[0].date; he = kmS.days[kmS.days.length - 1].date; }
+    else days.forEach(function (x) { hv[x.date] = x.v; });
+    if (hs) {
+      var toggle = kmOn && kmS && kmS.days.length ? '<div class="seg hcal-seg"><button class="' + (!useKm ? "on" : "") + '" data-a="heat-mode" data-v="money">' + (k.isEn() ? "Money" : "Geld") + '</button><button class="' + (useKm ? "on" : "") + '" data-a="heat-mode" data-v="km">Kilometer</button></div>' : "";
+      html += section(k.isEn() ? "Heatmap" : "Heatmap", toggle + heatCalendar(hv, useKm ? function (v) { return k.kmFmt(v); } : function (v) { return k.money(v); }, hs, he, useKm ? "km" : "money") +
+        '<p class="hint" style="margin-top:8px">' + (k.isEn() ? "Tap a day for details. Where the money went: Map → Heatmap." : "Tag antippen für Details. Wo das Geld blieb: Karte → Heatmap.") + "</p>",
+        '<button class="sec-link" data-a="map-heat">' + (k.isEn() ? "On the map ›" : "Auf der Karte ›") + "</button>");
+    }
+
     // ---- Pro Woche (Montag bis Sonntag)
     var weeks = {};
     days.forEach(function (x) {
@@ -385,6 +432,7 @@
     var a = el.getAttribute("data-a");
     if (a === "stat-table") { openTables[el.getAttribute("data-id")] = !openTables[el.getAttribute("data-id")]; window.ReisekasseUI.rerender(); }
     if (a === "stat-scope") { window.TripCashStats.scope(el.getAttribute("data-v")); }
+    if (a === "heat-mode") { heatMode = el.getAttribute("data-v"); window.ReisekasseUI.rerender(); }
   });
 
   window.TripCashStats = { render: render, scope: null };
