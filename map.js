@@ -192,12 +192,12 @@
 
   function popupHtml(g) {
     var R = window.Reisekasse, K = window.TripCashKit;
-    var rows = g.entries.slice(0, 6).map(function (e) {
-      return '<div class="mp-row"><i style="background:' + R.catColor(e.category) + '"></i><span' + (e.note ? ' translate="no"' : "") + ">" + esc(e.note || e.sub || R.catFor(e.category).label) +
+    var rows = g.entries.map(function (e, i) {
+      return '<div class="mp-row' + (i >= 6 ? " mp-x" : "") + '"><i style="background:' + R.catColor(e.category) + '"></i><span' + (e.note ? ' translate="no"' : "") + ">" + esc(e.note || e.sub || R.catFor(e.category).label) +
         '<small>' + K.dDE(e.date) + "</small></span><b>" + K.money(e.amount, e.currency) + "</b></div>";
     }).join("");
     return '<div class="mp"><div class="mp-head"><b' + (g.place ? ' translate="no"' : "") + ">" + esc(g.place || "Ort") + "</b><span>" + g.n + (g.n === 1 ? " Ausgabe" : " Ausgaben") + " · " + K.money(g.total) + "</span></div>" +
-      rows + (g.entries.length > 6 ? '<div class="mp-more">… und ' + (g.entries.length - 6) + " weitere</div>" : "") + "</div>";
+      '<div class="mp-rows">' + rows + "</div>" + (g.entries.length > 6 ? '<button class="mp-more" type="button" onclick="event.stopPropagation();this.parentNode.classList.add(\'all\')">' + (K.isEn() ? "Show all " + g.entries.length : "Alle " + g.entries.length + " zeigen") + "</button>" : "") + "</div>";
   }
 
   /* opts: { entries, interactive, picker: {lat,lng,onPick}, fitTo: "nz" } */

@@ -8,7 +8,7 @@
   "use strict";
   var R = window.Reisekasse;
   var appEl = document.getElementById("app");
-  var APP_VERSION = "50";
+  var APP_VERSION = "51";
 
   var ui = {
     view: "home",        // "home" | "trip"
@@ -1507,6 +1507,12 @@
   /* ----- Was ist neu? (einmal nach jedem Update) ----- */
   // Neueste Version oben. Texte direkt zweisprachig, "todo" = was der Nutzer selbst tun sollte.
   var NEWS = [
+    { v: "51", date: "2026-12-02", items: [
+      { ic: "🍕", todo: true, de: ["Excel-Anmerkungen am richtigen Betrag", "„pizza hut“ hing bisher an der größten Ausgabe des Tages (z. B. Tanken 70 $). Jetzt kommt jede Anmerkung zur passenden Spalte: Pizza → Essen, Parken → Sonstige, Rugby → Aktivitäten. Bitte die Excel-Reise löschen und neu importieren — dann stimmen auch Datum und NZ$."],
+                              en: ["Excel notes on the right amount", "“pizza hut” used to sit on the day's biggest expense (e.g. fuel $70). Now each note goes to the matching column: pizza → food, parking → other, rugby → activities. Please delete the Excel trip and import it again — that also fixes dates and NZ$."] },
+      { ic: "🗺️", de: ["Karte: alle Ausgaben eines Orts", "Im Fenster auf der Karte zeigt „Alle … zeigen“ jetzt die komplette Liste."],
+                 en: ["Map: every expense at a place", "In the map popup, “Show all …” now opens the full list."] }
+    ] },
     { v: "50", date: "2026-12-01", items: [
       { ic: "📝", de: ["Umfrage direkt in der App", "Ohne Anmeldung: ausfüllen, auf „Per WhatsApp senden“ tippen, fertig. Zu finden in der Glocke oder unter Mehr → Umfrage."],
                  en: ["Survey right in the app", "No login: fill it in, tap “Send via WhatsApp”, done. Find it in the bell or under More → Survey."] },

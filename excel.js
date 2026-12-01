@@ -423,6 +423,45 @@
     return best;
   }
 
+  // Tages-Anmerkung auf die passenden Spalten verteilen: "parken, sushi" → Parken an Sonstige/Transport, Sushi an Essen.
+  // Was sich nicht zuordnen lässt, kommt an die größte Ausgabe des Tages.
+  var NOTE_WORDS = {
+    essen: /(pizza|sushi|burger|nurger|subway|aubway|mcdonald|mcd\b|maccas|kfc|kebab|döner|doner|nudel|noodle|ramen|pho\b|fish|chips|bakery|bäcker|pie\b|pies\b|takeaway|take away|domino|wendy|carl'?s|thai|indisch|indian|chinese|curry|frühst|mittag|abend|essen|eis\b|ice ?cream|kaffee|coffee|cafe|café|bier|beer|wein|wine|countdown|woolworths|new world|pak|four square|supermarkt|lebensmittel|snack|getränk|drinks?)/i,
+    freizeit: /(rugby|footy|match|spiel|konzert|concert|kino|cinema|museum|tour|eintritt|ticket|hot ?pools?|therme|bungy|skydive|kayak|surf|tauchen|dive|zoo|aquarium|hobbiton|gondola|luge|party|club\b)/i,
+    transport: /(tank|sprit|benzin|diesel|fuel|petrol|fähre|faehre|ferry|bus\b|zug|train|flug|flight|uber|taxi|maut|toll|rego|wof|werkstatt|reparatur|repair|reifen|tyre|öl\b|oil\b)/i,
+    parken: /(park(en|ing|haus|gebühr)?\b|parkplatz)/i,
+    unterkunft: /(hostel|hotel|motel|camping|campground|holiday park|airbnb|unterkunft|übernacht|zelt)/i,
+    einkauf: /(warehouse|kmart|bunnings|mitre|kathmandu|kleidung|schuhe|shoes|jacke|sim\b|2degrees|apotheke|chemist|pharmacy|souvenir|geschenk|einkauf|shopping)/i,
+    sonstiges: /(wäsche|waesche|laundry|waschen|gebühr|fee\b|versicherung|insurance|trinkgeld|tip\b|friseur|haircut)/i
+  };
+  function noteTarget(part, rows) {
+    function find(fn) { var r = rows.filter(fn); return r.length ? r[0] : null; }
+    if (NOTE_WORDS.parken.test(part)) {
+      // Parken: lieber eine Transport-Ausgabe ohne Sprit, sonst Sonstige, sonst egal welche Transport-Ausgabe
+      return find(function (e) { return e.category === "transport" && e.sub !== "Sprit"; }) || find(function (e) { return e.category === "sonstiges"; }) || find(function (e) { return e.category === "transport"; });
+    }
+    var order = ["essen", "freizeit", "unterkunft", "einkauf", "transport", "sonstiges"];
+    for (var i = 0; i < order.length; i++) {
+      if (!NOTE_WORDS[order[i]].test(part)) continue;
+      var c = order[i];
+      if (c === "transport" && /(tank|sprit|benzin|diesel|fuel|petrol)/i.test(part)) return find(function (e) { return e.sub === "Sprit"; }) || find(function (e) { return e.category === c; });
+      if (c === "transport") return find(function (e) { return e.category === c && e.sub !== "Sprit"; }) || find(function (e) { return e.category === c; });
+      return find(function (e) { return e.category === c; });
+    }
+    var g = guessCategory(part);
+    return g ? find(function (e) { return e.category === g; }) : null;
+  }
+  function distributeNote(rows, note) {
+    function addTo(e, txt) { e.note = e.note ? e.note + (e.note === "Rückerstattung" ? ": " : ", ") + txt : txt; }
+    if (rows.length === 1) { addTo(rows[0], note); return; }
+    var parts = note.split(/\s*(?:,|;|\+|&|\/|\bund\b|\band\b)\s*/i).map(function (x) { return x.trim(); }).filter(Boolean);
+    var rest = [];
+    parts.forEach(function (p) { var t = noteTarget(p, rows); if (t) addTo(t, p); else rest.push(p); });
+    // Nichts zuzuordnen → ganze Anmerkung an die größte Ausgabe (wie bisher)
+    if (rest.length === parts.length) { addTo(rows[0], note); return; }
+    if (rest.length) addTo(rows[0], rest.join(", "));
+  }
+
   function parseDaily(sh, h, year) {
     var rows = sh.rows, out = [], cur = null, dayCountry = {};
     for (var i = h.index + 1; i < rows.length; i++) {
@@ -445,7 +484,7 @@
       var country = h.country >= 0 ? cleanCountry(r[h.country]) : "";
       var note = h.note >= 0 ? String(r[h.note] == null ? "" : r[h.note]).trim() : "";
       dayRows.sort(function (a, b) { return b.amount - a.amount; });
-      if (note) dayRows[0].note = (dayRows[0].note ? dayRows[0].note + ": " : "") + note.slice(0, 120); // Tages-Anmerkung an die größte Ausgabe
+      if (note) distributeNote(dayRows, note.slice(0, 120));
       dayRows.forEach(function (e) { e.place = place; e.country = country; out.push(e); });
     }
     return { rows: out, currency: cur, dayCountry: dayCountry };
