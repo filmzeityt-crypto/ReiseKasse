@@ -218,6 +218,49 @@
   ];
   function knownChain(text) {
     for (var i = 0; i < CHAINS.length; i++) if (CHAINS[i][1].test(text)) return CHAINS[i][0];
+    return fuzzyChain(text);
+  }
+  // Verschwommene Namen im Kopf des Bons: "C0UNTD0WN", "Pak n Sav", "Warehous" — max. 1–2 falsche Zeichen
+  function squash(t) { return String(t).toLowerCase().replace(/0/g, "o").replace(/[1|!]/g, "l").replace(/5/g, "s").replace(/8/g, "b").replace(/[^a-z]/g, ""); }
+  function lev(a, b, max) {
+    if (Math.abs(a.length - b.length) > max) return max + 1;
+    var prev = [], i, j;
+    for (j = 0; j <= b.length; j++) prev[j] = j;
+    for (i = 1; i <= a.length; i++) {
+      var cur = [i], best = i;
+      for (j = 1; j <= b.length; j++) {
+        cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        if (cur[j] < best) best = cur[j];
+      }
+      if (best > max) return max + 1;
+      prev = cur;
+    }
+    return prev[b.length];
+  }
+  var FUZZY = null;
+  function fuzzyChain(text) {
+    if (!FUZZY) FUZZY = CHAINS.map(function (c) { return [c[0], squash(c[0].replace(/^the\s+/i, ""))]; }).filter(function (c) { return c[1].length >= 6; });
+    var head = String(text).split(/\n/).slice(0, 8);
+    for (var h = 0; h < head.length; h++) {
+      var line = squash(head[h]);
+      if (line.length < 4) continue;
+      // Bester Treffer der Zeile: am weitesten vorne, dann mit den wenigsten Fehlern ("Bunnings Warehouse" → Bunnings)
+      var best = null;
+      for (var k = 0; k < FUZZY.length; k++) {
+        var name = FUZZY[k][1], max = name.length >= 8 ? 2 : 1, found = null;
+        var ix = line.indexOf(name);
+        if (ix !== -1) found = { pos: ix, d: 0 };
+        for (var st = 0; !found && st + name.length - max <= line.length; st++) {
+          for (var len = name.length - max; len <= name.length + max; len++) {
+            if (st + len > line.length) break;
+            var dd = lev(line.substr(st, len), name, max);
+            if (dd <= max) { found = { pos: st, d: dd }; break; }
+          }
+        }
+        if (found && (!best || found.pos < best.pos || (found.pos === best.pos && found.d < best.d))) best = { pos: found.pos, d: found.d, name: FUZZY[k][0] };
+      }
+      if (best) return best.name;
+    }
     return "";
   }
   function fromDomainOrCompany(lines) {

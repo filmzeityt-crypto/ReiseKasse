@@ -161,9 +161,12 @@
     sonstiges: ["sonstiges", "sonstige", "other", "misc", "diverses", "gebühr", "gebuehr", "trinkgeld", "insurance", "versicherung", "fotobuch"]
   };
 
+  // Kontext: "Camping pot", "Campingstuhl", "Gas für Kocher" = Ausrüstung (Einkauf), nicht Unterkunft
+  var GEAR = /(pot\b|topf|pan\b|pfanne|stuhl|chair|tisch|table|kocher|cooker|stove|gas\b|kartusche|canister|lampe|lamp|torch|lantern|matte|mat\b|matratze|mattress|zelt|tent|schlafsack|sleeping|tarp|plane|kühlbox|cooler|chilly|bin\b|geschirr|besteck|cutlery|kanister|eimer|bucket|seil|rope|heringe|pegs|kissen|pillow|decke|blanket|ausrüstung|gear|equipment|shop\b|store\b|laden|zeug|sachen|mitre|bunnings|kmart|warehouse|kathmandu|torpedo|briscoes)/;
   function guessCategory(text) {
     var t = norm(text);
     if (!t) return null;
+    if (/camp/.test(t) && GEAR.test(t)) return "einkauf";
     var ids = window.Reisekasse ? window.Reisekasse.CATEGORIES : [];
     for (var i = 0; i < ids.length; i++) {
       if (t === ids[i].id || t === ids[i].label.toLowerCase()) return ids[i].id;
@@ -430,12 +433,13 @@
     freizeit: /(rugby|footy|match|spiel|konzert|concert|kino|cinema|museum|tour|eintritt|ticket|hot ?pools?|therme|bungy|skydive|kayak|surf|tauchen|dive|zoo|aquarium|hobbiton|gondola|luge|party|club\b)/i,
     transport: /(tank|sprit|benzin|diesel|fuel|petrol|fähre|faehre|ferry|bus\b|zug|train|flug|flight|uber|taxi|maut|toll|rego|wof|werkstatt|reparatur|repair|reifen|tyre|öl\b|oil\b)/i,
     parken: /(park(en|ing|haus|gebühr)?\b|parkplatz)/i,
-    unterkunft: /(hostel|hotel|motel|camping|campground|holiday park|airbnb|unterkunft|übernacht|zelt)/i,
+    unterkunft: /(hostel|hotel|motel|camping|campground|camp\b|campsite|stellplatz|freedom camp|holiday park|airbnb|unterkunft|übernacht|zeltplatz)/i,
     einkauf: /(warehouse|kmart|bunnings|mitre|kathmandu|kleidung|schuhe|shoes|jacke|sim\b|2degrees|apotheke|chemist|pharmacy|souvenir|geschenk|einkauf|shopping)/i,
     sonstiges: /(wäsche|waesche|laundry|waschen|gebühr|fee\b|versicherung|insurance|trinkgeld|tip\b|friseur|haircut)/i
   };
   function noteTarget(part, rows) {
     function find(fn) { var r = rows.filter(fn); return r.length ? r[0] : null; }
+    if (/camp/i.test(part) && GEAR.test(norm(part))) return find(function (e) { return e.category === "einkauf"; });
     if (NOTE_WORDS.parken.test(part)) {
       // Parken: lieber eine Transport-Ausgabe ohne Sprit, sonst Sonstige, sonst egal welche Transport-Ausgabe
       return find(function (e) { return e.category === "transport" && e.sub !== "Sprit"; }) || find(function (e) { return e.category === "sonstiges"; }) || find(function (e) { return e.category === "transport"; });
@@ -485,6 +489,11 @@
       var note = h.note >= 0 ? String(r[h.note] == null ? "" : r[h.note]).trim() : "";
       dayRows.sort(function (a, b) { return b.amount - a.amount; });
       if (note) distributeNote(dayRows, note.slice(0, 120));
+      for (var di = 1; di < dayRows.length; di++) {
+        if (dayRows[di].amount > 0 && dayRows[di].amount === dayRows[di - 1].amount && dayRows[di].category !== dayRows[di - 1].category) {
+          dayRows[di].dupOf = dayRows[di - 1].category + (dayRows[di - 1].sub ? "/" + dayRows[di - 1].sub : "");
+        }
+      }
       dayRows.forEach(function (e) { e.place = place; e.country = country; out.push(e); });
     }
     return { rows: out, currency: cur, dayCountry: dayCountry };
@@ -678,6 +687,76 @@
           { t: "n", f: "SUM(N2:N" + last + ")", v: exps.reduce(function (t, e) { return t + R.convertExpense(e); }, 0), z: "#,##0.00" }]);
       }
       X.utils.book_append_sheet(wb, sheetFrom(X, aoa, [12, 13, 16, 32, 18, 12, 9, 10, 14, 11, 10, 8, 14, 16]), (window.TripCashI18n && window.TripCashI18n.lang() === "en" ? "Expenses" : "Ausgaben"));
+
+      // Blatt 0: Tagestabelle wie in seiner eigenen Excel — eine Zeile pro Tag, Spalten je Kategorie (in Basiswährung)
+      var en = window.TripCashI18n && window.TripCashI18n.lang() === "en";
+      var COLS = en ? ["Other", "Fuel", "Transport", "Stay", "Activities", "Food", "Shopping"] : ["Sonstige", "Tank", "Transport", "Unterkunft", "Aktivitäten", "Essen", "Einkauf"];
+      function colOf(e) {
+        if (e.category === "transport") return e.sub === "Sprit" ? 1 : 2;
+        return { sonstiges: 0, unterkunft: 3, freizeit: 4, essen: 5, einkauf: 6 }[e.category] == null ? 0 : { sonstiges: 0, unterkunft: 3, freizeit: 4, essen: 5, einkauf: 6 }[e.category];
+      }
+      var daily = exps.filter(function (e) { return !e.prepaid; });
+      var byDay = {};
+      daily.forEach(function (e) {
+        var d = byDay[e.date] || (byDay[e.date] = { v: [0, 0, 0, 0, 0, 0, 0], notes: [], places: {} });
+        d.v[colOf(e)] += R.convertExpense(e);
+        if (e.note && d.notes.indexOf(e.note) === -1) d.notes.push(e.note);
+        if (e.place) d.places[e.place] = (d.places[e.place] || 0) + 1;
+      });
+      var dKeys = Object.keys(byDay).sort();
+      if (dKeys.length) {
+        var WDN = en ? ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] : ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
+        var limit = s.trip.dailyBudget > 0 ? s.trip.dailyBudget : 0;
+        var tHead = [en ? "Weekday" : "Wochentag", en ? "Day" : "Tag", en ? "Date" : "Datum", en ? "Place" : "Ort"].concat(COLS, [en ? "Total" : "Gesamt", en ? "Notes" : "Anmerkungen"]);
+        if (limit) tHead.push((en ? "Balance (" : "Bilanz (") + limit + ")");
+        var tAoa = [tHead.map(str)];
+        var start = s.trip.startDate && s.trip.startDate < dKeys[0] ? s.trip.startDate : dKeys[0];
+        var end = dKeys[dKeys.length - 1];
+        var dt = new Date(start + "T12:00:00"), n = 0;
+        var LET = "EFGHIJK";
+        while (n < 1200) {
+          var iso = window.tcISO(dt);
+          if (iso > end) break;
+          n++;
+          var row = tAoa.length + 1, dd = byDay[iso];
+          var place = "";
+          if (dd) { var best = 0; Object.keys(dd.places).forEach(function (pl) { if (dd.places[pl] > best) { best = dd.places[pl]; place = pl; } }); }
+          var line = [str(WDN[dt.getDay()]), { t: "n", v: n }, dateCell(iso), str(place)];
+          for (var c = 0; c < 7; c++) line.push(dd && dd.v[c] ? num(Math.round(dd.v[c] * 100) / 100) : null);
+          var tot = dd ? dd.v.reduce(function (a, x) { return a + x; }, 0) : 0;
+          line.push({ t: "n", f: "SUM(E" + row + ":K" + row + ")", v: Math.round(tot * 100) / 100, z: "#,##0.00" });
+          line.push(str(dd ? dd.notes.join("; ") : ""));
+          if (limit) line.push({ t: "n", f: limit + "-L" + row, v: Math.round((limit - tot) * 100) / 100, z: "#,##0.00" });
+          tAoa.push(line);
+          dt.setDate(dt.getDate() + 1);
+        }
+        var lastRow = tAoa.length;
+        tAoa.push([]);
+        var sumLine = [str(en ? "Total" : "Summe"), null, null, null];
+        for (var c2 = 0; c2 < 8; c2++) {
+          var L2 = c2 < 7 ? LET[c2] : "L";
+          var val = 0; dKeys.forEach(function (k) { val += c2 < 7 ? byDay[k].v[c2] : byDay[k].v.reduce(function (a, x) { return a + x; }, 0); });
+          sumLine.push({ t: "n", f: "SUM(" + L2 + "2:" + L2 + lastRow + ")", v: Math.round(val * 100) / 100, z: "#,##0.00" });
+        }
+        tAoa.push(sumLine);
+        tAoa.push([str(en ? "Average per day" : "Ø pro Tag"), null, null, null, null, null, null, null, null, null, null,
+          { t: "n", f: "L" + (lastRow + 2) + "/" + (lastRow - 1), v: Math.round(daily.reduce(function (a, e) { return a + R.convertExpense(e); }, 0) / Math.max(1, lastRow - 1) * 100) / 100, z: "#,##0.00" }]);
+        var wsDay = sheetFrom(X, tAoa, [12, 6, 12, 22, 10, 10, 10, 11, 11, 10, 10, 11, 36, 11]);
+        wsDay["!freeze"] = { xSplit: 0, ySplit: 1 };
+        X.utils.book_append_sheet(wb, wsDay, en ? "Daily" : "Tagestabelle");
+        // Vorab-Käufe (z. B. Auto, Versicherung) wie "Besondere Anschaffungen"
+        var pre = exps.filter(function (e) { return e.prepaid; });
+        if (pre.length) {
+          var pAoa = [[str(en ? "Date" : "Datum"), str(en ? "What" : "Was"), str(en ? "Category" : "Kategorie"), str(en ? "Amount in " + base : "Betrag in " + base)]];
+          pre.forEach(function (e) { pAoa.push([dateCell(e.date), str(e.note || e.sub || ""), str(tr(R.catFor(e.category).label)), num(R.convertExpense(e))]); });
+          pAoa.push([]);
+          pAoa.push([str(en ? "Total" : "Summe"), null, null, { t: "n", f: "SUM(D2:D" + (pre.length + 1) + ")", v: pre.reduce(function (a, e) { return a + R.convertExpense(e); }, 0), z: "#,##0.00" }]);
+          X.utils.book_append_sheet(wb, sheetFrom(X, pAoa, [12, 34, 14, 14]), en ? "Special purchases" : "Besondere Anschaffungen");
+        }
+        // Tagestabelle als erstes Blatt
+        wb.SheetNames.unshift(wb.SheetNames.splice(wb.SheetNames.indexOf(en ? "Daily" : "Tagestabelle"), 1)[0]);
+        if (pre.length) wb.SheetNames.splice(1, 0, wb.SheetNames.splice(wb.SheetNames.indexOf(en ? "Special purchases" : "Besondere Anschaffungen"), 1)[0]);
+      }
 
       // Blatt 2: Kategorien
       var d = R.computeDerived("all", true);

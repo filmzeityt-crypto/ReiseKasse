@@ -38,7 +38,9 @@
     var k = K();
     var open = !!openTables[id];
     return '<button class="table-toggle" data-a="stat-table" data-id="' + id + '" aria-expanded="' + open + '">' + (open ? "Tabelle ausblenden" : "Als Tabelle zeigen") + "</button>" +
-      (open ? '<table class="dtable">' + rows.map(function (r) { return "<tr><td>" + k.esc(r[0]) + "</td><td>" + k.esc(r[1]) + "</td></tr>"; }).join("") + "</table>" : "");
+      (open ? '<table class="dtable">' + rows.map(function (r) {
+        return (r[2] ? '<tr class="tap" data-a="day-detail" data-v="' + r[2] + '">' : "<tr>") + "<td>" + k.esc(r[0]) + "</td><td>" + k.esc(r[1]) + "</td></tr>";
+      }).join("") + "</table>" : "");
   }
 
   /* --- Verlauf pro Tag (vertikale Balken + Ø-Linie) ---
@@ -64,15 +66,28 @@
     }).join("");
     var step = Math.max(1, Math.ceil(40 / (bw + gap)));
     if (n > 40) step = 7; // wöchentliche Beschriftung
+    var R = window.Reisekasse;
     var bars = days.map(function (d, i) {
       var x = padL + 4 + i * (bw + gap);
       var cut = d.v > max;
       var hh = d.v > 0 ? Math.max(3, ih * Math.min(d.v, max) / max) : 0;
-      var fill = d.v === maxV && d.v > 0 ? "var(--signal)" : "var(--bar)";
       var tip = k.WD[k.weekday(d.date)] + " " + k.dDE(d.date, true);
-      return (hh ? '<path d="' + barPath(x, y(0) - hh, bw, hh, Math.min(3, bw / 2)) + '" style="fill:' + fill + '" />' : "") +
+      // Balken nach Kategorien gestapelt (gleiche Farben wie überall in der App)
+      var stack = "";
+      if (hh) {
+        var yTop = y(0) - hh, acc = 0;
+        stack = "<g>" + R.CATEGORIES.map(function (c) {
+          var v = (d.cats || {})[c.id] || 0;
+          if (v <= 0) return "";
+          var segH = hh * v / d.v, yy = y(0) - acc - segH;
+          acc += segH;
+          return '<rect x="' + x + '" y="' + yy.toFixed(1) + '" width="' + bw + '" height="' + Math.max(0.8, segH).toFixed(1) + '" style="fill:' + R.catColor(c.id) + '" />';
+        }).join("") + "</g>";
+        if (d.v === maxV) stack += '<circle cx="' + (x + bw / 2) + '" cy="' + (yTop - 5) + '" r="2.6" style="fill:var(--signal)" />';
+      }
+      return stack +
         (cut ? '<path d="M' + (x - 1) + "," + (padT + 5) + " l" + (bw / 2 + 1) + ",-5 l" + (bw / 2 + 1) + ',5 z" style="fill:var(--signal)" />' : "") +
-        '<rect x="' + (x - gap / 2) + '" y="' + padT + '" width="' + (bw + gap) + '" height="' + ih + '" fill="transparent" data-tip="' + k.esc(tip) + '" data-tip2="' + k.esc(k.money(d.v)) + '" />' +
+        '<rect x="' + (x - gap / 2) + '" y="' + padT + '" width="' + (bw + gap) + '" height="' + ih + '" fill="transparent" data-a="day-detail" data-v="' + d.date + '" data-tip="' + k.esc(tip) + '" data-tip2="' + k.esc(k.money(d.v)) + '" />' +
         (i % step === 0 ? '<text x="' + (x + bw / 2) + '" y="' + (h - 6) + '" text-anchor="middle">' + d.date.slice(8, 10) + "." + d.date.slice(5, 7) + "</text>" : "");
     }).join("");
     var avgLine = avg > 0 ? '<line class="avg" x1="' + padL + '" x2="' + w + '" y1="' + y(avg) + '" y2="' + y(avg) + '" /><text x="' + (w - 2) + '" y="' + (y(avg) - 5) + '" text-anchor="end" style="fill:var(--ink);font-weight:600">Ø ' + short(avg) + "</text>" : "";
@@ -154,7 +169,14 @@
     // ---- Tagesreihe (alle Tage von Start bis heute/Ende, auch leere)
     var byDay = {};
     var daily = ex.filter(function (e) { return !e.prepaid; });
-    ex.forEach(function (e) { if (!e.prepaid) byDay[e.date] = (byDay[e.date] || 0) + conv(e); });
+    var byDayCat = {};
+    ex.forEach(function (e) {
+      if (e.prepaid) return;
+      var v = conv(e);
+      byDay[e.date] = (byDay[e.date] || 0) + v;
+      var dc = byDayCat[e.date] || (byDayCat[e.date] = {});
+      dc[e.category] = (dc[e.category] || 0) + v;
+    });
     if (!daily.length) {
       return html + '<div class="kpis">' +
         '<div class="kpi"><span>Gesamt</span><b>' + k.money(d.totalBase) + "</b><small>" + ex.length + " Vorab-Ausgaben</small></div>" +
@@ -169,7 +191,7 @@
     if (cap > end && k.daysBetween(start, cap) < 400) end = cap;
     var days = [];
     for (var i = 0, dt = start; i < 400 && dt <= end; i++) {
-      days.push({ date: dt, v: byDay[dt] || 0 });
+      days.push({ date: dt, v: byDay[dt] || 0, cats: byDayCat[dt] || {} });
       var nd = new Date(dt + "T12:00:00"); nd.setDate(nd.getDate() + 1); dt = window.tcISO(nd);
     }
 
@@ -230,8 +252,9 @@
 
     // ---- Verlauf
     html += section("Verlauf pro Tag", dailyChart(days, d.avgPerDay) +
-      '<p class="hint" style="margin-top:6px">Gelb = teuerster Tag, gestrichelt = dein Schnitt. Balken antippen für Details.</p>' +
-      tableToggle("days", days.map(function (x) { return [k.WD[k.weekday(x.date)] + " " + k.dDE(x.date, true), k.money(x.v)]; })));
+      '<div class="cat-legend">' + window.Reisekasse.CATEGORIES.map(function (c) { return '<span><i style="background:' + window.Reisekasse.catColor(c.id) + '"></i>' + k.esc(c.label) + "</span>"; }).join("") + "</div>" +
+      '<p class="hint" style="margin-top:6px">Gelber Punkt = teuerster Tag, gestrichelt = dein Schnitt. <b>Tag antippen</b> zeigt, wofür du das Geld ausgegeben hast.</p>' +
+      tableToggle("days", days.map(function (x) { return [k.WD[k.weekday(x.date)] + " " + k.dDE(x.date, true), k.money(x.v), x.date]; })));
 
     // ---- Pro Woche (Montag bis Sonntag)
     var weeks = {};
