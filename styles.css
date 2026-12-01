@@ -899,3 +899,11 @@ a.item { text-decoration: none; color: inherit; }
 .nz-empty .btn.sm, .sec > .btn.ghost.sm { width: auto; }
 .nz-err { color: #c0392b; }
 .nz-chips { margin-bottom: 8px; }
+/* v66 YourTripNZ-Anleitung */
+.news-act { width: auto; margin-top: 8px; }
+.nz-howto { display: inline-block; margin-top: 6px; background: rgba(255,255,255,.14); color: #fff; border: 0; border-radius: 99px; padding: 5px 12px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.nzg-sec { padding: 12px 14px; border-radius: 16px; background: var(--card); border: 1px solid var(--line); margin-bottom: 10px; }
+.nzg-h { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.nzg-h span { font-size: 20px; }
+.nzg-h b { font-size: 16px; }
+.nzg-sec p { margin: 4px 0; font-size: 14px; line-height: 1.45; color: var(--ink); }

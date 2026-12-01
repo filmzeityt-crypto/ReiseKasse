@@ -8,7 +8,7 @@
   "use strict";
   var R = window.Reisekasse;
   var appEl = document.getElementById("app");
-  var APP_VERSION = "65";
+  var APP_VERSION = "66";
 
   var ui = {
     view: "home",        // "home" | "trip"
@@ -373,7 +373,7 @@
   function renderNZ(s) {
     var en = isEn(), hid = nzHidden(), edit = !!ui.nzEdit;
     var groups = [["camp", en ? "Camping & hikes" : "Camping & Wandern"], ["road", en ? "On the road" : "Unterwegs"], ["money", en ? "Money & groceries" : "Geld & Einkaufen"], ["work", en ? "Work & phone" : "Arbeit & Handy"]];
-    var html = '<div class="nz-hero"><div><b>Kia ora' + (s.sync.person ? ", " + esc(s.sync.person) : "") + '!</b><span>' + (en ? "New Zealand extras that work with your own data." : "Neuseeland-Extras, die mit deinen eigenen Daten arbeiten.") + '</span></div><span class="nz-fern">🌿</span></div>';
+    var html = '<div class="nz-hero"><div><b>Kia ora' + (s.sync.person ? ", " + esc(s.sync.person) : "") + '!</b><span>' + (en ? "New Zealand extras that work with your own data." : "Neuseeland-Extras, die mit deinen eigenen Daten arbeiten.") + '</span><button class="nz-howto" data-a="nz-guide">' + (en ? "How it works →" : "So funktioniert's →") + '</button></div><span class="nz-fern">🌿</span></div>';
     var appsHtml = "";
     groups.forEach(function (gr) {
       var apps = NZ_APPS.filter(function (a) { return a.grp === gr[0] && (edit || !hid[a.id]); });
@@ -865,6 +865,7 @@
       case "pin": return renderPinSheet();
       case "favorites": return renderFavorites();
       case "news": return renderNews();
+      case "nzguide": return renderNZGuide();
       case "survey": return renderSurvey();
       case "notifs": return renderNotifs(s);
       case "install-help": return renderInstallHelp();
@@ -2699,6 +2700,11 @@
   /* ----- Was ist neu? (einmal nach jedem Update) ----- */
   // Neueste Version oben. Texte direkt zweisprachig, "todo" = was der Nutzer selbst tun sollte.
   var NEWS = [
+    { v: "66", date: "2026-12-03", items: [
+      { ic: "🥝", de: ["YourTripNZ erklärt", "Was der Neuseeland-Modus alles kann — Wetter, Campingplätze, deine Arbeitsorte, Orte auf der Karte — und wie du ihn ein- und ausschaltest."],
+                 en: ["YourTripNZ explained", "Everything the New Zealand mode can do — weather, campsites, your workplaces, places on the map — and how to switch it on and off."],
+        act: ["nz-guide", "So funktioniert YourTripNZ →", "How YourTripNZ works →"] }
+    ] },
     { v: "65", date: "2026-12-03", items: [
       { ic: "🌦️", de: ["Wetter im NZ-Tab", "7-Tage-Vorhersage für deinen Standort mit Regen, Wind und UV — und Tipps wie „Starker Wind, Vorsicht mit dem Van“. Einmal mit Internet laden, dann offline lesbar."],
                  en: ["Weather in the NZ tab", "7-day forecast for where you are with rain, wind and UV — plus tips like “strong wind, careful with the van”. Load once with internet, then readable offline."] },
@@ -2870,8 +2876,47 @@
     return rel.items.map(function (it) {
       var t = isEn() ? it.en : it.de;
       return '<div class="news-item' + (it.todo ? " todo" : "") + '" translate="no"><span class="news-ic">' + it.ic + "</span><div><b>" + esc(t[0]) + "</b><p>" + esc(t[1]) + "</p>" +
-        (it.todo ? '<span class="news-todo">' + (isEn() ? "Please do" : "Bitte erledigen") + "</span>" : "") + "</div></div>";
+        (it.todo ? '<span class="news-todo">' + (isEn() ? "Please do" : "Bitte erledigen") + "</span>" : "") +
+        (it.act ? '<button class="btn sm news-act" data-a="' + it.act[0] + '">' + esc(isEn() ? it.act[2] : it.act[1]) + "</button>" : "") + "</div></div>";
     }).join("");
+  }
+
+  /* ---------- YourTripNZ-Anleitung ---------- */
+  function renderNZGuide() {
+    var en = isEn(), on = nzOn();
+    function sec(ic, title, lines) {
+      return '<div class="nzg-sec"><div class="nzg-h"><span>' + ic + "</span><b>" + esc(title) + "</b></div>" + lines.map(function (l) { return "<p>" + l + "</p>"; }).join("") + "</div>";
+    }
+    var D = en ? [
+      ["🥝", "What is it?", ["A New Zealand edition of TripCash — not a new app. Your expenses, stats, kilometres and receipts stay exactly as they are; you just get an extra <b>NZ tab</b> with things that help on the road."]],
+      ["🔛", "On & off", ["<b>More → Extras → YourTripNZ.</b> The app is then called YourTripNZ and the <b>🥝 NZ</b> tab appears in the bar at the bottom.", "Switch it off any time — nothing is lost, it's simply plain TripCash again."]],
+      ["🌦️", "Weather", ["7-day forecast for your GPS location or the place of your last entry: temperature, rain (mm or chance), very wet days outlined in blue.", "Tips like “UV 9 — sunscreen”, “strong wind — careful with the Estima”, “3 rainy days — good time for work or a hut”, plus today's sunset.", "Load once with internet, then readable offline. “Update” fetches a fresh one."]],
+      ["🏕️", "Campsites & huts nearby", ["DOC campsites, campervan spots and huts within 40 km, sorted by distance.", "Filters: <b>All · DOC · Free · Huts</b>. Where known: price, 🚻 toilets, 💧 drinking water, 🚿 showers.", "Tap a spot → Google Maps navigation. The list is saved, so you have it in a dead zone too.", "Data from OpenStreetMap — quickly double-check with DOC or CamperMate, rules and prices change."]],
+      ["📍", "Your recent places", ["The last places from your entries, one tap opens them in Google Maps — handy to find yesterday's shop or campsite again."]],
+      ["🚀", "Quick launch (optional)", ["Open your NZ apps (CamperMate, DOC, MetService, Gaspy …) from here. “Choose apps” shows only the ones you want. If they're on your home screen anyway, just leave it collapsed."]],
+      ["🍒", "Your workplaces", ["Terrakiwi, Prokiwi and Pieters Horticulture show up near Te Puke, Deep Creek Fruits near Tarras (cherries on the Lindis River).", "Under <b>More → Places</b> you can set the exact orchard once on the map — it then applies to every day there."]],
+      ["🗺️", "Places from your sheet", ["Unknown places (Omarama, Lake Pukaki …) TripCash looks up online by itself. Anything still missing: More → Places, one tap on the map.", "Travel days like “Prokiwi (→ Waihi Beach → Thames)” count at the destination."]],
+      ["🔥", "Map & heatmap", ["The map starts on New Zealand and shows where you spent how much — and everywhere you've been."]],
+      ["🔜", "Coming next", ["💼 Wages & timesheet — work days, earnings, tax refund", "🏦 ASB statement import (CSV)", "🖼️ Trip poster & PDF to share"]],
+      ["🔒", "Good to know", ["Everything stays on your phone — no account, no login.", "Only weather, campsites and place lookup need internet. Everything else works offline."]]
+    ] : [
+      ["🥝", "Was ist das?", ["Eine Neuseeland-Version von TripCash — keine neue App. Deine Ausgaben, Statistiken, Kilometer und Bons bleiben genau so; du bekommst nur einen eigenen <b>NZ-Tab</b> mit Sachen, die dir unterwegs helfen."]],
+      ["🔛", "Ein & aus", ["<b>Mehr → Extras → YourTripNZ.</b> Dann heißt die App oben „YourTripNZ“ und unten erscheint der Tab <b>🥝 NZ</b>.", "Jederzeit wieder ausschalten — es geht nichts verloren, es ist dann einfach wieder normales TripCash."]],
+      ["🌦️", "Wetter", ["7-Tage-Vorhersage für deinen Standort (GPS) oder den Ort deines letzten Eintrags: Temperatur, Regen (mm bzw. Wahrscheinlichkeit), richtig nasse Tage blau umrandet.", "Tipps wie „UV 9 – Sonnencreme“, „Starker Wind – Vorsicht mit dem Estima“, „3 Regentage – gute Zeit für Arbeit oder eine Hütte“ und der Sonnenuntergang.", "Einmal mit Internet laden, danach auch ohne Netz lesbar. „Aktualisieren“ holt einen neuen Stand."]],
+      ["🏕️", "Campingplätze & Hütten in der Nähe", ["DOC-Campingplätze, Stellplätze und Hütten im Umkreis von 40 km, nach Entfernung sortiert.", "Filter: <b>Alle · DOC · Gratis · Hütten</b>. Soweit bekannt: Preis, 🚻 WC, 💧 Trinkwasser, 🚿 Dusche.", "Tipp auf einen Platz → Google Maps zur Navigation. Die Liste wird gespeichert, du hast sie also auch im Funkloch.", "Daten aus OpenStreetMap — kurz bei DOC oder CamperMate gegenchecken, Preise und Regeln ändern sich."]],
+      ["📍", "Deine letzten Orte", ["Die letzten Orte aus deinen Einträgen, mit einem Tipp in Google Maps — praktisch, um zum Laden oder Platz von gestern zurückzufinden."]],
+      ["🚀", "Schnellstart (optional)", ["Deine NZ-Apps (CamperMate, DOC, MetService, Gaspy …) direkt von hier öffnen. Mit „Apps auswählen“ nur die, die du willst. Liegen die eh auf dem Startbildschirm, lass es einfach zu."]],
+      ["🍒", "Deine Arbeitsorte", ["Terrakiwi, Prokiwi und Pieters Horticulture landen bei Te Puke, Deep Creek Fruits bei Tarras (Kirschen am Lindis River).", "Unter <b>Mehr → Orte</b> kannst du die genaue Plantage einmal auf der Karte setzen — gilt dann für alle Tage dort."]],
+      ["🗺️", "Orte aus deiner Tabelle", ["Unbekannte Orte (Omarama, Lake Pukaki …) sucht die App mit Internet selbst. Was dann noch fehlt: Mehr → Orte, ein Tipp auf die Karte.", "Bei Reisetagen wie „Prokiwi (→ Waihi Beach → Thames)“ zählt das Ziel."]],
+      ["🔥", "Karte & Heatmap", ["Die Karte startet auf Neuseeland und zeigt dir, wo du wie viel ausgegeben hast — und wo du überall warst."]],
+      ["🔜", "Kommt als Nächstes", ["💼 Lohn & Stundenzettel — Arbeitstage, Verdienst, Steuer-Rückerstattung", "🏦 ASB-Kontoauszug einlesen (CSV)", "🖼️ Reise-Poster & PDF zum Teilen"]],
+      ["🔒", "Gut zu wissen", ["Alles bleibt auf deinem Handy — kein Konto, keine Anmeldung.", "Internet brauchen nur Wetter, Campingplätze und die Ortssuche. Alles andere geht offline."]]
+    ];
+    var body = '<div class="nz-hero"><div><b translate="no">YourTripNZ</b><span>' + (en ? "Your New Zealand mode, explained" : "Dein Neuseeland-Modus, kurz erklärt") + '</span></div><span class="nz-fern">🌿</span></div>' +
+      '<div translate="no">' + D.map(function (x) { return sec(x[0], x[1], x[2]); }).join("") + "</div>";
+    var foot = on ? '<button class="btn" data-a="nz-guide-go">🥝 ' + (en ? "Open the NZ tab" : "Zum NZ-Tab") + "</button>"
+      : '<button class="btn" data-a="nz-guide-on">🥝 ' + (en ? "Switch on YourTripNZ" : "YourTripNZ einschalten") + "</button>";
+    return sheet("YourTripNZ", body, { foot: foot, full: true });
   }
   function renderNews() {
     var cur = NEWS[0], prev = NEWS.slice(1);
@@ -3696,6 +3741,9 @@
         showToast(on ? (isEn() ? "YourTripNZ is on — see the NZ tab 🥝" : "YourTripNZ ist an — schau in den NZ-Tab 🥝") : (isEn() ? "Back to plain TripCash" : "Zurück zum normalen TripCash"));
         render(); return;
       }
+      case "nz-guide": ui.sheet = "nzguide"; render(); return;
+      case "nz-guide-on": R.setSetting("nzMode", true); applyBrand(); ui.sheet = null; ui.tab = "nz"; render(); showToast(isEn() ? "YourTripNZ is on 🥝" : "YourTripNZ ist an 🥝"); return;
+      case "nz-guide-go": ui.sheet = null; ui.tab = "nz"; render(); return;
       case "nz-edit": ui.nzEdit = !ui.nzEdit; render(); return;
       case "nz-apps": ui.nzApps = !ui.nzApps; render(); return;
       case "nz-wx": if (!ui.nzBusy) nzWeatherLoad(R.getState(), el.getAttribute("data-v") === "gps"); return;
