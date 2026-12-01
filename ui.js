@@ -8,7 +8,7 @@
   "use strict";
   var R = window.Reisekasse;
   var appEl = document.getElementById("app");
-  var APP_VERSION = "49";
+  var APP_VERSION = "50";
 
   var ui = {
     view: "home",        // "home" | "trip"
@@ -564,7 +564,7 @@
     html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">App</h2></div>' + themeSeg() + '<div style="margin-top:8px">' + langSeg() + "</div>" + '<div class="group" style="margin-top:10px">' +
       item("profile", "user", "Profil", s.sync.person ? esc(s.sync.person) : "Name festlegen") +
       item("pin", "shield", "PIN-Sperre", R.getSettings().pinHash ? "An — App fragt beim Öffnen nach der PIN" : "Aus") +
-      scannerItem() + item("news", "rate", "Was ist neu?", (isEn() ? "Version " + APP_VERSION + " — all changes" : "Version " + APP_VERSION + " — alle Neuerungen")) + item("home", "plane", "Alle Reisen", R.listTrips().length + " Reise" + (R.listTrips().length === 1 ? "" : "n")) + "</div></div>";
+      scannerItem() + item("survey", "pen", "Umfrage", R.getSettings().surveySent ? "Danke! Du kannst sie jederzeit nochmal schicken" : "3 Minuten — hilft, TripCash besser zu machen") + item("news", "rate", "Was ist neu?", (isEn() ? "Version " + APP_VERSION + " — all changes" : "Version " + APP_VERSION + " — alle Neuerungen")) + item("home", "plane", "Alle Reisen", R.listTrips().length + " Reise" + (R.listTrips().length === 1 ? "" : "n")) + "</div></div>";
     html += '<div class="sec"><div class="group"><button class="item danger" data-a="delete-trip"><span class="ic warn">' + icon("trash", 18) + '</span><span class="grow">Diese Reise löschen</span></button></div></div>';
     html += '<p class="hint" style="text-align:center">TripCash ' + APP_VERSION + " · alles bleibt auf diesem Gerät</p>";
     return html;
@@ -629,6 +629,7 @@
       case "pin": return renderPinSheet();
       case "favorites": return renderFavorites();
       case "news": return renderNews();
+      case "survey": return renderSurvey();
       case "notifs": return renderNotifs(s);
       default: return "";
     }
@@ -1090,6 +1091,8 @@
       }
       if (r.category) qa.cat = r.category;
       if (r.sub) qa.sub = r.sub;
+      // Genaue Position des Ladens: Adresse vom Bon bei OpenStreetMap nachschlagen (nur mit Internet)
+      if (r.address && !qa.geo) findShop(r.merchant, r.address, qa.place);
       if (r.items && r.items.length >= 2) {
         qa.items = r.items.map(function (it) { return { name: it.name, amt: amountToStr(it.amount), cat: it.category || qa.cat, sub: it.sub || "" }; });
         qa.splitOn = true;
@@ -1106,6 +1109,25 @@
         : "Bon konnte nicht gelesen werden. Betrag bitte eintippen." };
       render();
     });
+  }
+
+  function findShop(merchant, address, place) {
+    if (!window.fetch || navigator.onLine === false) return;
+    var city = (place || "").split(",").pop().trim();
+    var q = address + (city ? ", " + city : "") + ", New Zealand";
+    var my = qa;
+    fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=nz&q=" + encodeURIComponent(q), { headers: { "Accept-Language": "en" } })
+      .then(function (res) { return res.ok ? res.json() : []; })
+      .then(function (list) {
+        var hit = list && list[0];
+        if (!hit || qa !== my || qa.geo) return;
+        var lat = +hit.lat, lng = +hit.lon;
+        if (!(lat < -33 && lat > -48 && lng > 165 && lng < 179)) return;
+        qa.geo = [Math.round(lat * 1e5) / 1e5, Math.round(lng * 1e5) / 1e5];
+        qa.shopAddr = address;
+        if (qa.scan && qa.scan.state === "done") qa.scan.msg = qa.scan.msg.replace("</b>", "</b>📍 ").replace('<div class="hint">', esc(" · " + address) + '<div class="hint">');
+        if (ui.sheet === "add") render();
+      }).catch(function () {});
   }
 
   // Welche Dollar-Währung meint "$" auf dem Bon? Die der Reise, sonst NZD.
@@ -1337,8 +1359,9 @@
     // Nachrichten
     if (!notifOff("news")) newsFeed.forEach(function (n) {
       if (n.until && n.until < today) return;
+      if (n.action === "survey" && R.getSettings().surveySent) return;
       var t = (en ? n.en : n.de) || n.de || n.en;
-      out.push({ type: "news", id: "news-" + n.id, ic: n.ic || "📣", tone: "news", title: t.title || "", text: t.text || "", link: /^https:\/\//.test(n.link || "") ? n.link : "", linkText: t.link || (en ? "Open" : "Öffnen"), date: n.date || "" });
+      out.push({ type: "news", id: "news-" + n.id, ic: n.ic || "📣", tone: "news", title: t.title || "", text: t.text || "", link: /^https:\/\//.test(n.link || "") ? n.link : "", linkText: t.link || (en ? "Open" : "Öffnen"), date: n.date || "", action: n.action === "survey" ? "survey" : null });
     });
     return out;
   }
@@ -1373,9 +1396,123 @@
     return sheet("Mitteilungen", body);
   }
 
+  /* ----- Umfrage in der App: offline ausfüllen, per WhatsApp / Teilen senden ----- */
+  // Optionen je [deutsch, englisch]; gesendet wird immer Deutsch (für den Entwickler)
+  var SV_USE = [["Oft", "Often"], ["Manchmal", "Sometimes"], ["Nie", "Never"], ["Unbekannt", "Don't know it"]];
+  var SV_GOOD = [["Meistens", "Mostly"], ["Manchmal", "Sometimes"], ["Selten", "Rarely"], ["Nicht genutzt", "Not used"]];
+  var SURVEY = [
+    { sec: ["Allgemein", "General"], qs: [
+      { id: "oft", t: ["Wie oft trägst du Ausgaben ein?", "How often do you log expenses?"], o: [["Täglich", "Daily"], ["Mehrmals pro Woche", "Several times a week"], ["Ab und zu", "Now and then"], ["Gar nicht mehr", "Not anymore"]] },
+      { id: "note", t: ["Wie zufrieden bist du insgesamt?", "How happy are you overall?"], scale: 5, ends: [["gar nicht", "not at all"], ["sehr", "very"]] },
+      { id: "empfehlen", t: ["Würdest du TripCash anderen Reisenden empfehlen?", "Would you recommend TripCash to other travellers?"], scale: 11, ends: [["auf keinen Fall", "no way"], ["auf jeden Fall", "definitely"]] }
+    ] },
+    { sec: ["Im Vergleich zu Excel", "Compared to Excel"], qs: [
+      { id: "schneller", t: ["Geht das Eintragen schneller als in Excel?", "Is logging faster than in Excel?"], o: [["Viel schneller", "Much faster"], ["Etwas schneller", "A bit faster"], ["Gleich", "Same"], ["Langsamer", "Slower"]] },
+      { id: "excel", t: ["Führst du Excel noch nebenher?", "Do you still keep Excel on the side?"], o: [["Nein, nur TripCash", "No, only TripCash"], ["Manchmal", "Sometimes"], ["Ja, beides", "Yes, both"]] },
+      { id: "ueberblick", t: ["Hast du jetzt einen besseren Überblick über dein Geld?", "Do you have a better overview of your money now?"], o: [["Ja, deutlich", "Yes, clearly"], ["Etwas", "A bit"], ["Nein", "No"]] }
+    ] },
+    { sec: ["Wie oft nutzt du …", "How often do you use …"], qs: [
+      { id: "f_eintragen", t: ["Ausgabe eintragen", "Adding an expense"], o: SV_USE, small: true },
+      { id: "f_scanner", t: ["Bon-Scanner", "Receipt scanner"], o: SV_USE, small: true },
+      { id: "f_aufteilen", t: ["Bon nach Artikeln aufteilen", "Splitting a receipt by item"], o: SV_USE, small: true },
+      { id: "f_statistik", t: ["Statistik", "Stats"], o: SV_USE, small: true },
+      { id: "f_karte", t: ["Karte", "Map"], o: SV_USE, small: true },
+      { id: "f_budget", t: ["Budget / Tageslimit", "Budget / daily limit"], o: SV_USE, small: true },
+      { id: "f_glocke", t: ["Mitteilungen (Glocke)", "Notifications (bell)"], o: SV_USE, small: true },
+      { id: "f_excel", t: ["Excel-Import / -Export", "Excel import / export"], o: SV_USE, small: true },
+      { id: "f_favoriten", t: ["Favoriten", "Favourites"], o: SV_USE, small: true },
+      { id: "f_sicherung", t: ["Sicherung", "Backup"], o: SV_USE, small: true }
+    ] },
+    { sec: ["Bon-Scanner", "Receipt scanner"], qs: [
+      { id: "scan_summe", t: ["Erkennt er die Summe richtig?", "Does it get the total right?"], o: SV_GOOD },
+      { id: "scan_datum", t: ["… das Datum?", "… the date?"], o: SV_GOOD },
+      { id: "scan_shop", t: ["… das Geschäft?", "… the shop?"], o: SV_GOOD }
+    ] },
+    { sec: ["Aussehen & Bedienung", "Look & handling"], qs: [
+      { id: "design", t: ["Wie gefällt dir das Aussehen?", "How do you like the look?"], scale: 5, ends: [["gar nicht", "not at all"], ["sehr", "a lot"]] },
+      { id: "einfach", t: ["Wie leicht findest du dich zurecht?", "How easy is it to find your way?"], scale: 5, ends: [["schwer", "hard"], ["ganz leicht", "very easy"]] },
+      { id: "installiert", t: ["Liegt TripCash auf deinem Startbildschirm?", "Is TripCash on your home screen?"], o: [["Ja, als App", "Yes, as an app"], ["Nein, im Browser", "No, in the browser"], ["Weiß nicht", "Not sure"]] }
+    ] },
+    { sec: ["Deine Worte", "In your words"], qs: [
+      { id: "gut", t: ["Was gefällt dir am besten?", "What do you like most?"], text: true },
+      { id: "nervt", t: ["Was nervt dich oder funktioniert nicht?", "What annoys you or doesn't work?"], text: true },
+      { id: "fehlt", t: ["Was fehlt dir noch?", "What's still missing?"], text: true },
+      { id: "name", t: ["Dein Name (optional)", "Your name (optional)"], short: true }
+    ] }
+  ];
+  function svAll() { var a = []; SURVEY.forEach(function (sc) { sc.qs.forEach(function (q) { a.push(q); }); }); return a; }
+  function svAnswers() { return Object.assign({}, R.getSettings().survey || {}); }
+  function svSet(id, v) { var a = svAnswers(); if (v === "" || v == null) delete a[id]; else a[id] = v; R.setSetting("survey", a); }
+  function svLabel(q, v) {
+    if (q.text || q.short || q.scale) return String(v);
+    var o = q.o[+v]; return o ? o[0] : String(v);
+  }
+  function svText() {
+    var a = svAnswers();
+    var lines = ["📝 TripCash-Umfrage" + (a.name ? " von " + a.name : "") + " (Version " + APP_VERSION + ")"];
+    SURVEY.forEach(function (sc) {
+      var part = sc.qs.filter(function (q) { return q.id !== "name" && a[q.id] != null && String(a[q.id]).trim() !== ""; });
+      if (!part.length) return;
+      lines.push("", "— " + sc.sec[0] + " —");
+      part.forEach(function (q) { lines.push("• " + q.t[0] + ": " + svLabel(q, a[q.id]).trim() + (q.scale ? " von " + (q.scale === 5 ? 5 : 10) : "")); });
+    });
+    return lines.join("\n");
+  }
+  function svCount() {
+    var a = svAnswers(), all = svAll().filter(function (q) { return !q.short; });
+    return { n: all.filter(function (q) { return a[q.id] != null && String(a[q.id]).trim() !== ""; }).length, total: all.length };
+  }
+  function renderSurvey() {
+    var a = svAnswers(), L = isEn() ? 1 : 0, c = svCount();
+    var body = '<div class="sv" translate="no">' +
+      '<div class="sv-head"><span class="news-badge">' + (L ? "Survey" : "Umfrage") + "</span><p>" +
+      (L ? "3 minutes, everything optional. Works offline — at the end you send your answers via WhatsApp."
+         : "3 Minuten, alles freiwillig. Geht offline — am Ende schickst du die Antworten per WhatsApp.") + "</p>" +
+      '<div class="sv-prog"><i style="width:' + Math.round(c.n / c.total * 100) + '%"></i></div><small id="sv-count">' + c.n + " / " + c.total + "</small></div>";
+    SURVEY.forEach(function (sc) {
+      body += '<div class="nt-sec">' + esc(sc.sec[L]) + "</div>";
+      var inCard = sc.qs[0].small;
+      if (inCard) body += '<div class="sv-q">';
+      sc.qs.forEach(function (q) {
+        var v = a[q.id];
+        var head = '<div class="sv-t">' + esc(q.t[L]) + "</div>";
+        var ctl;
+        if (q.text) ctl = '<textarea class="sv-in" data-sv="' + q.id + '" rows="3">' + esc(v || "") + "</textarea>";
+        else if (q.short) ctl = '<input class="sv-in" type="text" maxlength="40" data-sv="' + q.id + '" value="' + esc(v || "") + '" />';
+        else if (q.scale) {
+          var st = q.scale === 5 ? 1 : 0;
+          ctl = '<div class="sv-scale s' + q.scale + '">' + Array.apply(null, Array(q.scale)).map(function (_, i) {
+            var val = String(i + st);
+            return '<button class="' + (v === val ? "on" : "") + '" data-a="sv-pick" data-q="' + q.id + '" data-v="' + val + '">' + val + "</button>";
+          }).join("") + '</div><div class="sv-ends"><span>' + esc(q.ends[0][L]) + "</span><span>" + esc(q.ends[1][L]) + "</span></div>";
+        } else ctl = '<div class="sv-opts' + (q.small ? " four" : "") + '">' + q.o.map(function (o, i) {
+          return '<button class="chip' + (v === String(i) ? " on" : "") + '" data-a="sv-pick" data-q="' + q.id + '" data-v="' + i + '">' + esc(o[L]) + "</button>";
+        }).join("") + "</div>";
+        body += inCard ? '<div class="sv-row">' + head + ctl + "</div>" : '<div class="sv-q">' + head + ctl + "</div>";
+      });
+      if (inCard) body += "</div>";
+    });
+    body += "</div>";
+    var foot = '<button class="btn" data-a="sv-send">' + (L ? "Send via WhatsApp" : "Per WhatsApp senden") + "</button>" +
+      '<div class="btn-row" style="margin-top:8px"><button class="btn ghost sm" data-a="sv-share">' + (L ? "Other app …" : "Andere App …") + '</button><button class="btn ghost sm" data-a="sv-copy">' + (L ? "Copy" : "Kopieren") + "</button></div>";
+    return sheet(L ? "TripCash survey" : "TripCash-Umfrage", body, { foot: foot });
+  }
+  function svDone(how) {
+    R.setSetting("surveySent", Date.now());
+    ui.sheet = null;
+    showToast(how === "copy" ? (isEn() ? "Copied — paste it into WhatsApp. Thanks!" : "Kopiert — in WhatsApp einfügen. Danke!") : (isEn() ? "Thanks for your feedback!" : "Danke für dein Feedback!"));
+    render();
+  }
+
   /* ----- Was ist neu? (einmal nach jedem Update) ----- */
   // Neueste Version oben. Texte direkt zweisprachig, "todo" = was der Nutzer selbst tun sollte.
   var NEWS = [
+    { v: "50", date: "2026-12-01", items: [
+      { ic: "📝", de: ["Umfrage direkt in der App", "Ohne Anmeldung: ausfüllen, auf „Per WhatsApp senden“ tippen, fertig. Zu finden in der Glocke oder unter Mehr → Umfrage."],
+                 en: ["Survey right in the app", "No login: fill it in, tap “Send via WhatsApp”, done. Find it in the bell or under More → Survey."] },
+      { ic: "📍", de: ["Scanner erkennt mehr Orte", "Auch Stadtteile wie „Mt Roskill, Auckland“ oder „Te Rapa, Hamilton“ und Lesefehler wie „Aucklend“. Mit Internet sucht TripCash die Adresse vom Bon und setzt den Pin genau auf den Laden."],
+                 en: ["Scanner finds more places", "Suburbs like “Mt Roskill, Auckland” or “Te Rapa, Hamilton” and misreads like “Aucklend”. With internet, TripCash looks up the address on the receipt and pins the exact shop."] }
+    ] },
     { v: "49", date: "2026-12-01", items: [
       { ic: "🔔", de: ["Mitteilungen", "Oben rechts gibt es jetzt eine Glocke: Hinweise zu Tageslimit, Budget, vergessenen Tagen, Wochenrückblick und Sicherung, dazu Nachrichten zu neuen Funktionen. Was du nicht willst, schaltest du dort ab."],
                  en: ["Notifications", "There is a bell at the top right: hints about your daily limit, budget, forgotten days, weekly review and backup, plus news about new features. Turn off what you don't want right there."] }
@@ -2110,6 +2247,23 @@
         markAllRead(buildNotifs(R.getState()));
         render(); return;
       }
+      case "survey": ui.sheet = "survey"; render(); return;
+      case "sv-pick": {
+        var q = el.getAttribute("data-q"), v = el.getAttribute("data-v"), cur = svAnswers()[q];
+        svSet(q, cur === v ? "" : v);
+        el.parentNode.querySelectorAll("button").forEach(function (b) { b.classList.toggle("on", b === el && cur !== v); });
+        var c = svCount(), ce = document.getElementById("sv-count"), pi = document.querySelector(".sv-prog i");
+        if (ce) ce.textContent = c.n + " / " + c.total; if (pi) pi.style.width = Math.round(c.n / c.total * 100) + "%";
+        return;
+      }
+      case "sv-send": window.open("https://wa.me/?text=" + encodeURIComponent(svText()), "_blank"); svDone("wa"); return;
+      case "sv-share":
+        if (navigator.share) { navigator.share({ title: "TripCash-Umfrage", text: svText() }).then(function () { svDone("share"); }).catch(function () {}); }
+        else { try { navigator.clipboard.writeText(svText()).then(function () { svDone("copy"); }); } catch (e) {} }
+        return;
+      case "sv-copy":
+        try { navigator.clipboard.writeText(svText()).then(function () { svDone("copy"); }, function () { showToast(isEn() ? "Copying failed" : "Kopieren ging nicht"); render(); }); } catch (e) {}
+        return;
       case "notif-settings": ui.notifSettings = !ui.notifSettings; render(); return;
       case "notif-toggle": {
         var off = Object.assign({}, R.getSettings().notifOff || {}), k = el.getAttribute("data-v");
@@ -2122,6 +2276,7 @@
         else if (v === "tab-overview") { ui.view = "trip"; ui.tab = "overview"; }
         else if (v === "rates") { ui.sheet = "rates"; }
         else if (v === "backup") { render(); doBackup(); return; }
+        else if (v === "survey") { ui.sheet = "survey"; }
         else if (v === "add-yesterday") { openAdd("expense"); qa.date = addDays(R.todayISO(), -1); qa.details = true; }
         render(); return;
       }
@@ -2231,6 +2386,10 @@
       ui.search = t.value;
       var lb = document.getElementById("list-body");
       if (lb) lb.innerHTML = renderListBody(R.getState());
+    } else if (t.getAttribute("data-sv")) {
+      svSet(t.getAttribute("data-sv"), t.value);
+      var c2 = svCount(), ce2 = document.getElementById("sv-count"), pi2 = document.querySelector(".sv-prog i");
+      if (ce2) ce2.textContent = c2.n + " / " + c2.total; if (pi2) pi2.style.width = Math.round(c2.n / c2.total * 100) + "%";
     } else if (t.getAttribute("data-split") && qa) {
       var si = qa.items[+t.getAttribute("data-i")], f = t.getAttribute("data-split");
       if (si && f === "name") si.name = t.value;

@@ -59,13 +59,65 @@
     return placesP;
   }
   // Findet einen bekannten Ort im Text ("Countdown Queenstown", "12 Gorge Rd, Queenstown") → { name, lat, lng }
+  // Stadtteile und Einkaufszentren, die auf Bons statt der Stadt stehen → Stadt
+  var SUBURBS = {
+    auckland: ["mount roskill", "mt roskill", "roskill", "mount eden", "mount albert", "mount wellington", "newmarket", "parnell", "remuera", "onehunga", "penrose", "ellerslie",
+      "sylvia park", "st lukes", "glen innes", "panmure", "otahuhu", "manukau", "botany", "east tamaki", "howick", "pakuranga", "henderson", "new lynn", "lynnmall", "westgate",
+      "glenfield", "wairau", "northcote", "birkenhead", "milford", "devonport", "grey lynn", "kingsland", "sandringham", "avondale", "blockhouse bay", "lynfield", "three kings",
+      "royal oak", "epsom", "greenlane", "mangere", "papatoetoe", "flat bush", "te atatu", "massey", "hobsonville", "silverdale", "browns bay", "britomart", "wynyard", "k road",
+      "karangahape", "queen st", "albany", "takapuna", "ponsonby", "papakura"],
+    wellington: ["te aro", "kilbirnie", "johnsonville", "karori", "miramar", "newtown", "lambton quay", "courtenay place", "thorndon", "tawa", "kelburn"],
+    christchurch: ["riccarton", "hornby", "papanui", "northlands", "merivale", "sydenham", "addington", "shirley", "the palms", "eastgate", "barrington", "bush inn", "sockburn", "linwood", "sumner", "halswell"],
+    hamilton: ["te rapa", "frankton", "chartwell", "the base", "rototuna", "hillcrest"],
+    tauranga: ["papamoa", "bayfair", "greerton", "bethlehem", "mount maunganui", "mt maunganui"],
+    dunedin: ["mosgiel", "meridian mall", "south dunedin", "andersons bay"],
+    queenstown: ["frankton", "remarkables park", "five mile", "arrowtown"]
+  };
+  var SUB_LIST = [];
+  Object.keys(SUBURBS).forEach(function (c) { SUBURBS[c].forEach(function (sb) { SUB_LIST.push([sb, c]); }); });
+  SUB_LIST.sort(function (a, b) { return b[0].length - a[0].length; });
+  // Größere Orte: auch mit einem Lesefehler erkennen ("Aucklend", "Queenstovn")
+  var BIG = ["auckland", "wellington", "christchurch", "hamilton", "tauranga", "dunedin", "queenstown", "rotorua", "napier", "hastings", "nelson", "taupo",
+    "whangarei", "invercargill", "palmerston north", "new plymouth", "gisborne", "wanaka", "blenheim", "timaru", "greymouth", "kaikoura", "picton", "te anau", "paihia", "hokitika", "whanganui", "masterton", "oamaru", "westport"];
+  function lev(a, b, max) {
+    if (Math.abs(a.length - b.length) > max) return max + 1;
+    var prev = [], cur, i, j;
+    for (j = 0; j <= b.length; j++) prev[j] = j;
+    for (i = 1; i <= a.length; i++) {
+      cur = [i]; var best = i;
+      for (j = 1; j <= b.length; j++) {
+        cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        if (cur[j] < best) best = cur[j];
+      }
+      if (best > max) return max + 1;
+      prev = cur;
+    }
+    return prev[b.length];
+  }
+  function hit(k, sub) { var d = places[k]; return d ? { key: k, lat: d[0], lng: d[1], suburb: sub || "" } : null; }
+
   function findPlace(text) {
     if (!places || !text) return null;
-    var t = " " + normPlace(text).replace(/[^a-z0-9' -]/g, " ") + " ";
-    if (places[t.trim()]) { var d = places[t.trim()]; return { key: t.trim(), lat: d[0], lng: d[1] }; }
+    var t = " " + normPlace(text).replace(/[^a-z0-9' -]/g, " ").replace(/\s+/g, " ") + " ";
+    if (places[t.trim()]) return hit(t.trim());
+    var tm = t.replace(/ mt /g, " mount ");
     for (var i = 0; i < placeKeys.length; i++) {
       var k = placeKeys[i];
-      if (t.indexOf(" " + k + " ") !== -1) return { key: k, lat: places[k][0], lng: places[k][1] };
+      if (t.indexOf(" " + k + " ") !== -1 || tm.indexOf(" " + k + " ") !== -1) return hit(k);
+    }
+    // Stadtteil → Stadt
+    for (var s = 0; s < SUB_LIST.length; s++) {
+      if (t.indexOf(" " + SUB_LIST[s][0] + " ") !== -1) return hit(SUB_LIST[s][1], SUB_LIST[s][0]);
+    }
+    // Lesefehler: Wort(e) mit höchstens 1 (ab 8 Buchstaben 2) falschen Zeichen
+    var words = t.trim().split(" ");
+    for (var b = 0; b < BIG.length; b++) {
+      var name = BIG[b], n = name.split(" ").length, max = name.length >= 8 ? 2 : 1;
+      if (name.length < 5) continue;
+      for (var w = 0; w + n <= words.length; w++) {
+        var cand = words.slice(w, w + n).join(" ");
+        if (Math.abs(cand.length - name.length) <= max && cand[0] === name[0] && lev(cand, name, max) <= max) return hit(name);
+      }
     }
     return null;
   }
@@ -246,7 +298,11 @@
     preload: function () { return Promise.all([loadLib(), loadGeo()]).catch(function () {}); },
     loadPlaces: loadPlaces,
     findPlace: findPlace,
-    placeName: function (text) { var f = findPlace(text); return f ? titleCase(f.key) : ""; },
+    placeName: function (text) {
+      var f = findPlace(text);
+      if (!f) return "";
+      return f.suburb ? titleCase(f.suburb.replace(/^mount /, "mt ")).replace(/^Mt /, "Mt ") + ", " + titleCase(f.key) : titleCase(f.key);
+    },
     hasPosition: function (e) { return !!((e.geo && e.geo.length === 2) || findPlace(e.place)); }
   };
 })();

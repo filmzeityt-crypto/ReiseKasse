@@ -358,6 +358,22 @@
     return items.filter(function (it) { return it.amount > 0 && it.name; });
   }
 
+  // Straßenadresse vom Bon ("22 Stoddard Rd", "Shop 5, 12 Queen Street") — für die genaue Position des Ladens
+  var STREET = "(road|rd|street|st|avenue|ave|drive|dr|place|pl|terrace|tce|highway|hwy|way|lane|ln|crescent|cres|boulevard|blvd|quay|parade|pde|square|sq|mall|close|grove|esplanade)";
+  var ADDR_RE = new RegExp("\\b(\\d{1,4}[a-z]?)\\s*[,\\-]?\\s+([a-z][a-z'\\-]+(?:\\s+[a-z][a-z'\\-]+){0,3})\\s+" + STREET + "\\b\\.?", "i");
+  function detectAddress(lines) {
+    for (var i = 0; i < Math.min(lines.length, 14); i++) {
+      var l = lines[i];
+      if (/(phone|ph:|tel|gst|invoice|till|www|total)/i.test(l)) continue;
+      var m = l.match(ADDR_RE);
+      if (m) {
+        var street = (m[1] + " " + m[2] + " " + m[3]).replace(/\s+/g, " ");
+        return street.replace(/\b(\w)(\w*)/g, function (x, a, b) { return a.toUpperCase() + b.toLowerCase(); }).replace(/\bRd\b/, "Road").replace(/\bSt\b/, "Street").replace(/\bAve\b/, "Avenue").replace(/\bDr\b/, "Drive").replace(/\bTce\b/, "Terrace").replace(/\bHwy\b/, "Highway");
+      }
+    }
+    return "";
+  }
+
   function parseReceipt(text, opts) {
     opts = opts || {};
     var lines = String(text || "").split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean);
@@ -406,7 +422,7 @@
       if (!c.sub && c.cat === category) c.sub = sub;
       return { name: it.name, amount: it.amount, category: c.cat || category, sub: c.sub };
     });
-    return { items: items, sub: sub, amount: total, how: how, currency: currency, date: detectDate(text), merchant: merchant, category: category, text: text };
+    return { address: detectAddress(lines), items: items, sub: sub, amount: total, how: how, currency: currency, date: detectDate(text), merchant: merchant, category: category, text: text };
   }
 
   // Mehrere Lesemodi nacheinander, bis eine eindeutige Summe gefunden ist:
