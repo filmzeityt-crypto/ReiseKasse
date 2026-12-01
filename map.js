@@ -98,7 +98,14 @@
 
   // Eigene Orte (vom Nutzer auf der Karte gesetzt), nachgeschlagene Orte (OpenStreetMap) und bekannte Arbeitsorte
   // Terrakiwi / Prokiwi: große Kiwi-Packhäuser/Plantagen-Betriebe bei Te Puke — genaue Stelle unbekannt, daher Te Puke
-  var WORK_PLACES = { "terrakiwi": "te puke", "terra kiwi": "te puke", "prokiwi": "te puke", "pro kiwi": "te puke" };
+  // Arbeitsorte (ungefähr): Terrakiwi/Prokiwi/Pieters — Kiwi-Region Te Puke (keine Adresse gefunden; Pieters lag zeitlich
+  // zwischen Prokiwi und Terrakiwi). Deep Creek Fruits: Kirschplantage am Lindis River, Deep Creek Road bei Tarras (Central Otago).
+  var WORK_PLACES = {
+    "terrakiwi": { lat: -37.778, lng: 176.33, near: "Te Puke" }, "terra kiwi": { lat: -37.778, lng: 176.33, near: "Te Puke" },
+    "prokiwi": { lat: -37.778, lng: 176.33, near: "Te Puke" }, "pro kiwi": { lat: -37.778, lng: 176.33, near: "Te Puke" },
+    "pieters horticulture": { lat: -37.778, lng: 176.33, near: "Te Puke" },
+    "deep creek fruits": { lat: -44.833, lng: 169.417, near: "Tarras" }, "deep creek": { lat: -44.833, lng: 169.417, near: "Tarras" }
+  };
   // Kein Ort: Ort-Spalte für Notizen benutzt
   var NOT_A_PLACE = /^(arbeitslos|zuhause|home|unterwegs|krank|frei|ruhetag|-|–|\?)\b|arbeitslos/i;
   function normKey(t) { return normPlace(t).replace(/[^a-z0-9' -]/g, " ").replace(/\s+/g, " ").trim(); }
@@ -116,7 +123,8 @@
     var up = userPlace(text);
     if (up) return up;
     var kk = normKey(text);
-    for (var wp in WORK_PLACES) if ((" " + kk + " ").indexOf(" " + wp + " ") !== -1 && places[WORK_PLACES[wp]]) return { key: WORK_PLACES[wp], lat: places[WORK_PLACES[wp]][0], lng: places[WORK_PLACES[wp]][1], work: wp };
+    var wkeys = Object.keys(WORK_PLACES).sort(function (a, b) { return b.length - a.length; });
+    for (var w = 0; w < wkeys.length; w++) { var wp = wkeys[w]; if ((" " + kk + " ").indexOf(" " + wp + " ") !== -1) return { key: WORK_PLACES[wp].near.toLowerCase(), lat: WORK_PLACES[wp].lat, lng: WORK_PLACES[wp].lng, work: wp, near: WORK_PLACES[wp].near }; }
     var t = " " + normPlace(text).replace(/[^a-z0-9' -]/g, " ").replace(/\s+/g, " ") + " ";
     if (places[t.trim()]) return hit(t.trim());
     var tm = t.replace(/ mt /g, " mount ");
@@ -352,6 +360,6 @@
       return Object.keys(c).sort(function (a, b) { return c[b] - c[a]; }).map(function (k) { return { key: k, label: label[k], n: c[k] }; });
     },
     // Wird bei Terrakiwi/Prokiwi nur ungefähr (Te Puke) angezeigt?
-    approxWork: function (text) { var f = places && findPlace(text); return !!(f && f.work); }
+    approxWork: function (text) { var f = places && findPlace(text); return f && f.work ? f.near : ""; }
   };
 })();

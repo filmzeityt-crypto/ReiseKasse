@@ -876,3 +876,26 @@ a.item { text-decoration: none; color: inherit; }
 .map-unknown { display: block; width: 100%; margin-top: 10px; padding: 9px 12px; border: none; border-radius: 12px; background: color-mix(in srgb, var(--signal) 20%, transparent); color: var(--board-ink); font: 700 13.5px var(--f-body); text-align: left; cursor: pointer; }
 .group .item .btn.sm { flex: none; width: auto; padding: 8px 10px; margin-left: 6px; }
 .group .item .grow { min-width: 0; }
+/* v65 NZ: Wetter & Campingplätze */
+.wx-now { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; background: var(--card); border: 1px solid var(--line); margin-bottom: 10px; flex-wrap: wrap; }
+.wx-big { font-size: 36px; line-height: 1; }
+.wx-now b { font-family: var(--f-display); font-size: 28px; display: block; line-height: 1; }
+.wx-now span { color: var(--muted); font-size: 13.5px; }
+.wx-now > div { flex: 1; }
+.wx-now small { width: 100%; color: var(--muted); font-size: 12.5px; }
+.wx-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.wx-day { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); font-size: 12px; min-width: 0; }
+.wx-day.wet { border-color: #3d7fd6; }
+.wx-day .wx-ic { font-size: 20px; }
+.wx-day b { font-size: 14px; }
+.wx-day small { color: var(--muted); }
+.wx-day em { font-style: normal; font-size: 10.5px; color: var(--muted); white-space: nowrap; }
+.wx-tips { margin-top: 10px; padding: 10px 12px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); }
+.wx-tips p { margin: 2px 0; font-size: 13.5px; }
+.wx-meta { margin-top: 8px; }
+.linkbtn { background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; font: inherit; cursor: pointer; }
+.nz-empty { padding: 14px; border-radius: 16px; background: var(--card); border: 1px dashed var(--line); }
+.nz-empty p { margin: 0 0 10px; color: var(--muted); font-size: 14px; }
+.nz-empty .btn.sm, .sec > .btn.ghost.sm { width: auto; }
+.nz-err { color: #c0392b; }
+.nz-chips { margin-bottom: 8px; }

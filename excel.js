@@ -392,7 +392,14 @@
   }
   // "Bangkok (14.30)--> (Ayutthaya) --> Chiang Mai (8.45)" → "Chiang Mai"
   function cleanPlace(v) {
-    var s = String(v == null ? "" : v).replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim();
+    var raw = String(v == null ? "" : v);
+    // "Prokiwi (-->Waihi Beach--> Thames)": Route in Klammern = an dem Tag unterwegs → Ziel ist der Ort des Tages
+    var inner = raw.match(/\(([^)]*(?:-+>|→|=>|>>)[^)]*)\)?/);
+    if (inner) {
+      var ip = inner[1].split(/\s*(?:-+>|→|=>|>>)\s*/).map(function (x) { return x.trim(); }).filter(Boolean);
+      if (ip.length) return ip[ip.length - 1].replace(/^(bei|in|nach|to)\s+/i, "").replace(/[()]/g, "").trim().slice(0, 40);
+    }
+    var s = raw.replace(/\([^)]*\)?/g, " ").replace(/\s+/g, " ").trim();
     if (!s) return "";
     var parts = s.split(/\s*(?:-+>|→|=>|>>)\s*/).map(function (x) { return x.trim(); }).filter(Boolean);
     var last = parts.length ? parts[parts.length - 1] : s;
