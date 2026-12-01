@@ -1,0 +1,12 @@
+{
+  "_hinweis": "Nachrichten für die Glocke in TripCash. Neueste oben. id nie ändern (sonst erscheint sie als neu). until = ab diesem Tag nicht mehr zeigen (optional). link nur https.",
+  "items": [
+    {
+      "id": "2026-12-01-tipp-aufteilen",
+      "date": "2026-12-01",
+      "ic": "💡",
+      "de": { "title": "Tipp: Einkauf aufteilen", "text": "Bon gescannt, aber Essen und Ausrüstung in einer Summe? Im Eintragen-Fenster bekommt jeder Artikel seine eigene Kategorie. Geht auch ohne Scan unter Details → „In mehrere Posten aufteilen“." },
+      "en": { "title": "Tip: split a shopping trip", "text": "Scanned a receipt with food and gear on it? Each item can get its own category in the entry sheet. Works without scanning too: Details → “Split into several items”." }
+    }
+  ]
+}

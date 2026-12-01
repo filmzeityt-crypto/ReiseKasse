@@ -1,6 +1,6 @@
 // TripCash — Offline-Cache. Bei Änderungen an den App-Dateien CACHE_NAME
 // hochzählen, damit Geräte die neue Version laden statt einer alten Kopie.
-var CACHE_NAME = "tripcash-cache-v48";
+var CACHE_NAME = "tripcash-cache-v49";
 var CORE_ASSETS = [
   "./",
   "./index.html",
@@ -12,6 +12,7 @@ var CORE_ASSETS = [
   "./stats.js",
   "./ui.js",
   "./manifest.json",
+  "./news.json",
   "./icon-192.png",
   "./icon-512.png",
   "./icon-512-maskable.png",
