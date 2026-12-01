@@ -8,7 +8,7 @@
   "use strict";
   var R = window.Reisekasse;
   var appEl = document.getElementById("app");
-  var APP_VERSION = "57";
+  var APP_VERSION = "58";
 
   var ui = {
     view: "home",        // "home" | "trip"
@@ -1781,12 +1781,18 @@
         }).join("") + "</div>" +
         '<p class="hint" style="margin:2px 2px 0">' + (en ? "Striped = no reading that day, km spread evenly." : "Gestreift = an dem Tag kein Stand, km gleichmäßig verteilt.") + "</p>";
     }
-    var rows = k.list.slice().reverse().slice(0, 60);
+    var rows = k.list.slice().reverse();
     var prevKm = {};
     k.list.forEach(function (o, i) { if (i) prevKm[o.id] = k.list[i - 1].km; });
+    // Alle Stände, nach Monaten gruppiert (neueste zuerst), mit km pro Monat
+    var moKm = {};
+    k.days.forEach(function (d) { var m = d.date.slice(0, 7); moKm[m] = (moKm[m] || 0) + d.km; });
+    var lastMo = "";
     var listHtml = rows.length ? '<div class="nt-sec">' + (en ? "Readings" : "Einträge") + " · " + k.list.length + "</div>" + '<div class="group">' + rows.map(function (o) {
       var diff = prevKm[o.id] != null ? o.km - prevKm[o.id] : null;
-      return '<button class="item" data-a="km-edit" data-v="' + esc(o.id) + '"><span class="grow">' + esc(dDE(o.date, true)) + (o.note ? '<small translate="no">' + esc(o.note) + "</small>" : "") + "</span>" +
+      var mo = o.date.slice(0, 7), head = "";
+      if (mo !== lastMo) { lastMo = mo; head = '<div class="km-month"><span>' + esc(monthName(mo)) + "</span><b>" + (moKm[mo] ? kmFmt(moKm[mo]) : "") + "</b></div>"; }
+      return head + '<button class="item" data-a="km-edit" data-v="' + esc(o.id) + '"><span class="grow">' + esc(dDE(o.date, true)) + (o.note ? '<small translate="no">' + esc(o.note) + "</small>" : "") + "</span>" +
         '<span class="km-row"><b>' + kmFmt(o.km) + "</b>" + (diff != null ? '<small class="' + (diff < 0 || k.warn[o.id] ? "bad" : "") + '">' + (diff >= 0 ? "+" : "") + kmFmt(diff) + (diff < 0 ? " ⚠" : "") + "</small>" : "") + "</span></button>";
     }).join("") + "</div>" : "";
     var imp = '<div class="nt-sec">' + (en ? "From your notes" : "Aus deinen Notizen") + "</div>" +
@@ -2078,6 +2084,10 @@
   /* ----- Was ist neu? (einmal nach jedem Update) ----- */
   // Neueste Version oben. Texte direkt zweisprachig, "todo" = was der Nutzer selbst tun sollte.
   var NEWS = [
+    { v: "58", date: "2026-12-02", items: [
+      { ic: "📋", de: ["Alle Kilometerstände", "Die Liste im Kilometer-Fenster zeigt jetzt alle Stände (nicht nur die letzten 60), nach Monaten gruppiert — mit den gefahrenen km pro Monat."],
+                 en: ["All odometer readings", "The list in the kilometres sheet now shows every reading (not just the last 60), grouped by month — with km driven per month."] }
+    ] },
     { v: "57", date: "2026-12-02", items: [
       { ic: "🎲", de: ["Über 100 Kilometer-Fakten", "Vom Mars über die Transsib und den Milford Track bis zu allen Schafen Neuseelands hintereinander. TripCash zeigt zuerst die, die du noch nicht kennst — so gibt es jeden Tag neue."],
                  en: ["Over 100 kilometre facts", "From Mars to the Trans-Siberian, the Milford Track and all of NZ's sheep in a row. TripCash shows the ones you haven't seen first — so there's something new every day."] }
