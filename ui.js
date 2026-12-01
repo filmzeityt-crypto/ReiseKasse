@@ -8,7 +8,7 @@
   "use strict";
   var R = window.Reisekasse;
   var appEl = document.getElementById("app");
-  var APP_VERSION = "51";
+  var APP_VERSION = "52";
 
   var ui = {
     view: "home",        // "home" | "trip"
@@ -215,6 +215,7 @@
 
   /* ---------------- Render ---------------- */
 
+  var lastPageKey = "", lastSheetKey = null;
   function render() {
     var s = R.getState();
     var html;
@@ -235,7 +236,17 @@
     if (ui.photoView) html += renderViewer();
     if (ui.toast) html += '<div class="toast" role="status"><span class="grow">' + esc(ui.toast.text) + "</span>" +
       (ui.toast.undo ? '<button data-a="undo">Rückgängig</button>' : "") + "</div>";
+    // Scroll-Position merken: nach Bearbeiten/Schließen bleibt die Liste an derselben Stelle
+    var pageKey = ui.view + "|" + ui.tab + "|" + (R.activeTripCode() || "") + "|" + (ui.reportView ? "r" : "");
+    var oldMain = document.getElementById("main"), oldSheet = appEl.querySelector(".sheet-body");
+    var keepMain = oldMain && lastPageKey === pageKey ? oldMain.scrollTop : null;
+    var keepSheet = oldSheet && lastSheetKey === ui.sheet ? oldSheet.scrollTop : null;
+    lastPageKey = pageKey; lastSheetKey = ui.sheet;
     appEl.innerHTML = html;
+    var newMain = document.getElementById("main");
+    if (newMain && keepMain) newMain.scrollTop = keepMain;
+    var newSheet = appEl.querySelector(".sheet-body");
+    if (newSheet && keepSheet) newSheet.scrollTop = keepSheet;
     // Lange Diagramme beim neuesten Tag anzeigen
     Array.prototype.forEach.call(appEl.querySelectorAll(".chart-scroll[data-end]"), function (el) { el.scrollLeft = el.scrollWidth; });
     afterRender();
@@ -400,7 +411,7 @@
         '<label class="btn ghost">' + icon("table", 20) + " Aus Excel importieren" + excelInput("current") + "</label>" +
         '<button class="btn ghost" data-a="map-open">' + icon("pin", 20) + " Karte ansehen</button></div></div>";
     }
-    var html = quickActions();
+    var html = quickActions() + installCard() + backupCard();
     var today = R.todayISO();
 
     // Bargeld
@@ -542,7 +553,7 @@
     var tripSub = [t.startDate ? dDE(t.startDate) + (t.endDate ? " – " + dDE(t.endDate, true) : "") : "kein Zeitraum", t.budget > 0 ? "Budget " + money(t.budget) : "ohne Budget", t.baseCurrency].join(" · ");
     var html = '<div class="sec"><div class="group">' + item("edit-trip", "pen", "Reise bearbeiten", esc(tripSub)) + "</div></div>";
     html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">Excel &amp; Bericht</h2></div><div class="group">' +
-      '<button class="item" data-a="export-xlsx"><span class="ic sig">' + icon("download", 18) + '</span><span class="grow">Als Excel-Datei exportieren<small>Ausgaben, Kategorien, pro Tag — fertig formatiert</small></span>' + icon("chev", 18) + "</button>" +
+      '<button class="item" data-a="export-xlsx"><span class="ic sig">' + icon("download", 18) + '</span><span class="grow">Als Excel-Datei exportieren<small>Tagestabelle wie gewohnt + alle Ausgaben, Kategorien</small></span>' + icon("chev", 18) + "</button>" +
       itemLabel("upload", "Aus Excel importieren", ".xlsx, .xls oder .csv in diese Reise", excelInput("current")) +
       item("report", "print", "Bericht ansehen / als PDF", "Zum Ausdrucken oder Teilen") +
       item("map-open", "pin", "Karte", "Ausgaben auf der Karte — auch zum Vorladen für offline") +
@@ -564,6 +575,7 @@
     html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">App</h2></div>' + themeSeg() + '<div style="margin-top:8px">' + langSeg() + "</div>" + '<div class="group" style="margin-top:10px">' +
       item("profile", "user", "Profil", s.sync.person ? esc(s.sync.person) : "Name festlegen") +
       item("pin", "shield", "PIN-Sperre", R.getSettings().pinHash ? "An — App fragt beim Öffnen nach der PIN" : "Aus") +
+      (isStandalone() ? "" : item("install", "download", "Als App installieren", "Eigenes Icon, Vollbild, Daten sicherer")) +
       scannerItem() + item("survey", "pen", "Umfrage", R.getSettings().surveySent ? "Danke! Du kannst sie jederzeit nochmal schicken" : "3 Minuten — hilft, TripCash besser zu machen") + item("news", "rate", "Was ist neu?", (isEn() ? "Version " + APP_VERSION + " — all changes" : "Version " + APP_VERSION + " — alle Neuerungen")) + item("home", "plane", "Alle Reisen", R.listTrips().length + " Reise" + (R.listTrips().length === 1 ? "" : "n")) + "</div></div>";
     html += '<div class="sec"><div class="group"><button class="item danger" data-a="delete-trip"><span class="ic warn">' + icon("trash", 18) + '</span><span class="grow">Diese Reise löschen</span></button></div></div>';
     html += '<p class="hint" style="text-align:center">TripCash ' + APP_VERSION + " · alles bleibt auf diesem Gerät</p>";
@@ -609,7 +621,7 @@
   function backupGroup() {
     var due = backupDue();
     return '<div class="sec"><div class="sec-head"><h2 class="sec-title">Sicherung</h2></div><div class="group">' +
-      '<button class="item" data-a="backup"><span class="ic' + (due ? " warn" : " sig") + '">' + icon("shield", 18) + '</span><span class="grow">Jetzt sichern<small>' + esc(backupAgeText()) + "</small></span>" + icon("chev", 18) + "</button>" +
+      '<button class="item" data-a="backup"><span class="ic' + (due ? " warn" : " sig") + '">' + icon("shield", 18) + '</span><span class="grow">Sicherung an mich schicken<small>' + esc(backupAgeText()) + "</small></span>" + icon("chev", 18) + "</button>" +
       itemLabel("upload", "Sicherung wiederherstellen", "Ersetzt alles auf diesem Gerät", '<input type="file" class="restore-input" accept=".json,application/json" hidden />') +
       '</div><p class="hint" style="margin:8px 4px 0">Alles liegt nur auf diesem Handy. Sichere ab und zu eine Datei — z. B. in iCloud/Google Drive oder per Mail an dich.</p></div>';
   }
@@ -631,6 +643,8 @@
       case "news": return renderNews();
       case "survey": return renderSurvey();
       case "notifs": return renderNotifs(s);
+      case "install-help": return renderInstallHelp();
+      case "day": return renderDay(s);
       default: return "";
     }
   }
@@ -1280,6 +1294,80 @@
     return sheet("Profil & App", body);
   }
 
+  /* ----- Ein Tag im Detail: wofür ging das Geld drauf? (wie eine Zeile in seiner Excel) ----- */
+  function renderDay(s) {
+    var date = ui.dayView, base = s.trip.baseCurrency, en = isEn();
+    var list = s.expenses.filter(function (e) { return isExpense(e) && e.date === date && !e.prepaid; });
+    var total = list.reduce(function (a, e) { return a + R.convertExpense(e); }, 0);
+    // Spalten wie in der Excel: Sonstige, Tank, Transport, Unterkunft, Aktivitäten, Essen, Einkauf
+    var cols = [
+      { k: "sonstiges", label: R.catFor("sonstiges").label, color: R.catColor("sonstiges"), f: function (e) { return e.category === "sonstiges"; } },
+      { k: "sprit", label: en ? "Fuel" : "Tank", color: R.catColor("transport"), f: function (e) { return e.category === "transport" && e.sub === "Sprit"; } },
+      { k: "transport", label: R.catFor("transport").label, color: R.catColor("transport"), f: function (e) { return e.category === "transport" && e.sub !== "Sprit"; } },
+      { k: "unterkunft", label: R.catFor("unterkunft").label, color: R.catColor("unterkunft"), f: function (e) { return e.category === "unterkunft"; } },
+      { k: "freizeit", label: R.catFor("freizeit").label, color: R.catColor("freizeit"), f: function (e) { return e.category === "freizeit"; } },
+      { k: "essen", label: R.catFor("essen").label, color: R.catColor("essen"), f: function (e) { return e.category === "essen"; } },
+      { k: "einkauf", label: R.catFor("einkauf").label, color: R.catColor("einkauf"), f: function (e) { return e.category === "einkauf"; } }
+    ];
+    var parts = cols.map(function (c) { return { c: c, v: list.filter(c.f).reduce(function (a, e) { return a + R.convertExpense(e); }, 0) }; }).filter(function (p) { return p.v > 0; });
+    var lim = dailyLimit(s);
+    var head = '<div class="day-head"><button class="board-btn day-nav" data-a="day-step" data-v="-1" aria-label="' + (en ? "Previous day" : "Vortag") + '">' + icon("back", 20) + "</button>" +
+      '<div class="grow"><div class="day-date">' + esc(tr(WD_LONG[weekday(date)])) + ", " + dDE(date, true) + '</div><div class="day-total">' + money(total, base) + "</div>" +
+      (s.trip.dailyBudget > 0 ? '<div class="hint">' + (total <= s.trip.dailyBudget ? (en ? "Under your daily limit by " : "Unter deinem Tageslimit um ") + money(s.trip.dailyBudget - total, base) : (en ? "Over your daily limit by " : "Über deinem Tageslimit um ") + money(total - s.trip.dailyBudget, base)) + "</div>" : "") +
+      '</div><button class="board-btn day-nav fwd" data-a="day-step" data-v="1" aria-label="' + (en ? "Next day" : "Nächster Tag") + '">' + icon("back", 20) + "</button></div>";
+    var bar = total > 0 ? '<div class="day-stack">' + parts.map(function (p) { return '<i style="width:' + (p.v / total * 100) + "%;background:" + p.c.color + (p.c.k === "sprit" ? ";background-image:repeating-linear-gradient(135deg,transparent 0 4px,rgba(255,255,255,.28) 4px 7px)" : "") + '"></i>'; }).join("") + "</div>" : "";
+    var rows = parts.map(function (p) {
+      return '<div class="day-part"><i style="background:' + p.c.color + '"></i><span class="grow">' + esc(tr(p.c.label)) + "</span><b>" + money(p.v, base) + '</b><small>' + Math.round(p.v / total * 100) + " %</small></div>";
+    }).join("");
+    var body = head + (list.length ? bar + '<div class="day-parts">' + rows + "</div>" +
+      '<div class="nt-sec">' + (en ? "Entries" : "Einträge") + " · " + list.length + "</div>" + '<div class="list">' + list.slice().sort(function (a, b) { return R.convertExpense(b) - R.convertExpense(a); }).map(function (e) { return entryRow(e); }).join("") + "</div>"
+      : '<div class="empty" style="padding:22px 8px"><p>' + (en ? "No expenses on this day." : "An diesem Tag keine Ausgaben.") + "</p></div>") +
+      '<button class="btn ghost sm" data-a="day-add" style="margin-top:12px">' + icon("plus", 18) + " " + (en ? "Add expense for this day" : "Ausgabe für diesen Tag eintragen") + "</button>";
+    return sheet(en ? "Day" : "Tag", body);
+  }
+
+  /* ----- Als App installieren ----- */
+  var installEvt = null;
+  window.addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); installEvt = e; if (ui.tab === "overview" && !ui.sheet) render(); });
+  window.addEventListener("appinstalled", function () { installEvt = null; R.setSetting("installed", true); showToast(isEn() ? "TripCash is now on your home screen" : "TripCash liegt jetzt auf deinem Startbildschirm"); render(); });
+  function isStandalone() {
+    try { return window.matchMedia("(display-mode: standalone)").matches || window.matchMedia("(display-mode: fullscreen)").matches || window.navigator.standalone === true; } catch (e) { return false; }
+  }
+  function installCard() {
+    var st = R.getSettings(), en = isEn();
+    if (isStandalone() || st.installed || (st.installLater && Date.now() - st.installLater < 10 * 86400000)) return "";
+    return '<div class="notice install-card" translate="no"><span class="inst-ic"><img src="icon-192.png" alt="" width="40" height="40" /></span><div class="grow"><b>' + (en ? "Install TripCash as an app" : "TripCash als App installieren") + "</b>" +
+      '<span class="hint">' + (en ? "Own icon on your home screen, full screen without the browser bar, starts faster — and your data is safer." : "Eigenes Icon auf dem Startbildschirm, Vollbild ohne Browserleiste, startet schneller — und deine Daten sind sicherer.") + "</span>" +
+      '<div class="btn-row" style="margin-top:10px"><button class="btn sm" data-a="install">' + icon("download", 18) + " " + (en ? "Install" : "Installieren") + '</button><button class="btn ghost sm" data-a="install-later">' + (en ? "Later" : "Später") + "</button></div></div></div>";
+  }
+  function renderInstallHelp() {
+    var ua = navigator.userAgent || "", en = isEn();
+    var samsung = /SamsungBrowser/i.test(ua), ios = /iPhone|iPad|iPod/i.test(ua);
+    var steps = samsung
+      ? (en ? ["In the address bar, tap the icon with the arrow pointing down (⤓) — or the menu ☰ at the bottom right.", "Choose “Add page to” or “Install”.", "Tap “Home screen” and confirm."]
+            : ["Oben in der Adressleiste auf das Symbol mit dem Pfeil nach unten (⤓) tippen — oder unten rechts auf das Menü ☰.", "„Seite hinzufügen zu“ bzw. „Installieren“ wählen.", "„Startbildschirm“ antippen und bestätigen."])
+      : ios ? (en ? ["Tap the share icon (square with arrow) at the bottom.", "Choose “Add to Home Screen”.", "Tap “Add” at the top right."]
+                  : ["Unten auf das Teilen-Symbol (Quadrat mit Pfeil) tippen.", "„Zum Home-Bildschirm“ wählen.", "Oben rechts auf „Hinzufügen“ tippen."])
+      : (en ? ["Tap the menu ⋮ at the top right.", "Choose “Install app” or “Add to home screen”.", "Confirm with “Install”."]
+            : ["Oben rechts auf das Menü ⋮ tippen.", "„App installieren“ oder „Zum Startbildschirm hinzufügen“ wählen.", "Mit „Installieren“ bestätigen."]);
+    var body = '<div translate="no"><p class="hint" style="margin:0 2px 12px">' + (en ? "How to put TripCash on your home screen" : "So legst du TripCash auf den Startbildschirm") + (samsung ? " (Samsung Internet)" : ios ? " (iPhone)" : "") + ":</p>" +
+      '<ol class="inst-steps">' + steps.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ol>" +
+      '<p class="hint" style="margin:12px 2px 0">' + (en ? "From then on, always open TripCash via the new icon. Your entries stay." : "Danach TripCash immer über das neue Icon öffnen. Deine Einträge bleiben erhalten.") + "</p></div>";
+    return sheet(en ? "Install as an app" : "Als App installieren", body, { foot: '<button class="btn" data-a="close">' + (en ? "Got it" : "Alles klar") + "</button>" });
+  }
+  function askPersist() {
+    try { if (navigator.storage && navigator.storage.persist) navigator.storage.persisted().then(function (p) { if (!p) navigator.storage.persist(); }); } catch (e) {}
+  }
+
+  function backupCard() {
+    if (!backupDue()) return "";
+    var st = R.getSettings(), en = isEn();
+    if (st.backupLater && Date.now() - st.backupLater < 3 * 86400000) return "";
+    return '<div class="notice warn" translate="no"><span class="inst-ic warn">' + icon("shield", 22) + '</span><div class="grow"><b>' + esc(tr(backupAgeText())) + "</b>" +
+      '<span class="hint">' + (en ? "Your entries only live on this phone. Send yourself a backup via WhatsApp, mail or Google Drive — takes 10 seconds." : "Deine Einträge liegen nur auf diesem Handy. Schick dir eine Sicherung per WhatsApp, Mail oder Google Drive — dauert 10 Sekunden.") + "</span>" +
+      '<div class="btn-row" style="margin-top:10px"><button class="btn sm" data-a="backup">' + icon("upload", 18) + " " + (en ? "Send backup to me" : "Sicherung an mich schicken") + '</button><button class="btn ghost sm" data-a="backup-snooze">' + (en ? "Later" : "Später") + "</button></div></div></div>";
+  }
+
   /* ----- Mitteilungen: Hinweise aus den eigenen Daten + Nachrichten (news.json) ----- */
   var NOTIF_TYPES = [
     ["limit", "Tageslimit überschritten"], ["budget", "Budget-Stand (50 / 80 / 100 %)"], ["gap", "Tag ohne Eintrag"],
@@ -1507,6 +1595,20 @@
   /* ----- Was ist neu? (einmal nach jedem Update) ----- */
   // Neueste Version oben. Texte direkt zweisprachig, "todo" = was der Nutzer selbst tun sollte.
   var NEWS = [
+    { v: "52", date: "2026-12-02", items: [
+      { ic: "📲", de: ["Als App installieren", "Ein Tipp auf „Installieren“ auf der Übersicht legt TripCash auf deinen Startbildschirm: eigenes Icon, Vollbild, ohne Browserleiste."],
+                 en: ["Install as an app", "Tap “Install” on the overview to put TripCash on your home screen: own icon, full screen, no browser bar."] },
+      { ic: "📊", de: ["Excel wie deine Tabelle", "Der Export hat jetzt als erstes Blatt eine Tagestabelle wie deine: eine Zeile pro Tag mit Ort, Sonstige, Tank, Transport, Unterkunft, Aktivitäten, Essen, Einkauf, Gesamt und Anmerkungen. Vorab-Käufe stehen extra."],
+                 en: ["Excel like your sheet", "The export now starts with a daily sheet like yours: one row per day with place, other, fuel, transport, stay, activities, food, shopping, total and notes. Prepaid purchases are listed separately."] },
+      { ic: "🛡️", de: ["Sicherung mit einem Tipp", "„Sicherung an mich schicken“ öffnet WhatsApp, Mail oder Google Drive mit der Sicherungsdatei. Wenn eine fällig ist, steht der Knopf direkt auf der Übersicht."],
+                 en: ["Backup in one tap", "“Send backup to myself” opens WhatsApp, mail or Google Drive with the backup file. When one is due, the button sits right on the overview."] },
+      { ic: "🔍", de: ["Tag antippen: wofür ging das Geld drauf?", "In der Statistik sind die Balken jetzt nach Kategorien gefärbt. Ein Tipp auf einen Tag zeigt die Aufteilung wie in deiner Excel-Zeile (Tank, Essen, Einkauf …) und alle Einträge des Tages, mit Pfeilen zum Vortag und nächsten Tag."],
+                 en: ["Tap a day: where did the money go?", "In the stats the bars are now coloured by category. Tapping a day shows the split like your Excel row (fuel, food, shopping …) and all entries of that day, with arrows to the previous and next day."] },
+      { ic: "🧹", de: ["Doppelte und Kontext beim Import", "Steht am selben Tag derselbe Betrag in zwei Spalten, fragt der Import nach. „Camping pot“ ist jetzt Einkauf statt Unterkunft. Und die Liste bleibt an ihrer Stelle, wenn du etwas bearbeitest und schließt."],
+                 en: ["Duplicates and context when importing", "If the same amount sits in two columns on the same day, the import asks. “Camping pot” is now shopping, not stay. And the list keeps its position when you edit something and close it."] },
+      { ic: "🏪", de: ["Scanner erkennt mehr Geschäfte", "Auch wenn der Name verschwommen gedruckt ist (z. B. „C0untd0wn“ oder „Pak n Sav“)."],
+                 en: ["Scanner recognises more shops", "Even when the name is printed blurry (e.g. “C0untd0wn” or “Pak n Sav”)."] }
+    ] },
     { v: "51", date: "2026-12-02", items: [
       { ic: "🍕", todo: true, de: ["Excel-Anmerkungen am richtigen Betrag", "„pizza hut“ hing bisher an der größten Ausgabe des Tages (z. B. Tanken 70 $). Jetzt kommt jede Anmerkung zur passenden Spalte: Pizza → Essen, Parken → Sonstige, Rugby → Aktivitäten. Bitte die Excel-Reise löschen und neu importieren — dann stimmen auch Datum und NZ$."],
                               en: ["Excel notes on the right amount", "“pizza hut” used to sit on the day's biggest expense (e.g. fuel $70). Now each note goes to the matching column: pizza → food, parking → other, rugby → activities. Please delete the Excel trip and import it again — that also fixes dates and NZ$."] },
@@ -1875,13 +1977,26 @@
     var b = d.result.blocks.filter(function (x) { return x.kind === "daily" && x.sheet === sheet; })[0];
     return b ? b.from : null;
   }
+  function dupKey(e) { return e.date + "|" + e.category + "|" + (e.sub || "") + "|" + e.amount; }
+  function wbDupes(d) {
+    var list = [];
+    d.result.blocks.forEach(function (b) { if (d.sel[b.id] !== false) b.rows.forEach(function (e) { if (e.dupOf) list.push(e); }); });
+    return list;
+  }
+  function catSubLabel(cs) {
+    var p = cs.split("/");
+    return p[1] === "Sprit" ? (isEn() ? "Fuel" : "Tank") : R.catFor(p[0]).label;
+  }
   function wbRows(d) {
     var r = d.result, out = [];
     r.blocks.forEach(function (b) {
       if (d.sel[b.id] === false) return;
       var start = wbDailyStart(d, b.sheet);
       b.rows.forEach(function (e) {
-        out.push(Object.assign({}, e, { currency: d.cur, prepaid: b.kind === "list" && start && e.date < start }));
+        if (e.dupOf && d.dupSkip && d.dupSkip[dupKey(e)]) return;
+        var x = Object.assign({}, e, { currency: d.cur, prepaid: b.kind === "list" && start && e.date < start });
+        delete x.dupOf;
+        out.push(x);
       });
     });
     return out;
@@ -1946,6 +2061,21 @@
       '<div class="hint">Nicht übernommen: Summen, Tagesbilanzen, Einnahmen und leere Tage.</div></div>' +
       '<div class="field"><span class="lbl">Was übernehmen?</span><div class="group">' + blocks + "</div>" +
       (d.otherSheets ? '<p class="hint" style="margin:6px 2px 0">Mehrere Blätter gefunden — vorausgewählt ist das mit den neuesten Daten. Andere Blätter (z. B. eine frühere Reise) bei Bedarf antippen.</p>' : "") + "</div>" +
+      (function () {
+        var dl = wbDupes(d);
+        if (!dl.length) return "";
+        d.dupSkip = d.dupSkip || {};
+        var en = isEn();
+        return '<div class="field" translate="no"><span class="lbl">' + (en ? "Maybe entered twice? (" : "Vielleicht doppelt eingetragen? (") + dl.length + ")</span>" +
+          '<p class="hint" style="margin:0 2px 8px">' + (en ? "Same day, same amount in two columns. Tap to leave the second one out." : "Gleicher Tag, gleicher Betrag in zwei Spalten. Antippen, um den zweiten wegzulassen.") + "</p>" +
+          '<div class="group">' + dl.map(function (e) {
+            var k = dupKey(e), skip = !!d.dupSkip[k];
+            return '<button class="item imp-block" data-a="imp-dup" data-v="' + esc(k) + '" role="checkbox" aria-checked="' + skip + '"><span class="ic' + (skip ? " warn" : "") + '">' + (skip ? icon("x", 16) : "") + "</span>" +
+              '<span class="grow">' + dDE(e.date, true) + " · " + esc(catSubLabel(e.dupOf)) + " = " + esc(catSubLabel(e.category + (e.sub ? "/" + e.sub : ""))) +
+              "<small>" + (skip ? (en ? "left out: " : "wird weggelassen: ") + esc(catSubLabel(e.category + (e.sub ? "/" + e.sub : ""))) : (en ? "both are imported" : "beide werden übernommen")) + (e.note ? " · " + esc(e.note) : "") + "</small></span>" +
+              '<span class="val">' + money(e.amount, d.cur) + "</span></button>";
+          }).join("") + "</div></div>";
+      })() +
       '<div class="field"><span class="lbl">Beträge in der Tabelle sind in</span><div class="seg">' +
       [r.currency || "EUR", localCur].filter(function (c, i, a) { return c && a.indexOf(c) === i; }).map(function (c) {
         return '<button class="' + (c === d.cur ? "on" : "") + '" data-a="imp-cur" data-v="' + c + '">' + flagFor(c) + " " + c + "</button>";
@@ -2254,6 +2384,18 @@
         render(); return;
       }
       case "survey": ui.sheet = "survey"; render(); return;
+      case "install":
+        if (installEvt) {
+          var ev = installEvt; installEvt = null;
+          ev.prompt();
+          (ev.userChoice || Promise.resolve({})).then(function (c) { if (c && c.outcome === "accepted") { R.setSetting("installed", true); askPersist(); } render(); });
+        } else { ui.sheet = "install-help"; render(); }
+        return;
+      case "day-detail": hideTip(); ui.dayView = el.getAttribute("data-v"); ui.sheet = "day"; render(); return;
+      case "day-step": ui.dayView = addDays(ui.dayView, +el.getAttribute("data-v")); render(); return;
+      case "day-add": { var dd = ui.dayView; openAdd("expense"); qa.date = dd; qa.details = true; render(); return; }
+      case "install-later": R.setSetting("installLater", Date.now()); render(); return;
+      case "backup-snooze": R.setSetting("backupLater", Date.now()); render(); return;
       case "sv-pick": {
         var q = el.getAttribute("data-q"), v = el.getAttribute("data-v"), cur = svAnswers()[q];
         svSet(q, cur === v ? "" : v);
@@ -2309,6 +2451,7 @@
         return;
       case "import-go": runImport(); return;
       case "imp-cur": if (importDraft) { importDraft.cur = el.getAttribute("data-v"); importDraft.curTouched = true; render(); } return;
+      case "imp-dup": if (importDraft) { var dk = el.getAttribute("data-v"); importDraft.dupSkip = importDraft.dupSkip || {}; importDraft.dupSkip[dk] = !importDraft.dupSkip[dk]; render(); } return;
       case "imp-block":
         var bid = el.getAttribute("data-id");
         importDraft.sel[bid] = importDraft.sel[bid] === false;
@@ -2580,6 +2723,7 @@
       if (R.activeTripCode() && R.listTrips().length) ui.view = "trip";
       if (R.getSettings().pinHash) locked = true;
       maybeShowNews();
+      if (isStandalone()) { if (!R.getSettings().installed) R.setSetting("installed", true); askPersist(); }
       render(); dismissBoot();
       fetchNews();
       document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") { fetchNews(); if (!ui.sheet) refreshBell(); } });
