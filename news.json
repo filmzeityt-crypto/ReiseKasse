@@ -2,6 +2,20 @@
   "_hinweis": "Nachrichten für die Glocke in TripCash. Neueste oben. id nie ändern (sonst erscheint sie als neu). until = ab diesem Tag nicht mehr zeigen (optional). link nur https.",
   "items": [
     {
+      "id": "2026-12-02-nz-apps",
+      "date": "2026-12-02",
+      "ic": "📱",
+      "action": "survey3",
+      "de": {
+        "title": "Welche NZ-Apps sollen in TripCash?",
+        "text": "CamperMate, Gaspy, MetService, Trade Me & Co. — tipp an, was du nutzt und was du gern direkt in TripCash hättest."
+      },
+      "en": {
+        "title": "Which NZ apps should go into TripCash?",
+        "text": "CamperMate, Gaspy, MetService, Trade Me & co. — tap what you use and what you'd like inside TripCash."
+      }
+    },
+    {
       "id": "2026-12-02-ideen-umfrage",
       "date": "2026-12-02",
       "ic": "💡",
