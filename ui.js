@@ -8,7 +8,7 @@
   "use strict";
   var R = window.Reisekasse;
   var appEl = document.getElementById("app");
-  var APP_VERSION = "62";
+  var APP_VERSION = "63";
 
   var ui = {
     view: "home",        // "home" | "trip"
@@ -205,13 +205,90 @@
       '<div class="sheet-body">' + body + "</div>" + (opts.foot ? '<div class="sheet-foot">' + opts.foot + "</div>" : "") + "</div></div>";
   }
 
+  /* ----- YourTripNZ: optionaler Neuseeland-Modus (Schalter unter Mehr → Extras) ----- */
+  function nzOn() { return !!R.getSettings().nzMode; }
+  function brand() { return nzOn() ? "YourTripNZ" : "TripCash"; }
+  function applyBrand() { try { document.title = brand(); } catch (e) {} }
+  // Schnellstart: Apps öffnen per Weblink — ist die App installiert, öffnet Android sie oft direkt
+  var NZ_APPS = [
+    { id: "campermate", name: "CamperMate", ic: "🚐", url: "https://campermate.com", grp: "camp" },
+    { id: "wikicamps", name: "WikiCamps", ic: "⛺", url: "https://wikicamps.co.nz", grp: "camp" },
+    { id: "doc", name: "DOC Campsites", ic: "🏕️", url: "https://www.doc.govt.nz/parks-and-recreation/places-to-stay/", grp: "camp" },
+    { id: "docbook", name: "DOC Bookings", ic: "🥾", url: "https://bookings.doc.govt.nz", grp: "camp" },
+    { id: "gmaps", name: "Google Maps", ic: "🗺️", url: "https://www.google.com/maps", grp: "road" },
+    { id: "metservice", name: "MetService", ic: "🌦️", url: "https://www.metservice.com", grp: "road" },
+    { id: "niwa", name: "NIWA Weather", ic: "⛅", url: "https://weather.niwa.co.nz", grp: "road" },
+    { id: "gaspy", name: "Gaspy", ic: "⛽", url: "https://www.gaspy.nz", grp: "road" },
+    { id: "interislander", name: "Interislander", ic: "⛴️", url: "https://www.interislander.co.nz", grp: "road" },
+    { id: "bluebridge", name: "Bluebridge", ic: "🚢", url: "https://www.bluebridge.co.nz", grp: "road" },
+    { id: "asb", name: "ASB", ic: "🏦", url: "https://www.asb.co.nz", grp: "money" },
+    { id: "wise", name: "Wise", ic: "💱", url: "https://wise.com", grp: "money" },
+    { id: "woolworths", name: "Woolworths", ic: "🛒", url: "https://www.woolworths.co.nz", grp: "money" },
+    { id: "paknsave", name: "Pak'nSave", ic: "🟨", url: "https://www.paknsave.co.nz", grp: "money" },
+    { id: "newworld", name: "New World", ic: "🍎", url: "https://www.newworld.co.nz", grp: "money" },
+    { id: "backpackerboard", name: "Backpacker Board", ic: "🎒", url: "https://www.backpackerboard.co.nz", grp: "work" },
+    { id: "seek", name: "Seek Jobs", ic: "💼", url: "https://www.seek.co.nz", grp: "work" },
+    { id: "myir", name: "myIR (IRD)", ic: "🧾", url: "https://myir.ird.govt.nz", grp: "work" },
+    { id: "onenz", name: "One NZ", ic: "📶", url: "https://one.nz", grp: "work" },
+    { id: "spark", name: "Spark", ic: "📡", url: "https://www.spark.co.nz", grp: "work" },
+    { id: "2degrees", name: "2degrees", ic: "📱", url: "https://www.2degrees.nz", grp: "work" },
+    { id: "whatsapp", name: "WhatsApp", ic: "💬", url: "https://wa.me/", grp: "work" },
+    { id: "facebook", name: "Facebook-Gruppen", nameEn: "Facebook groups", ic: "👥", url: "https://www.facebook.com/groups/", grp: "work" }
+  ];
+  function nzHidden() { return R.getSettings().nzHidden || {}; }
+  function gmapsUrl(e) {
+    if (e.geo && e.geo.length === 2) return "https://www.google.com/maps/search/?api=1&query=" + e.geo[0] + "," + e.geo[1];
+    return "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent((e.note ? e.note + ", " : "") + (e.place || "") + ", New Zealand");
+  }
+  function renderNZ(s) {
+    var en = isEn(), hid = nzHidden(), edit = !!ui.nzEdit;
+    var groups = [["camp", en ? "Camping & hikes" : "Camping & Wandern"], ["road", en ? "On the road" : "Unterwegs"], ["money", en ? "Money & groceries" : "Geld & Einkaufen"], ["work", en ? "Work & phone" : "Arbeit & Handy"]];
+    var html = '<div class="nz-hero"><div><b>Kia ora' + (s.sync.person ? ", " + esc(s.sync.person) : "") + '!</b><span>' + (en ? "New Zealand extras that work with your own data." : "Neuseeland-Extras, die mit deinen eigenen Daten arbeiten.") + '</span></div><span class="nz-fern">🌿</span></div>';
+    var appsHtml = "";
+    groups.forEach(function (gr) {
+      var apps = NZ_APPS.filter(function (a) { return a.grp === gr[0] && (edit || !hid[a.id]); });
+      if (!apps.length) return;
+      appsHtml += '<div class="nz-grp">' + esc(gr[1]) + "</div>" + '<div class="nz-apps">' + apps.map(function (a) {
+        var nm = en && a.nameEn ? a.nameEn : a.name;
+        return edit
+          ? '<button class="nz-app' + (hid[a.id] ? " off" : "") + '" data-a="nz-toggle" data-v="' + a.id + '"><span class="nz-ic">' + a.ic + "</span><span>" + esc(nm) + '</span><i>' + (hid[a.id] ? "＋" : "✓") + "</i></button>"
+          : '<a class="nz-app" href="' + esc(a.url) + '" target="_blank" rel="noopener"><span class="nz-ic">' + a.ic + "</span><span>" + esc(nm) + "</span></a>";
+      }).join("") + "</div>";
+    });
+    // Letzte Orte in Google Maps öffnen
+    var seen = {}, recent = [];
+    s.expenses.forEach(function (e) {
+      if (recent.length >= 6 || !(e.place || e.geo)) return;
+      var key = e.place || (e.geo || []).join(",");
+      if (seen[key]) return; seen[key] = true; recent.push(e);
+    });
+    if (recent.length) html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">' + (en ? "Your recent places" : "Deine letzten Orte") + '</h2></div><div class="group">' + recent.map(function (e) {
+      return '<a class="item" href="' + esc(gmapsUrl(e)) + '" target="_blank" rel="noopener"><span class="ic">' + icon("pin", 18) + '</span><span class="grow" translate="no">' + esc(e.place || e.note || "") + "<small>" + esc(dDE(e.date, true)) + (e.note && e.place ? " · " + esc(e.note) : "") + '</small></span><span class="nz-go">Google Maps ↗</span></a>';
+    }).join("") + "</div></div>";
+    html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">' + (en ? "Coming next" : "Kommt als Nächstes") + '</h2></div><div class="group">' +
+      [["🏕️", en ? "DOC campsites & huts on the map (offline)" : "DOC-Campingplätze & Hütten auf der Karte (offline)", "v64"],
+       ["🌦️", en ? "Weather forecast for where you are" : "Wettervorhersage für deinen Ort", "v64"],
+       ["💼", en ? "Wages & timesheet, tax refund overview" : "Lohn & Stundenzettel, Steuer-Rückerstattung im Blick", "v65"],
+       ["🏦", en ? "Import your ASB statement (CSV)" : "ASB-Kontoauszug (CSV) einlesen", "v65"]].map(function (x) {
+        return '<div class="item"><span class="ic">' + x[0] + '</span><span class="grow">' + esc(x[1]) + '</span><span class="nz-soon">' + x[2] + "</span></div>";
+      }).join("") + "</div></div>";
+    // Schnellstart (optional, eingeklappt) — die Apps hat er meist schon auf dem Startbildschirm
+    var open = !!ui.nzApps;
+    html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">' + (en ? "Quick launch" : "Schnellstart") + '</h2><button class="sec-link" data-a="nz-apps">' + (open ? (en ? "Hide" : "Einklappen") : (en ? "Show" : "Zeigen")) + "</button></div>" +
+      (open ? appsHtml + '<button class="btn ghost sm" data-a="nz-edit" style="margin:10px 0 0">' + icon("pen", 16) + " " + (edit ? (en ? "Done" : "Fertig") : (en ? "Choose apps" : "Apps auswählen")) + "</button>"
+        : '<p class="hint" style="margin:0 2px">' + (en ? "Optional: open your NZ apps from here. Handy only if they're not on your home screen anyway." : "Optional: deine NZ-Apps von hier öffnen. Nur praktisch, wenn sie nicht eh auf dem Startbildschirm liegen.") + "</p>") + "</div>";
+    html += '<p class="hint" style="text-align:center">' + (en ? "YourTripNZ can be switched off any time under More → Extras — TripCash stays as it is." : "YourTripNZ lässt sich jederzeit unter Mehr → Extras ausschalten — TripCash bleibt, wie es ist.") + "</p>";
+    return html;
+  }
+
   function tabbar() {
     function t(id, label, ic) {
       return '<button class="tab' + (ui.tab === id ? " on" : "") + '" data-a="tab" data-tab="' + id + '">' + icon(ic, 22) + "<span>" + label + "</span></button>";
     }
-    return '<nav class="tabbar">' + t("overview", "Übersicht", "grid") + t("list", "Liste", "list") +
+    var nz = nzOn();
+    return '<nav class="tabbar' + (nz ? " six" : "") + '">' + t("overview", "Übersicht", "grid") + t("list", "Liste", "list") +
       '<button class="fab" data-a="add" aria-label="Ausgabe eintragen">' + icon("plus", 30, "var(--signal-ink)") + "</button>" +
-      t("stats", "Statistik", "chart") + t("more", "Mehr", "more") + "</nav>";
+      t("stats", "Statistik", "chart") + (nz ? '<button class="tab nz-tab' + (ui.tab === "nz" ? " on" : "") + '" data-a="tab" data-tab="nz"><span class="nz-tab-ic">🥝</span><span>NZ</span></button>' : "") + t("more", "Mehr", "more") + "</nav>";
   }
 
   /* ---------------- Render ---------------- */
@@ -317,7 +394,7 @@
       "</div>";
 
     return '<header class="board"><div class="board-top"><div class="grow">' +
-      '<div class="board-title">TripCash</div><div class="board-sub">' + (name ? "Hi " + esc(name) + " — " : "") + "deine Reisekosten, offline</div></div>" +
+      '<div class="board-title" translate="no">' + brand() + '</div><div class="board-sub">' + (name ? "Hi " + esc(name) + " — " : "") + "deine Reisekosten, offline</div></div>" +
       '<button class="board-btn" data-a="profile" aria-label="Profil">' + icon("user", 20) + "</button></div></header>" +
       '<main class="main" id="main">' + body + "</main>";
   }
@@ -329,6 +406,7 @@
     if (ui.tab === "list") content = renderList(s);
     else if (ui.tab === "stats") content = window.TripCashStats ? window.TripCashStats.render(s, ui) : "";
     else if (ui.tab === "more") content = renderMore(s);
+    else if (ui.tab === "nz" && nzOn()) content = renderNZ(s);
     else content = renderOverview(s);
     // Übersicht: große Tafel scrollt mit dem Inhalt (mehr Platz auf kleinen Handys)
     if (ui.tab === "overview") return '<main class="main main-board" id="main">' + renderBoard(s) + '<div class="main-in">' + content + "</div></main>" + tabbar();
@@ -341,7 +419,7 @@
   }
 
   function renderBoardSmall(s) {
-    var names = { list: "Alle Einträge", stats: "Statistik", more: "Reise & Einstellungen" };
+    var names = { list: "Alle Einträge", stats: "Statistik", more: "Reise & Einstellungen", nz: "YourTripNZ" };
     return '<header class="board">' + boardTop(s, names[ui.tab] || "") + "</header>";
   }
 
@@ -580,6 +658,7 @@
       '<button class="item" data-a="toggle-geo"><span class="ic">' + icon("pin", 18) + '</span><span class="grow">Standort mitspeichern<small>Zeigt deine Ausgaben auf der Karte</small></span><span class="switch' + (st.geo ? " on" : "") + '" role="switch" aria-checked="' + !!st.geo + '"></span></button>' +
       "</div></div>";
     html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">Extras</h2></div><div class="group">' +
+      '<button class="item" data-a="toggle-nz"><span class="ic">🥝</span><span class="grow" translate="no">YourTripNZ<small>' + (isEn() ? "NZ mode: your NZ apps, places in Google Maps — off = plain TripCash" : "Neuseeland-Modus: deine NZ-Apps, Orte in Google Maps — aus = normales TripCash") + '</small></span><span class="switch' + (nzOn() ? " on" : "") + '" role="switch" aria-checked="' + nzOn() + '"></span></button>' +
       '<button class="item" data-a="toggle-km"><span class="ic">' + icon("gauge", 18) + '</span><span class="grow">Kilometerstand (Auto)<small>Täglich den Tacho eintragen — gefahrene km, Ø pro Tag, Sprit pro km</small></span><span class="switch' + (kmOn() ? " on" : "") + '" role="switch" aria-checked="' + kmOn() + '"></span></button>' +
       (kmOn() ? item("km", "gauge", "Kilometer", R.odoList().length ? R.odoList().length + " Einträge" : "Noch keine Einträge") : "") +
       item("converter", "swap", "Währungsrechner", esc(R.rateStatusText())) + "</div></div>";
@@ -592,7 +671,7 @@
       (isStandalone() ? "" : item("install", "download", "Als App installieren", "Eigenes Icon, Vollbild, Daten sicherer")) +
       scannerItem() + item("survey3", "pin", isEn() ? "NZ apps survey" : "NZ-Apps-Umfrage", R.getSettings().survey3Sent ? (isEn() ? "Thanks! You can send it again any time" : "Danke! Jederzeit nochmal schickbar") : (isEn() ? "Which apps should go into TripCash?" : "Welche Apps sollen in TripCash?")) + item("survey2", "plus", "Ideen-Umfrage", R.getSettings().survey2Sent ? (isEn() ? "Thanks! You can send it again any time" : "Danke! Jederzeit nochmal schickbar") : (isEn() ? "44 ideas — what should come next?" : "44 Ideen — was soll als Nächstes kommen?")) + item("survey", "pen", "Umfrage", R.getSettings().surveySent ? "Danke! Du kannst sie jederzeit nochmal schicken" : "3 Minuten — hilft, TripCash besser zu machen") + item("news", "rate", "Was ist neu?", (isEn() ? "Version " + APP_VERSION + " — all changes" : "Version " + APP_VERSION + " — alle Neuerungen")) + item("home", "plane", "Alle Reisen", R.listTrips().length + " Reise" + (R.listTrips().length === 1 ? "" : "n")) + "</div></div>";
     html += '<div class="sec"><div class="group"><button class="item danger" data-a="delete-trip"><span class="ic warn">' + icon("trash", 18) + '</span><span class="grow">Diese Reise löschen</span></button></div></div>';
-    html += '<p class="hint" style="text-align:center">TripCash ' + APP_VERSION + " · alles bleibt auf diesem Gerät</p>";
+    html += '<p class="hint" style="text-align:center" translate="no">' + brand() + " " + APP_VERSION + (isEn() ? " · everything stays on this device" : " · alles bleibt auf diesem Gerät") + "</p>";
     return html;
   }
 
@@ -801,7 +880,8 @@
           (editing || qa.splitOn ? "" : '<button class="btn ghost sm" data-a="split-on" style="margin:0 0 12px">' + icon("list", 18) + " In mehrere Posten aufteilen</button>") +
           '<div class="field"><label for="qa-place">Ort</label><div class="place-row"><input id="qa-place" data-qa="place" type="text" maxlength="40" placeholder="z. B. Queenstown" value="' + esc(qa.place) + '" />' +
           '<button class="pin-btn' + (qa.geo ? " on" : "") + '" data-a="map-pick" aria-label="Ort auf Karte wählen">' + icon("pin", 20) + "</button></div>" +
-          '<p class="hint" style="margin:4px 2px 0">' + (qa.geo ? "Auf der Karte gesetzt ✓" : "Tipp aufs Pin-Symbol, um den Ort auf der Karte zu setzen.") + "</p></div>" +
+          '<p class="hint" style="margin:4px 2px 0">' + (qa.geo ? "Auf der Karte gesetzt ✓" : "Tipp aufs Pin-Symbol, um den Ort auf der Karte zu setzen.") +
+          (nzOn() && (qa.geo || qa.place) ? ' · <a href="' + esc(gmapsUrl({ geo: qa.geo, place: qa.place, note: qa.note })) + '" target="_blank" rel="noopener">' + (isEn() ? "Open in Google Maps ↗" : "In Google Maps öffnen ↗") + "</a>" : "") + "</p></div>" +
           (stay ? "" : '<div class="field"><label for="qa-spread">Über mehrere Tage verteilen <span class="muted">(z. B. Mietwagen, Camper, SIM)</span></label>' +
             '<input id="qa-spread" data-qa="spreadTo" type="date" value="' + esc(qa.spreadTo) + '" aria-describedby="qa-spread-hint" />' +
             '<p class="hint" id="qa-spread-hint" style="margin:4px 2px 0">' + spreadText() + "</p></div>") +
@@ -2437,6 +2517,10 @@
   /* ----- Was ist neu? (einmal nach jedem Update) ----- */
   // Neueste Version oben. Texte direkt zweisprachig, "todo" = was der Nutzer selbst tun sollte.
   var NEWS = [
+    { v: "63", date: "2026-12-02", items: [
+      { ic: "🥝", de: ["YourTripNZ — der Neuseeland-Modus", "Unter Mehr → Extras einschalten: TripCash heißt dann YourTripNZ und bekommt einen NZ-Tab: deine letzten Orte direkt in Google Maps, beim Eintragen „In Google Maps öffnen“ und optional ein Schnellstart für deine NZ-Apps. Als Nächstes kommen DOC-Campingplätze, Wetter, Lohn und ASB-Import. Ausschalten = alles wie vorher. Kein WeChat, versprochen."],
+                 en: ["YourTripNZ — the New Zealand mode", "Switch it on under More → Extras: TripCash becomes YourTripNZ with an NZ tab: your recent places straight in Google Maps, “Open in Google Maps” when logging, and an optional quick launch for your NZ apps. Next up: DOC campsites, weather, wages and ASB import. Switch off = everything as before. Not WeChat, promised."] }
+    ] },
     { v: "62", date: "2026-12-02", items: [
       { ic: "🔥", de: ["Heatmap — dein Wunsch Nr. 1", "In der Statistik: ein Kalender, in dem jeder Tag nach Ausgaben gefärbt ist (antippen für Details) — mit Kilometer-Extra auch für gefahrene km. Auf der Karte: „🔥 Heatmap“ zeigt, wo das meiste Geld geblieben ist."],
                  en: ["Heatmap — your wish no. 1", "In stats: a calendar where each day is coloured by spending (tap for details) — with the km extra also for km driven. On the map: “🔥 Heatmap” shows where most of the money went."] }
@@ -3391,6 +3475,14 @@
         showToast((isEn() ? "Imported: " : "Übernommen: ") + na + (isEn() ? " readings" : " Stände")); render(); return;
       }
       case "toggle-km": R.setSetting("extraKm", !kmOn()); render(); return;
+      case "toggle-nz": {
+        var on = !nzOn(); R.setSetting("nzMode", on); applyBrand();
+        showToast(on ? (isEn() ? "YourTripNZ is on — see the NZ tab 🥝" : "YourTripNZ ist an — schau in den NZ-Tab 🥝") : (isEn() ? "Back to plain TripCash" : "Zurück zum normalen TripCash"));
+        render(); return;
+      }
+      case "nz-edit": ui.nzEdit = !ui.nzEdit; render(); return;
+      case "nz-apps": ui.nzApps = !ui.nzApps; render(); return;
+      case "nz-toggle": { var hd = Object.assign({}, nzHidden()), id = el.getAttribute("data-v"); hd[id] = !hd[id]; R.setSetting("nzHidden", hd); render(); return; }
       case "map-heat-toggle": ui.mapHeat = !ui.mapHeat; render(); return;
       case "map-heat": ui.mapHeat = true; ui.mapView = "view"; ui.mapCat = null; ui.mapFresh = true; render(); return;
       case "install-later": R.setSetting("installLater", Date.now()); render(); return;
@@ -3733,6 +3825,7 @@
       if (R.activeTripCode() && R.listTrips().length) ui.view = "trip";
       if (R.getSettings().pinHash) locked = true;
       maybeShowNews();
+      applyBrand();
       if (isStandalone()) { if (!R.getSettings().installed) R.setSetting("installed", true); askPersist(); }
       render(); dismissBoot();
       fetchNews();
