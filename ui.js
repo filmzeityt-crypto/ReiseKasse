@@ -8,7 +8,7 @@
   "use strict";
   var R = window.Reisekasse;
   var appEl = document.getElementById("app");
-  var APP_VERSION = "55";
+  var APP_VERSION = "56";
 
   var ui = {
     view: "home",        // "home" | "trip"
@@ -413,7 +413,7 @@
   function renderOverview(s) {
     var exps = s.expenses.filter(isExpense);
     if (!exps.length && !s.expenses.length) {
-      return '<div class="empty"><div class="ob-sign" style="justify-content:center;gap:8px;margin-bottom:6px">' +
+      return kmCard(s) + '<div class="empty"><div class="ob-sign" style="justify-content:center;gap:8px;margin-bottom:6px">' +
         R.CATEGORIES.slice(0, 4).map(function (c) { return pict(c.id); }).join("") + "</div>" +
         "<h3>Los geht’s</h3><p>Trag deine erste Ausgabe ein — Betrag tippen, Kategorie antippen, fertig.</p>" +
         '<div class="stack"><button class="btn" data-a="add">' + icon("plus", 20) + " Erste Ausgabe eintragen</button>" +
@@ -1536,6 +1536,57 @@
     res.costKm = res.total > 0 && fuel > 0 ? fuel / res.total : 0;
     return res;
   }
+  // Verrückte Vergleiche zu den gefahrenen km (gerundete, bekannte Distanzen)
+  var KM_FACTS = [
+    // de/en: nach "x-mal …"   deOf/enOf: nach "Schon x % …"
+    { km: 384400, ic: "🌙", de: "der Strecke zum Mond", en: "of the way to the Moon", pct: true },
+    { km: 149600000, ic: "☀️", de: "der Strecke zur Sonne", en: "of the way to the Sun", pct: true },
+    { km: 40075, ic: "🌍", de: "um die ganze Erde (Äquator)", en: "around the whole Earth (equator)", deOf: "einer Erdumrundung", enOf: "a trip around the Earth" },
+    { km: 190, ic: "🚗", de: "Leipzig–Berlin (Autobahn)", en: "Leipzig–Berlin by motorway", deOf: "Leipzig–Berlin", enOf: "Leipzig–Berlin" },
+    { km: 155, ic: "🧱", de: "die komplette Berliner Mauer entlang", en: "along the entire Berlin Wall", deOf: "der Berliner Mauer", enOf: "the Berlin Wall" },
+    { km: 2033, ic: "🇳🇿", de: "ganz Neuseeland auf dem State Highway 1 (Cape Reinga–Bluff)", en: "all of New Zealand on State Highway 1 (Cape Reinga–Bluff)", deOf: "ganz Neuseeland auf dem SH1 (Cape Reinga–Bluff)", enOf: "all of NZ on SH1 (Cape Reinga–Bluff)" },
+    { km: 92, ic: "⛴️", de: "mit der Fähre Wellington–Picton", en: "on the Wellington–Picton ferry", deOf: "der Fähre Wellington–Picton", enOf: "the Wellington–Picton ferry" },
+    { km: 118, ic: "🏔️", de: "die Milford Road (Te Anau–Milford Sound)", en: "the Milford Road (Te Anau–Milford Sound)", deOf: "der Milford Road", enOf: "the Milford Road" },
+    { km: 3000, ic: "🥾", de: "den Te Araroa (ganz Neuseeland zu Fuß)", en: "the Te Araroa (all of NZ on foot)", deOf: "des Te Araroa (ganz Neuseeland zu Fuß)", enOf: "the Te Araroa (all of NZ on foot)" },
+    { km: 3940, ic: "🛣️", de: "die Route 66", en: "Route 66", deOf: "der Route 66", enOf: "Route 66" },
+    { km: 42.195, ic: "🏃", de: "Marathons", en: "marathons", plural: true },
+    { km: 1233, ic: "🌊", de: "den ganzen Rhein entlang", en: "along the whole Rhine", deOf: "des Rheins", enOf: "the Rhine" },
+    { km: 8850, ic: "🐉", de: "die Chinesische Mauer (Ming-Zeit) entlang", en: "along the Great Wall of China (Ming era)", deOf: "der Chinesischen Mauer", enOf: "the Great Wall of China" },
+    { km: 18200, ic: "✈️", de: "Frankfurt–Auckland (Luftlinie)", en: "Frankfurt–Auckland as the crow flies", deOf: "der Luftlinie Frankfurt–Auckland", enOf: "Frankfurt–Auckland as the crow flies" },
+    { km: 400, ic: "🛰️", de: "hoch zur ISS", en: "up to the ISS", deOf: "der Strecke hoch zur ISS", enOf: "the way up to the ISS" },
+    { km: 8.849, ic: "⛰️", de: "Mount Everests übereinander gestapelt", en: "Mount Everests stacked on top of each other", plural: true },
+    { km: 3.724, ic: "🗻", de: "Aoraki / Mount Cooks übereinander gestapelt", en: "Aoraki / Mount Cooks stacked up", plural: true },
+    { km: 1.02, ic: "🌉", de: "Auckland Harbour Bridges hintereinander", en: "Auckland Harbour Bridges end to end", plural: true }
+  ];
+  function kmFact(total, seed) {
+    var en = isEn();
+    if (!(total > 0)) return null;
+    // Nur Vergleiche, die eine schöne Zahl ergeben (0,1 % bis 2000-mal)
+    var c = KM_FACTS.filter(function (f) { var r = total / f.km; return f.pct ? r >= 0.00001 && r < 1 : r >= 0.3 && r <= 2000; });
+    // Spaß-Rechnungen ohne feste Strecke
+    var walkDays = total / 5 / 24, light = total / 299792 * 1000, snailYears = total / 0.05 / 24 / 365;
+    c.push({ special: "walk" }, { special: "light" });
+    if (snailYears >= 1) c.push({ special: "snail" });
+    var f = c[Math.abs(seed) % c.length];
+    function n(v, d) { return v.toLocaleString(en ? "en-NZ" : "de-DE", { maximumFractionDigits: d, minimumFractionDigits: 0 }); }
+    if (f.special === "walk") return "🚶 " + (en ? "On foot that's " + n(walkDays, walkDays < 10 ? 1 : 0) + " days of walking — non-stop." : "Zu Fuß wären das " + n(walkDays, walkDays < 10 ? 1 : 0) + " Tage Laufen — ohne Pause.");
+    if (f.special === "light") return "⚡ " + (en ? "Light covers that in " + n(light, light < 10 ? 2 : 0) + " milliseconds." : "Licht schafft das in " + n(light, light < 10 ? 2 : 0) + " Millisekunden.");
+    if (f.special === "snail") return "🐌 " + (en ? "A snail would need " + n(snailYears, 0) + " years for it." : "Eine Schnecke bräuchte dafür " + n(snailYears, 0) + " Jahre.");
+    var r = total / f.km;
+    if (f.pct) {
+      var p = r * 100;
+      return f.ic + " " + n(p, p < 0.01 ? 4 : p < 1 ? 3 : 1) + " % " + (en ? f.en : f.de);
+    }
+    if (f.plural) return f.ic + " " + (en ? "Like " : "So viel wie ") + n(r, r < 10 ? 1 : 0) + " " + (en ? f.en : f.de);
+    return f.ic + " " + (r < 1 ? (en ? "Already " + n(r * 100, 0) + " % of " + (f.enOf || f.en) : "Schon " + n(r * 100, 0) + " % " + (f.deOf || f.de))
+      : n(r, r < 10 ? 1 : 0) + (en ? " times " : "-mal ") + (en ? f.en : f.de));
+  }
+  var kmSeed = Math.floor(Math.random() * 1000);
+  function kmFactHtml(total) {
+    var t = kmFact(total, kmSeed);
+    return t ? '<div class="km-fact"><span>' + esc(t) + '</span><button class="km-dice" data-a="km-fact" aria-label="' + (isEn() ? "Another fact" : "Noch ein Fakt") + '">🎲</button></div>' : "";
+  }
+
   function kmFmt(n) { return Math.round(n).toLocaleString(isEn() ? "en-NZ" : "de-DE") + " km"; }
   function kmCard(s) {
     if (!kmOn() || !R.activeTripCode()) return "";
@@ -1545,6 +1596,7 @@
       : (en ? "No odometer reading yet." : "Noch kein Kilometerstand.");
     return '<div class="notice km-card" translate="no"><span class="inst-ic">' + icon("gauge", 22) + '</span><div class="grow"><b>' + (en ? "Kilometres" : "Kilometer") + "</b>" +
       '<span class="hint">' + esc(line) + (k.costKm ? " · " + money(k.costKm, s.trip.baseCurrency) + "/km" : "") + "</span>" +
+      (k.total > 0 ? kmFactHtml(k.total) : "") +
       '<div class="btn-row" style="margin-top:10px"><button class="btn sm" data-a="km-add">' + icon("plus", 18) + " " + (k.hasToday ? (en ? "Update today" : "Heute ändern") : (en ? "Today's reading" : "Stand von heute")) + '</button><button class="btn ghost sm" data-a="km">' + (en ? "Overview" : "Übersicht") + "</button></div></div></div>";
   }
   // Samsung Notes & Co.: "4.2." und darunter "123456" — oder beides in einer Zeile
@@ -1596,7 +1648,8 @@
         '<div><span>' + (en ? "Driven" : "Gefahren") + "</span><b>" + kmFmt(k.total) + "</b><small>" + (en ? "since " : "seit ") + dDE(k.first.date, true) + "</small></div>" +
         '<div><span>Ø ' + (en ? "per day" : "pro Tag") + "</span><b>" + kmFmt(k.perDay) + "</b><small>" + (en ? "this week " : "diese Woche ") + kmFmt(wk) + "</small></div>" +
         '<div><span>' + (en ? "Fuel per km" : "Sprit pro km") + "</span><b>" + (k.costKm ? money(k.costKm, base) : "—") + "</b><small>" + (k.costKm ? money(k.costKm * 100, base) + " / 100 km" : (en ? "log fuel as Transport → Fuel" : "Tanken als Transport → Sprit eintragen")) + "</small></div>" +
-        '<div><span>' + (en ? "Longest day" : "Längster Tag") + "</span><b>" + kmFmt(best ? best.km : 0) + "</b><small>" + (best ? dDE(best.date, true) : "") + "</small></div></div>";
+        '<div><span>' + (en ? "Longest day" : "Längster Tag") + "</span><b>" + kmFmt(best ? best.km : 0) + "</b><small>" + (best ? dDE(best.date, true) : "") + "</small></div></div>" +
+        kmFactHtml(k.total);
       // Diagramm: km pro Tag (letzte 60 Tage), Lücken schraffiert
       var lastReal = k.days.length; while (lastReal > 0 && !k.days[lastReal - 1].km) lastReal--;
       var dshow = k.days.slice(Math.max(0, lastReal - 60), lastReal), maxKm = Math.max.apply(null, dshow.map(function (d) { return d.km; }).concat([1]));
@@ -1903,6 +1956,10 @@
   /* ----- Was ist neu? (einmal nach jedem Update) ----- */
   // Neueste Version oben. Texte direkt zweisprachig, "todo" = was der Nutzer selbst tun sollte.
   var NEWS = [
+    { v: "56", date: "2026-12-02", items: [
+      { ic: "🌙", de: ["Verrückte Kilometer-Fakten", "Deine gefahrenen km im Vergleich: so viel Prozent der Strecke zum Mond, x-mal Leipzig–Berlin, die ganze Berliner Mauer, ganz Neuseeland auf dem SH1 … Jedes Mal etwas anderes — oder auf 🎲 tippen."],
+                 en: ["Crazy kilometre facts", "Your km compared: percent of the way to the Moon, times Leipzig–Berlin, the whole Berlin Wall, all of NZ on SH1 … Something new each time — or tap 🎲."] }
+    ] },
     { v: "55", date: "2026-12-02", items: [
       { ic: "🚗", de: ["Neu: Kilometerstand", "Unter Mehr → Extras einschalten. Dann trägst du täglich den Tacho ein, TripCash rechnet gefahrene km, Ø pro Tag und was dich der Sprit pro km kostet. Deine Liste aus Samsung Notes kannst du einfach einfügen."],
                  en: ["New: odometer", "Switch it on under More → Extras. Log your odometer daily and TripCash works out km driven, Ø per day and what fuel costs you per km. You can paste your list from Samsung Notes."] }
@@ -2802,7 +2859,8 @@
       }
       case "day-step": ui.dayView = addDays(ui.dayView, +el.getAttribute("data-v")); render(); return;
       case "day-add": { var dd = ui.dayView; openAdd("expense"); qa.date = dd; qa.details = true; render(); return; }
-      case "km": ui.kmEdit = null; ui.sheet = "km"; render(); return;
+      case "km": ui.kmEdit = null; ui.sheet = "km"; kmSeed++; render(); return;
+      case "km-fact": kmSeed++; render(); return;
       case "km-add": ui.kmEdit = null; ui.sheet = "km"; render(); setTimeout(function () { var i = document.getElementById("km-val"); if (i) i.focus(); }, 80); return;
       case "km-edit": { var ko = R.odoList().filter(function (o) { return o.id === el.getAttribute("data-v"); })[0]; ui.kmEdit = ko || null; pendingSheetScroll = 0; render(); return; }
       case "km-del": R.deleteOdo(el.getAttribute("data-v")); ui.kmEdit = null; showToast(isEn() ? "Reading deleted" : "Stand gelöscht"); render(); return;
