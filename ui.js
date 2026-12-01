@@ -1836,18 +1836,20 @@
   // Vier Blickwinkel: seine km seit dem ersten Stand, der ganze Tacho, Ø pro Tag, dieser Monat
   function kmViews(k) {
     var en = isEn(), v = [];
-    if (k.total > 0) v.push({ id: "a", km: k.total, label: (en ? "You since " : "Du seit ") + dDE(k.first.date) + ": " });
-    if (k.last && k.last.km > 0) v.push({ id: "b", km: k.last.km, label: (en ? "Your car in total (odometer): " : "Dein Auto insgesamt (Tacho): ") });
-    if (k.perDay > 0) v.push({ id: "c", km: k.perDay, label: (en ? "Every day on average: " : "Jeden Tag im Schnitt: ") });
+    // Überschrift immer mit der Zahl dahinter, z. B. "Diese Woche (412 km):"
+    function L(t, km) { return t + " (" + kmFmt(km) + "):"; }
+    if (k.total > 0) v.push({ id: "a", km: k.total, label: L((en ? "You since " : "Du seit ") + dDE(k.first.date), k.total) });
+    if (k.last && k.last.km > 0) v.push({ id: "b", km: k.last.km, label: L(en ? "Your car in total, odometer" : "Dein Auto insgesamt, Tacho", k.last.km) });
+    if (k.perDay > 0) v.push({ id: "c", km: k.perDay, label: L(en ? "Every day on average" : "Jeden Tag im Schnitt", k.perDay) });
     var mo = R.todayISO().slice(0, 7), mkm = 0;
     k.days.forEach(function (d) { if (d.date.slice(0, 7) === mo) mkm += d.km; });
-    if (mkm > 0) v.push({ id: "d", km: mkm, label: (en ? "This month: " : "Diesen Monat: ") });
+    if (mkm > 0) v.push({ id: "d", km: mkm, label: L(en ? "This month" : "Diesen Monat", mkm) });
     var ws = weekStartISO(R.todayISO()), wkm = 0;
     k.days.forEach(function (d) { if (d.date >= ws) wkm += d.km; });
-    if (wkm > 0) v.push({ id: "e", km: wkm, label: (en ? "This week: " : "Diese Woche: ") });
+    if (wkm > 0) v.push({ id: "e", km: wkm, label: L(en ? "This week" : "Diese Woche", wkm) });
     // letzter Tag mit echtem Stand (nicht geschätzt)
     for (var i = k.days.length - 1; i >= 0; i--) {
-      if (k.days[i].km > 0 && !k.days[i].est) { v.push({ id: "f", km: k.days[i].km, label: (en ? "Your last driving day (" : "Dein letzter Fahrtag (") + dDE(k.days[i].date) + "): " }); break; }
+      if (k.days[i].km > 0 && !k.days[i].est) { v.push({ id: "f", km: k.days[i].km, label: L((en ? "Your last driving day, " : "Dein letzter Fahrtag, ") + dDE(k.days[i].date), k.days[i].km) }); break; }
     }
     return v;
   }
