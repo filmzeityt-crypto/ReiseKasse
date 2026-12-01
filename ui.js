@@ -8,7 +8,7 @@
   "use strict";
   var R = window.Reisekasse;
   var appEl = document.getElementById("app");
-  var APP_VERSION = "64";
+  var APP_VERSION = "65";
 
   var ui = {
     view: "home",        // "home" | "trip"
@@ -240,6 +240,136 @@
     if (e.geo && e.geo.length === 2) return "https://www.google.com/maps/search/?api=1&query=" + e.geo[0] + "," + e.geo[1];
     return "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent((e.note ? e.note + ", " : "") + (e.place || "") + ", New Zealand");
   }
+
+  /* ---------- YourTripNZ: Wetter (Open-Meteo) & Campingplätze (OpenStreetMap/Overpass) — nur mit Internet, letzter Stand bleibt offline ---------- */
+  var NZC_KEY = "tc-nz-cache";
+  function nzCache() { try { return JSON.parse(localStorage.getItem(NZC_KEY) || "{}") || {}; } catch (e) { return {}; } }
+  function nzCacheSet(k, v) { var c = nzCache(); c[k] = v; try { localStorage.setItem(NZC_KEY, JSON.stringify(c)); } catch (e) {} }
+  var WX = { 0: ["☀️", "Klar", "Clear"], 1: ["🌤️", "Überwiegend klar", "Mostly clear"], 2: ["⛅", "Teils bewölkt", "Partly cloudy"], 3: ["☁️", "Bewölkt", "Overcast"],
+    45: ["🌫️", "Nebel", "Fog"], 48: ["🌫️", "Nebel mit Reif", "Freezing fog"], 51: ["🌦️", "Leichter Niesel", "Light drizzle"], 53: ["🌦️", "Niesel", "Drizzle"], 55: ["🌧️", "Starker Niesel", "Heavy drizzle"],
+    56: ["🌧️", "Eisniesel", "Freezing drizzle"], 57: ["🌧️", "Eisniesel", "Freezing drizzle"], 61: ["🌦️", "Leichter Regen", "Light rain"], 63: ["🌧️", "Regen", "Rain"], 65: ["🌧️", "Starkregen", "Heavy rain"],
+    66: ["🌧️", "Eisregen", "Freezing rain"], 67: ["🌧️", "Eisregen", "Freezing rain"], 71: ["🌨️", "Leichter Schnee", "Light snow"], 73: ["🌨️", "Schnee", "Snow"], 75: ["❄️", "Starker Schnee", "Heavy snow"], 77: ["🌨️", "Schneegriesel", "Snow grains"],
+    80: ["🌦️", "Schauer", "Showers"], 81: ["🌧️", "Kräftige Schauer", "Heavy showers"], 82: ["⛈️", "Heftige Schauer", "Violent showers"], 85: ["🌨️", "Schneeschauer", "Snow showers"], 86: ["🌨️", "Schneeschauer", "Snow showers"],
+    95: ["⛈️", "Gewitter", "Thunderstorm"], 96: ["⛈️", "Gewitter mit Hagel", "Thunderstorm, hail"], 99: ["⛈️", "Gewitter mit Hagel", "Thunderstorm, hail"] };
+  function wxOf(code) { return WX[code] || ["🌡️", "Wetter", "Weather"]; }
+  function kmBetween(a, b) {
+    var r = Math.PI / 180, dLa = (b[0] - a[0]) * r, dLo = (b[1] - a[1]) * r;
+    var h = Math.sin(dLa / 2) * Math.sin(dLa / 2) + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dLo / 2) * Math.sin(dLo / 2);
+    return 12742 * Math.asin(Math.sqrt(h));
+  }
+  // Ort für Wetter/Camps: GPS (wenn erlaubt) → sonst letzter Eintrag mit Koordinaten oder bekanntem Ort
+  function nzLastSpot(s) {
+    var M = window.TripCashMap;
+    for (var i = 0; i < s.expenses.length; i++) {
+      var e = s.expenses[i];
+      if (e.geo && e.geo.length === 2) return { lat: e.geo[0], lng: e.geo[1], label: e.place || e.note || (isEn() ? "last entry" : "letzter Eintrag") };
+      if (e.place && M && M.findPlace) { var f = null; try { f = M.findPlace(e.place); } catch (x) {} if (f) return { lat: f.lat, lng: f.lng, label: e.place }; }
+    }
+    return null;
+  }
+  function nzSpot(s, useGps) {
+    return (window.TripCashMap && window.TripCashMap.loadPlaces ? window.TripCashMap.loadPlaces().catch(function () {}) : Promise.resolve()).then(function () {
+      if (!useGps || !navigator.geolocation) return nzLastSpot(s);
+      return new Promise(function (res) {
+        navigator.geolocation.getCurrentPosition(function (p) { res({ lat: +p.coords.latitude.toFixed(4), lng: +p.coords.longitude.toFixed(4), label: isEn() ? "your location" : "dein Standort" }); },
+          function () { res(nzLastSpot(s)); }, { timeout: 10000, maximumAge: 300000 });
+      });
+    });
+  }
+  function nzWeatherLoad(s, useGps) {
+    ui.nzBusy = "wx"; render();
+    nzSpot(s, useGps).then(function (sp) {
+      if (!sp) throw new Error("nospot");
+      var url = "https://api.open-meteo.com/v1/forecast?latitude=" + sp.lat + "&longitude=" + sp.lng +
+        "&current=temperature_2m,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,uv_index_max,sunrise,sunset&timezone=auto&forecast_days=7";
+      return fetch(url).then(function (r) { if (!r.ok) throw new Error("http"); return r.json(); }).then(function (j) {
+        nzCacheSet("wx", { at: Date.now(), spot: sp, cur: j.current || null, daily: j.daily });
+      });
+    }).then(function () { ui.nzBusy = null; ui.nzErr = null; render(); }, function (err) {
+      ui.nzBusy = null; ui.nzErr = { k: "wx", m: err && err.message === "nospot" ? "nospot" : "net" }; render();
+    });
+  }
+  function nzCampsLoad(s, useGps) {
+    ui.nzBusy = "camp"; render();
+    nzSpot(s, useGps).then(function (sp) {
+      if (!sp) throw new Error("nospot");
+      var q = '[out:json][timeout:25];nwr["tourism"~"^(camp_site|caravan_site|alpine_hut|wilderness_hut)$"](around:40000,' + sp.lat + "," + sp.lng + ");out center tags 120;";
+      return fetch("https://overpass-api.de/api/interpreter", { method: "POST", body: "data=" + encodeURIComponent(q), headers: { "Content-Type": "application/x-www-form-urlencoded" } })
+        .then(function (r) { if (!r.ok) throw new Error("http"); return r.json(); }).then(function (j) {
+          var list = (j.elements || []).map(function (el) {
+            var t = el.tags || {}, lat = el.lat != null ? el.lat : el.center && el.center.lat, lng = el.lon != null ? el.lon : el.center && el.center.lon;
+            if (lat == null) return null;
+            var op = (t.operator || "") + " " + (t["operator:short"] || "");
+            return { name: t.name || "", type: t.tourism, doc: /department of conservation|\bdoc\b/i.test(op), fee: t.fee || "", charge: t.charge || "",
+              free: t.fee === "no", toilets: t.toilets || "", water: t.drinking_water || "", showers: t.shower || "", dogs: t.dog || "", sites: t.capacity || "",
+              lat: +(+lat).toFixed(5), lng: +(+lng).toFixed(5), km: Math.round(kmBetween([sp.lat, sp.lng], [lat, lng]) * 10) / 10, web: t.website || t["contact:website"] || "" };
+          }).filter(function (x) { return x && (x.name || x.doc); }).sort(function (a, b) { return a.km - b.km; }).slice(0, 60);
+          nzCacheSet("camp", { at: Date.now(), spot: sp, list: list });
+        });
+    }).then(function () { ui.nzBusy = null; ui.nzErr = null; render(); }, function (err) {
+      ui.nzBusy = null; ui.nzErr = { k: "camp", m: err && err.message === "nospot" ? "nospot" : "net" }; render();
+    });
+  }
+  function agoTxt(ts) {
+    var en = isEn(), m = Math.round((Date.now() - ts) / 60000);
+    if (m < 2) return en ? "just now" : "gerade eben";
+    if (m < 60) return en ? m + " min ago" : "vor " + m + " Min.";
+    var h = Math.round(m / 60); if (h < 36) return en ? h + " h ago" : "vor " + h + " Std.";
+    var d = Math.round(h / 24); return en ? d + " days ago" : "vor " + d + " Tagen";
+  }
+  function nzWeatherHtml() {
+    var en = isEn(), c = nzCache().wx, busy = ui.nzBusy === "wx", err = ui.nzErr && ui.nzErr.k === "wx" ? ui.nzErr.m : null;
+    var head = '<div class="sec-head"><h2 class="sec-title">' + (en ? "Weather" : "Wetter") + "</h2>" + (c ? '<button class="sec-link" data-a="nz-wx" data-v="gps">' + (busy ? "…" : (en ? "Update" : "Aktualisieren")) + "</button>" : "") + "</div>";
+    var body = "";
+    if (c && c.daily && c.daily.time) {
+      var d = c.daily, cur = c.cur;
+      if (cur) { var w0 = wxOf(cur.weather_code); body += '<div class="wx-now"><span class="wx-big">' + w0[0] + '</span><div><b>' + Math.round(cur.temperature_2m) + '°</b><span>' + esc(en ? w0[2] : w0[1]) + " · " + Math.round(cur.wind_speed_10m) + ' km/h</span></div><small translate="no">📍 ' + esc(c.spot.label) + "</small></div>"; }
+      body += '<div class="wx-days">' + d.time.map(function (t, i) {
+        var w = wxOf(d.weather_code[i]), rain = d.precipitation_sum[i], pp = d.precipitation_probability_max ? d.precipitation_probability_max[i] : null;
+        var wd = new Date(t + "T12:00:00").toLocaleDateString(en ? "en-NZ" : "de-DE", { weekday: "short" });
+        return '<div class="wx-day' + (rain >= 10 ? " wet" : "") + '"><span>' + (i === 0 ? (en ? "Today" : "Heute") : esc(wd)) + '</span><span class="wx-ic">' + w[0] + '</span><b>' + Math.round(d.temperature_2m_max[i]) + '°</b><small>' + Math.round(d.temperature_2m_min[i]) + '°</small><em>' + (rain >= 0.5 ? (Math.round(rain * 10) / 10) + " mm" : (pp != null ? pp + " %" : "–")) + "</em></div>";
+      }).join("") + "</div>";
+      var tips = [], uv = d.uv_index_max && d.uv_index_max[0], wind = d.wind_speed_10m_max && d.wind_speed_10m_max[0];
+      if (uv >= 8) tips.push(en ? "UV " + Math.round(uv) + " today — sunscreen, NZ sun burns fast." : "UV " + Math.round(uv) + " heute — Sonnencreme, die NZ-Sonne brennt schnell.");
+      if (wind >= 50) tips.push(en ? "Strong wind (" + Math.round(wind) + " km/h) — careful with a high van like the Estima." : "Starker Wind (" + Math.round(wind) + " km/h) — Vorsicht mit hohem Van wie dem Estima.");
+      var wetDays = d.precipitation_sum.filter(function (x) { return x >= 10; }).length;
+      if (wetDays >= 3) tips.push(en ? wetDays + " rainy days ahead — good time for work or a hut." : wetDays + " Regentage vor dir — gute Zeit für Arbeit oder eine Hütte.");
+      if (d.sunset && d.sunset[0]) tips.push((en ? "Sunset today " : "Sonnenuntergang heute ") + d.sunset[0].slice(11, 16));
+      if (tips.length) body += '<div class="wx-tips">' + tips.map(function (t) { return "<p>" + esc(t) + "</p>"; }).join("") + "</div>";
+      body += '<p class="hint wx-meta">' + (en ? "As of " : "Stand ") + agoTxt(c.at) + ' · Open-Meteo · <button class="linkbtn" data-a="nz-wx" data-v="last">' + (en ? "use last entry instead" : "lieber letzten Eintrag nehmen") + "</button></p>";
+    } else {
+      body += '<div class="nz-empty"><p>' + (en ? "7-day forecast for where you are — needs internet once, then stays readable offline." : "7-Tage-Vorhersage für deinen Ort — braucht einmal Internet, bleibt danach offline lesbar.") + '</p><button class="btn sm" data-a="nz-wx" data-v="gps">' + (busy ? "…" : "🌦️ " + (en ? "Load weather" : "Wetter laden")) + "</button></div>";
+    }
+    if (err) body += '<p class="hint nz-err">' + (err === "nospot" ? (en ? "No location yet — allow GPS or add an entry with a place." : "Noch kein Ort — GPS erlauben oder einen Eintrag mit Ort anlegen.") : (en ? "No connection — showing the last saved forecast." : "Keine Verbindung — es bleibt die zuletzt geladene Vorhersage.")) + "</p>";
+    return '<div class="sec">' + head + body + "</div>";
+  }
+  function nzCampsHtml() {
+    var en = isEn(), c = nzCache().camp, busy = ui.nzBusy === "camp", err = ui.nzErr && ui.nzErr.k === "camp" ? ui.nzErr.m : null, f = ui.nzCampF || "all";
+    var head = '<div class="sec-head"><h2 class="sec-title">' + (en ? "Campsites & huts nearby" : "Campingplätze & Hütten in der Nähe") + "</h2>" + (c ? '<button class="sec-link" data-a="nz-camp" data-v="gps">' + (busy ? "…" : (en ? "Update" : "Aktualisieren")) + "</button>" : "") + "</div>";
+    var body = "";
+    if (c && c.list) {
+      var TYPE = { camp_site: ["🏕️", "Campingplatz", "Campsite"], caravan_site: ["🚐", "Stellplatz", "Campervan site"], alpine_hut: ["🛖", "Hütte", "Hut"], wilderness_hut: ["🛖", "Hütte", "Hut"] };
+      var chips = [["all", en ? "All" : "Alle"], ["doc", "DOC"], ["free", en ? "Free" : "Gratis"], ["hut", en ? "Huts" : "Hütten"]];
+      body += '<div class="chips nz-chips">' + chips.map(function (x) { return '<button class="chip' + (f === x[0] ? " on" : "") + '" data-a="nz-campf" data-v="' + x[0] + '">' + esc(x[1]) + "</button>"; }).join("") + "</div>";
+      var list = c.list.filter(function (x) { return f === "all" || (f === "doc" && x.doc) || (f === "free" && x.free) || (f === "hut" && /hut/.test(x.type)); });
+      var lim = ui.nzCampAll ? list.length : 12;
+      body += list.length ? '<div class="group">' + list.slice(0, lim).map(function (x) {
+        var ty = TYPE[x.type] || TYPE.camp_site, bits = [];
+        if (x.doc) bits.push("DOC");
+        bits.push(x.free ? (en ? "free" : "gratis") : x.charge ? esc(x.charge) : x.fee === "yes" ? (en ? "paid" : "kostet") : "");
+        if (x.toilets === "yes") bits.push("🚻"); if (x.water === "yes") bits.push("💧"); if (x.showers === "yes" || x.showers === "hot") bits.push("🚿"); if (x.dogs === "no") bits.push(en ? "no dogs" : "keine Hunde");
+        return '<a class="item" href="https://www.google.com/maps/search/?api=1&query=' + x.lat + "," + x.lng + '" target="_blank" rel="noopener"><span class="ic">' + ty[0] + '</span><span class="grow" translate="no">' + esc(x.name || (en ? ty[2] : ty[1])) +
+          "<small>" + esc(en ? ty[2] : ty[1]) + bits.filter(Boolean).map(function (b) { return " · " + b; }).join("") + '</small></span><span class="nz-go">' + String(x.km).replace(".", en ? "." : ",") + " km ↗</span></a>";
+      }).join("") + "</div>" : '<p class="hint">' + (en ? "Nothing in this filter within 40 km." : "Nichts mit diesem Filter im Umkreis von 40 km.") + "</p>";
+      if (list.length > lim) body += '<button class="btn ghost sm" data-a="nz-campall" style="margin-top:8px">' + (en ? "Show all " + list.length : "Alle " + list.length + " zeigen") + "</button>";
+      body += '<p class="hint wx-meta">' + (en ? "Around " : "Rund um ") + '<span translate="no">' + esc(c.spot.label) + "</span> · " + agoTxt(c.at) + ' · OpenStreetMap · <button class="linkbtn" data-a="nz-camp" data-v="last">' + (en ? "use last entry instead" : "lieber letzten Eintrag nehmen") + "</button></p>";
+      body += '<p class="hint">' + (en ? "Check the official DOC page or CamperMate before you go — rules and fees change." : "Vor der Fahrt kurz bei DOC oder CamperMate gegenchecken — Regeln und Preise ändern sich.") + "</p>";
+    } else {
+      body += '<div class="nz-empty"><p>' + (en ? "DOC campsites, freedom camping spots and huts within 40 km — loaded once, then saved offline for the road." : "DOC-Campingplätze, Stellplätze und Hütten im Umkreis von 40 km — einmal laden, dann offline dabei.") + '</p><button class="btn sm" data-a="nz-camp" data-v="gps">' + (busy ? "…" : "🏕️ " + (en ? "Find campsites" : "Plätze suchen")) + "</button></div>";
+    }
+    if (err) body += '<p class="hint nz-err">' + (err === "nospot" ? (en ? "No location yet — allow GPS or add an entry with a place." : "Noch kein Ort — GPS erlauben oder einen Eintrag mit Ort anlegen.") : (en ? "No connection — try again when you have internet." : "Keine Verbindung — mit Internet nochmal versuchen.")) + "</p>";
+    return '<div class="sec">' + head + body + "</div>";
+  }
   function renderNZ(s) {
     var en = isEn(), hid = nzHidden(), edit = !!ui.nzEdit;
     var groups = [["camp", en ? "Camping & hikes" : "Camping & Wandern"], ["road", en ? "On the road" : "Unterwegs"], ["money", en ? "Money & groceries" : "Geld & Einkaufen"], ["work", en ? "Work & phone" : "Arbeit & Handy"]];
@@ -262,14 +392,14 @@
       var key = e.place || (e.geo || []).join(",");
       if (seen[key]) return; seen[key] = true; recent.push(e);
     });
+    html += nzWeatherHtml() + nzCampsHtml();
     if (recent.length) html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">' + (en ? "Your recent places" : "Deine letzten Orte") + '</h2></div><div class="group">' + recent.map(function (e) {
       return '<a class="item" href="' + esc(gmapsUrl(e)) + '" target="_blank" rel="noopener"><span class="ic">' + icon("pin", 18) + '</span><span class="grow" translate="no">' + esc(e.place || e.note || "") + "<small>" + esc(dDE(e.date, true)) + (e.note && e.place ? " · " + esc(e.note) : "") + '</small></span><span class="nz-go">Google Maps ↗</span></a>';
     }).join("") + "</div></div>";
     html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">' + (en ? "Coming next" : "Kommt als Nächstes") + '</h2></div><div class="group">' +
-      [["🏕️", en ? "DOC campsites & huts on the map (offline)" : "DOC-Campingplätze & Hütten auf der Karte (offline)", "v64"],
-       ["🌦️", en ? "Weather forecast for where you are" : "Wettervorhersage für deinen Ort", "v64"],
-       ["💼", en ? "Wages & timesheet, tax refund overview" : "Lohn & Stundenzettel, Steuer-Rückerstattung im Blick", "v65"],
-       ["🏦", en ? "Import your ASB statement (CSV)" : "ASB-Kontoauszug (CSV) einlesen", "v65"]].map(function (x) {
+      [["💼", en ? "Wages & timesheet, tax refund overview" : "Lohn & Stundenzettel, Steuer-Rückerstattung im Blick", "v66"],
+       ["🏦", en ? "Import your ASB statement (CSV)" : "ASB-Kontoauszug (CSV) einlesen", "v67"],
+       ["🖼️", en ? "Trip poster & PDF to share" : "Reise-Poster & PDF zum Teilen", "v68"]].map(function (x) {
         return '<div class="item"><span class="ic">' + x[0] + '</span><span class="grow">' + esc(x[1]) + '</span><span class="nz-soon">' + x[2] + "</span></div>";
       }).join("") + "</div></div>";
     // Schnellstart (optional, eingeklappt) — die Apps hat er meist schon auf dem Startbildschirm
@@ -2134,7 +2264,7 @@
   }
   function renderPlaces(s) {
     var en = isEn(), unk = window.TripCashMap.unknownPlaces(s.expenses), own = knownOwnPlaces();
-    var work = {}; s.expenses.forEach(function (e) { if (e.place && window.TripCashMap.approxWork(e.place) && !(R.getSettings().placeAliases || {})[window.TripCashMap.normKey(e.place)]) { var k = window.TripCashMap.normKey(e.place); work[k] = work[k] || { key: k, label: e.place, n: 0 }; work[k].n++; } });
+    var work = {}; s.expenses.forEach(function (e) { var near = e.place && window.TripCashMap.approxWork(e.place); if (near && !(R.getSettings().placeAliases || {})[window.TripCashMap.normKey(e.place)]) { var k = window.TripCashMap.normKey(e.place); work[k] = work[k] || { key: k, label: e.place, n: 0, near: near }; work[k].n++; } });
     var wl = Object.keys(work).map(function (k) { return work[k]; });
     var body = '<p class="hint" style="margin:0 2px 12px">' + (en ? "Set a place once on the map — it then applies to every entry with that name. With internet, TripCash looks up unknown places by itself." : "Einen Ort einmal auf der Karte setzen — er gilt dann für alle Einträge mit diesem Namen. Mit Internet sucht TripCash unbekannte Orte auch selbst.") + "</p>";
     function row(u, extra) {
@@ -2142,7 +2272,7 @@
         '<button class="btn sm" data-a="place-set" data-v="' + esc(u.key) + '">' + icon("pin", 16) + " " + (en ? "Set" : "Setzen") + "</button>" +
         (u.own ? '<button class="btn ghost sm" data-a="place-del" data-v="' + esc(u.key) + '" aria-label="' + (en ? "Remove" : "Entfernen") + '">✕</button>' : u.ign ? "" : '<button class="btn ghost sm" data-a="place-ignore" data-v="' + esc(u.key) + '">' + (en ? "Skip" : "Ignorieren") + "</button>") + "</div>";
     }
-    if (wl.length) body += '<div class="nt-sec">' + (en ? "Workplaces (shown at Te Puke for now)" : "Arbeitsorte (vorerst bei Te Puke)") + '</div><div class="group">' + wl.map(function (u) { u.ign = true; return row(u, en ? " · tap Set for the exact orchard" : " · „Setzen“ für die genaue Plantage"); }).join("") + "</div>";
+    if (wl.length) body += '<div class="nt-sec">' + (en ? "Workplaces (approximate)" : "Arbeitsorte (ungefähr)") + '</div><div class="group">' + wl.map(function (u) { u.ign = true; return row(u, (en ? " · near " : " · bei ") + u.near + (en ? " — Set = exact spot" : " — „Setzen“ = genaue Stelle")); }).join("") + "</div>";
     if (unk.length) body += '<div class="nt-sec">' + (en ? "Without position" : "Ohne Position") + " · " + unk.length + '</div><div class="group">' + unk.slice(0, 80).map(function (u) { return row(u); }).join("") + "</div>";
     if (own.length) body += '<div class="nt-sec">' + (en ? "Your own places" : "Deine eigenen Orte") + '</div><div class="group">' + own.map(function (u) { return row(u); }).join("") + "</div>";
     if (!wl.length && !unk.length && !own.length) body += '<div class="empty"><p>' + (en ? "All places have a position. 👍" : "Alle Orte haben eine Position. 👍") + "</p></div>";
@@ -2569,6 +2699,14 @@
   /* ----- Was ist neu? (einmal nach jedem Update) ----- */
   // Neueste Version oben. Texte direkt zweisprachig, "todo" = was der Nutzer selbst tun sollte.
   var NEWS = [
+    { v: "65", date: "2026-12-03", items: [
+      { ic: "🌦️", de: ["Wetter im NZ-Tab", "7-Tage-Vorhersage für deinen Standort mit Regen, Wind und UV — und Tipps wie „Starker Wind, Vorsicht mit dem Van“. Einmal mit Internet laden, dann offline lesbar."],
+                 en: ["Weather in the NZ tab", "7-day forecast for where you are with rain, wind and UV — plus tips like “strong wind, careful with the van”. Load once with internet, then readable offline."] },
+      { ic: "🏕️", de: ["Campingplätze & Hütten in der Nähe", "DOC-Plätze, Stellplätze und Hütten im Umkreis von 40 km, sortiert nach Entfernung. Filter: DOC, Gratis, Hütten — ein Tipp öffnet Google Maps."],
+                 en: ["Campsites & huts nearby", "DOC campsites, campervan spots and huts within 40 km, sorted by distance. Filters: DOC, free, huts — one tap opens Google Maps."] },
+      { ic: "🍒", de: ["Deep Creek Fruits & Pieters gefunden", "Deep Creek Fruits liegt bei Tarras (Kirschen am Lindis River), Pieters Horticulture vorerst bei Te Puke. Und Reisetage wie „Prokiwi (→ Waihi Beach → Thames)“ landen jetzt beim Ziel."],
+                 en: ["Deep Creek Fruits & Pieters found", "Deep Creek Fruits is near Tarras (cherries on the Lindis River), Pieters Horticulture at Te Puke for now. And travel days like “Prokiwi (→ Waihi Beach → Thames)” now land at the destination."] }
+    ] },
     { v: "64", date: "2026-12-02", items: [
       { ic: "🥝", de: ["Terrakiwi & Prokiwi auf der Karte", "Deine Arbeitsorte erscheinen jetzt bei Te Puke. Unter Mehr → Orte kannst du die genaue Plantage einmal setzen — gilt dann für alle Tage dort."],
                  en: ["Terrakiwi & Prokiwi on the map", "Your workplaces now show up at Te Puke. Under More → Places you can set the exact orchard once — it then applies to all days there."] },
@@ -3560,6 +3698,10 @@
       }
       case "nz-edit": ui.nzEdit = !ui.nzEdit; render(); return;
       case "nz-apps": ui.nzApps = !ui.nzApps; render(); return;
+      case "nz-wx": if (!ui.nzBusy) nzWeatherLoad(R.getState(), el.getAttribute("data-v") === "gps"); return;
+      case "nz-camp": if (!ui.nzBusy) { ui.nzCampAll = false; nzCampsLoad(R.getState(), el.getAttribute("data-v") === "gps"); } return;
+      case "nz-campf": ui.nzCampF = el.getAttribute("data-v"); ui.nzCampAll = false; render(); return;
+      case "nz-campall": ui.nzCampAll = true; render(); return;
       case "nz-toggle": { var hd = Object.assign({}, nzHidden()), id = el.getAttribute("data-v"); hd[id] = !hd[id]; R.setSetting("nzHidden", hd); render(); return; }
       case "map-heat-toggle": ui.mapHeat = !ui.mapHeat; render(); return;
       case "map-heat": ui.mapHeat = true; ui.mapView = "view"; ui.mapCat = null; ui.mapFresh = true; render(); return;
