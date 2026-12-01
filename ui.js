@@ -8,7 +8,7 @@
   "use strict";
   var R = window.Reisekasse;
   var appEl = document.getElementById("app");
-  var APP_VERSION = "67";
+  var APP_VERSION = "68";
 
   var ui = {
     view: "home",        // "home" | "trip"
@@ -464,8 +464,7 @@
       return '<a class="item" href="' + esc(gmapsUrl(e)) + '" target="_blank" rel="noopener"><span class="ic">' + icon("pin", 18) + '</span><span class="grow" translate="no">' + esc(e.place || e.note || "") + "<small>" + esc(dDE(e.date, true)) + (e.note && e.place ? " · " + esc(e.note) : "") + '</small></span><span class="nz-go">Google Maps ↗</span></a>';
     }).join("") + "</div></div>";
     html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">' + (en ? "Coming next" : "Kommt als Nächstes") + '</h2></div><div class="group">' +
-      [["🏦", en ? "Import your ASB statement (CSV)" : "ASB-Kontoauszug (CSV) einlesen", "v68"],
-       ["🖼️", en ? "Trip poster & PDF to share" : "Reise-Poster & PDF zum Teilen", "v69"]].map(function (x) {
+      [["🖼️", en ? "Trip poster & PDF to share" : "Reise-Poster & PDF zum Teilen", "v69"]].map(function (x) {
         return '<div class="item"><span class="ic">' + x[0] + '</span><span class="grow">' + esc(x[1]) + '</span><span class="nz-soon">' + x[2] + "</span></div>";
       }).join("") + "</div></div>";
     // Schnellstart (optional, eingeklappt) — die Apps hat er meist schon auf dem Startbildschirm
@@ -2770,6 +2769,12 @@
   /* ----- Was ist neu? (einmal nach jedem Update) ----- */
   // Neueste Version oben. Texte direkt zweisprachig, "todo" = was der Nutzer selbst tun sollte.
   var NEWS = [
+    { v: "68", date: "2026-12-05", items: [
+      { ic: "🏦", de: ["ASB-Kontoauszug einlesen", "In der ASB-App bzw. im Internet-Banking die Umsätze als CSV exportieren und unter Mehr → „Aus Excel importieren“ wählen. TripCash sortiert: Neu (Tage ohne Einträge, angehakt), Lohn & Steuer zurück → Arbeit & Lohn, schon Eingetragenes und Überweisungen bleiben draußen."],
+                 en: ["Import your ASB statement", "Export your transactions as CSV in ASB internet banking and pick it under More → “Import from Excel”. TripCash sorts it: new (days without entries, ticked), pay & tax back → Work & pay, already logged ones and transfers stay out."] },
+      { ic: "🔍", de: ["Bank gegen App vergleichen", "An Tagen, die du schon erfasst hast, zeigt der Import „Bank 63,47 $ · App 30 $“ — so siehst du sofort, was du vergessen hast, und hakst nur das an. Läden werden erkannt (Pak'nSave → Essen/Supermarkt, Z → Sprit) samt Ort."],
+                 en: ["Compare bank vs. app", "On days you already logged, the import shows “bank $63.47 · app $30” — so you see right away what you forgot and only tick that. Shops are recognised (Pak'nSave → food/supermarket, Z → fuel) including the place."] }
+    ] },
     { v: "67", date: "2026-12-04", items: [
       { ic: "💼", de: ["Arbeit & Lohn", "Deine Lohnzahlungen pro Job — DCF, Prokiwi, Pieters, Terrakiwi: verdient gegen ausgegeben (deine Bilanz), Lohn pro Woche als Balken, beste Woche, Ø pro Woche. Unter Mehr → Arbeit & Lohn, im NZ-Tab und auf der Übersicht."],
                  en: ["Work & pay", "Your pay per job — DCF, Prokiwi, Pieters, Terrakiwi: earned vs. spent (your balance), pay per week as bars, best week, Ø per week. Under More → Work & pay, in the NZ tab and on the overview."] },
@@ -3154,7 +3159,8 @@
       ["🗺️", "Places from your sheet", ["Unknown places (Omarama, Lake Pukaki …) TripCash looks up online by itself. Anything still missing: More → Places, one tap on the map.", "Travel days like “Prokiwi (→ Waihi Beach → Thames)” count at the destination."]],
       ["🔥", "Map & heatmap", ["The map starts on New Zealand and shows where you spent how much — and everywhere you've been."]],
       ["💼", "Work & pay", ["Every pay slip per job: earned vs. spent (your balance), pay per week, best week, Ø per week and per hour.", "Add gross and tax (PAYE) from your payslips and TripCash estimates your tax refund per NZ tax year. Your Excel column “Einnahmen” is imported too."]],
-      ["🔜", "Coming next", ["🏦 ASB statement import (CSV)", "🖼️ Trip poster & PDF to share"]],
+      ["🏦", "ASB statement", ["Export your transactions as CSV in ASB internet banking, then More → “Import from Excel”. New days get ticked, pay goes to Work & pay, things you already logged and transfers stay out — with a bank-vs-app comparison per day."]],
+      ["🔜", "Coming next", ["🖼️ Trip poster & PDF to share"]],
       ["🔒", "Good to know", ["Everything stays on your phone — no account, no login.", "Only weather, campsites and place lookup need internet. Everything else works offline."]]
     ] : [
       ["🥝", "Was ist das?", ["Eine Neuseeland-Version von TripCash — keine neue App. Deine Ausgaben, Statistiken, Kilometer und Bons bleiben genau so; du bekommst nur einen eigenen <b>NZ-Tab</b> mit Sachen, die dir unterwegs helfen."]],
@@ -3167,7 +3173,8 @@
       ["🗺️", "Orte aus deiner Tabelle", ["Unbekannte Orte (Omarama, Lake Pukaki …) sucht die App mit Internet selbst. Was dann noch fehlt: Mehr → Orte, ein Tipp auf die Karte.", "Bei Reisetagen wie „Prokiwi (→ Waihi Beach → Thames)“ zählt das Ziel."]],
       ["🔥", "Karte & Heatmap", ["Die Karte startet auf Neuseeland und zeigt dir, wo du wie viel ausgegeben hast — und wo du überall warst."]],
       ["💼", "Arbeit & Lohn", ["Jede Lohnzahlung pro Job: verdient gegen ausgegeben (deine Bilanz), Lohn pro Woche, beste Woche, Ø pro Woche und pro Stunde.", "Trag Brutto und Steuer (PAYE) vom Payslip ein, dann schätzt TripCash deine Steuer-Rückerstattung pro NZ-Steuerjahr. Deine Excel-Spalte „Einnahmen“ wird mit importiert."]],
-      ["🔜", "Kommt als Nächstes", ["🏦 ASB-Kontoauszug einlesen (CSV)", "🖼️ Reise-Poster & PDF zum Teilen"]],
+      ["🏦", "ASB-Kontoauszug", ["Im ASB-Internet-Banking die Umsätze als CSV exportieren, dann Mehr → „Aus Excel importieren“. Neue Tage werden angehakt, Lohn landet bei Arbeit & Lohn, schon Eingetragenes und Überweisungen bleiben draußen — mit Bank-gegen-App-Vergleich pro Tag."]],
+      ["🔜", "Kommt als Nächstes", ["🖼️ Reise-Poster & PDF zum Teilen"]],
       ["🔒", "Gut zu wissen", ["Alles bleibt auf deinem Handy — kein Konto, keine Anmeldung.", "Internet brauchen nur Wetter, Campingplätze und die Ortssuche. Alles andere geht offline."]]
     ];
     var body = '<div class="nz-hero"><div><b translate="no">YourTripNZ</b><span>' + (en ? "Your New Zealand mode, explained" : "Dein Neuseeland-Modus, kurz erklärt") + '</span></div><span class="nz-fern">🌿</span></div>' +
@@ -3457,6 +3464,7 @@
         '<button class="btn ghost" data-a="close">Schließen</button>');
     }
     if (r.kind === "workbook") return renderImportWorkbook(s, d);
+    if (r.kind === "bank") return renderImportBank(s, d);
     var split = splitDuplicates(r.rows), rows = split.fresh;
     var base = d.target === "new" ? "EUR" : s.trip.baseCurrency;
     var sum = 0;
@@ -3499,8 +3507,127 @@
     window.TripCashExcel.parseFile(file, {
       baseCurrency: target === "new" ? "EUR" : s.trip.baseCurrency,
       year: parseInt((s.trip.startDate || R.todayISO()).slice(0, 4), 10)
-    }).then(function (res) { importDraft = { result: res, fileName: file.name, target: target }; render(); })
+    }).then(function (res) {
+      // Kontoauszug: Orte (Laden → Ort) brauchen die Ortsliste
+      var ready = res && res.kind === "bank" && window.TripCashMap && window.TripCashMap.loadPlaces ? window.TripCashMap.loadPlaces().catch(function () {}) : Promise.resolve();
+      return ready.then(function () { importDraft = { result: res, fileName: file.name, target: target }; render(); });
+    })
       .catch(function () { importDraft = { error: "Die Datei konnte nicht gelesen werden. Ist es eine Excel- oder CSV-Datei?", fileName: file.name, target: target }; render(); });
+  }
+
+
+  /* ----- Import: Kontoauszug (ASB & andere Banken) ----- */
+  var BANK_WORK = /(terra\s*kiwi|pro\s*kiwi|pieters|deep\s*creek|\bdcf\b|wages?|salary|payroll|\bpay\b|lohn|holiday\s*pay)/i;
+  function bankPlace(text) {
+    var M = window.TripCashMap;
+    if (!M || !M.findPlace) return "";
+    var f = null; try { f = M.findPlace(text); } catch (x) {}
+    if (!f || f.work) return "";
+    var t = " " + String(text).toLowerCase().replace(/[^a-zāēīōū ]+/g, " ") + " ";
+    if (t.indexOf(" " + f.key + " ") === -1) return "";
+    try { return M.placeName(text) || ""; } catch (x) { return ""; }
+  }
+  function bankItems(s, d) {
+    if (d.items) return d.items;
+    var r = d.result, cur = d.cur, emps = {};
+    (d.target === "new" ? [] : R.payList()).forEach(function (p) { if (p.employer && p.employer.length > 2) emps[p.employer.toLowerCase()] = p.employer; });
+    // vorhandene Ausgaben je Tag (für Abgleich)
+    var byDay = {}, used = {};
+    (d.target === "new" ? [] : s.expenses).forEach(function (e) { if (!isExpense(e)) return; (byDay[e.date] = byDay[e.date] || []).push(e); });
+    function addD(iso, n) { var dt = new Date(iso + "T12:00:00"); dt.setDate(dt.getDate() + n); return window.tcISO(dt); }
+    function inCur(e) { return e.currency === cur ? e.amount : (s.rates[cur] ? R.convertExpense(e) / s.rates[cur] : e.amount); }
+    d.items = r.rows.map(function (x, i) {
+      var text = [x.payee, x.memo, x.type].filter(Boolean).join(" "), it = { i: i, x: x, text: text };
+      if (x.dir === "in") {
+        var emp = null;
+        Object.keys(emps).forEach(function (k) { if (text.toLowerCase().indexOf(k) !== -1) emp = emps[k]; });
+        if (/inland\s*revenue|\bird\b|tax\s*refund/i.test(text)) { it.grp = "pay"; it.kind = "refund"; it.employer = "IRD"; }
+        else if (emp || BANK_WORK.test(text)) { it.grp = "pay"; it.kind = "wage"; it.employer = emp || x.payee; }
+        else { it.grp = "in"; it.kind = "other"; }
+      } else if (/^atm$|cash\s*withdrawal|\batm\b/i.test(x.type + " " + x.payee)) { it.grp = "atm"; }
+      else if (/^(tfr|transfer|d\/c|direct credit)$/i.test(x.type) || /transfer|\btfr\b|own account|to savings|credit card payment/i.test(text)) { it.grp = "tfr"; }
+      else {
+        // Tankstellen auf dem Kontoauszug: „Z TE PUKE“, „BP CONNECT …“, „GULL …“
+        var g = /^(z|bp|bp connect|gull|mobil|caltex|npd|waitomo|challenge|allied|rd petroleum)\b/i.test(x.payee || "") ? { category: "transport", sub: "Sprit" } : null;
+        if (!g && window.TripCashScan && window.TripCashScan.nzCategory) g = window.TripCashScan.nzCategory(text);
+        if (!g && /\bfee\b|charge|interest/i.test(text)) g = { category: "sonstiges", sub: "Gebühren" };
+        it.category = g ? g.category : ((window.TripCashExcel && window.TripCashExcel.guessCategory(text)) || "sonstiges");
+        it.sub = g ? g.sub || "" : "";
+        it.place = bankPlace(x.payee || text);
+        // gleicher Betrag 0–4 Tage vorher (Bank bucht oft später) = schon eingetragen
+        var match = null;
+        for (var k = 0; k <= 4 && !match; k++) (byDay[addD(x.date, -k)] || []).forEach(function (e) { if (!match && !used[e.id] && Math.abs(inCur(e) - x.amount) < 0.015) match = e; });
+        if (match) { used[match.id] = true; it.grp = "dup"; it.match = match; }
+        else if (byDay[x.date] || byDay[addD(x.date, -1)]) { it.grp = "day"; }
+        else it.grp = "new";
+      }
+      return it;
+    });
+    // Abgleich je Tag: Bank-Summe vs. App-Summe
+    var bankDay = {};
+    d.items.forEach(function (it) { if (it.grp === "day" || it.grp === "dup") bankDay[it.x.date] = (bankDay[it.x.date] || 0) + it.x.amount; });
+    d.dayDiff = {};
+    Object.keys(bankDay).forEach(function (dt) { var app = 0; (byDay[dt] || []).forEach(function (e) { app += inCur(e); }); d.dayDiff[dt] = { bank: bankDay[dt], app: app }; });
+    d.bsel = {};
+    d.items.forEach(function (it) { d.bsel[it.i] = it.grp === "new" || it.grp === "pay"; });
+    return d.items;
+  }
+  function renderImportBank(s, d) {
+    var en = isEn(), r = d.result;
+    if (!d.cur) d.cur = r.currency || s.trip.baseCurrency;
+    var items = bankItems(s, d);
+    var GR = [
+      ["new", en ? "New — days you haven't logged" : "Neu — Tage ohne Einträge", en ? "Probably forgotten. Ticked." : "Wahrscheinlich vergessen. Angehakt."],
+      ["pay", en ? "Pay & tax back → Work & pay" : "Lohn & Steuer zurück → Arbeit & Lohn", ""],
+      ["day", en ? "On days you already logged" : "An Tagen, die du schon erfasst hast", en ? "Not ticked — your daily totals may already include them. Compare bank vs. app and tick what's missing." : "Nicht angehakt — deine Tagessummen enthalten sie vielleicht schon. Bank und App vergleichen und Fehlendes antippen."],
+      ["dup", en ? "Already in the app (same amount)" : "Schon in der App (gleicher Betrag)", ""],
+      ["atm", en ? "Cash withdrawals" : "Bargeld abgehoben", en ? "Tick to track them as cash in your wallet." : "Antippen, um sie als Bargeld im Geldbeutel zu führen."],
+      ["tfr", en ? "Transfers" : "Überweisungen", en ? "Usually between your own accounts — not an expense." : "Meist zwischen deinen eigenen Konten — keine Ausgabe."],
+      ["in", en ? "Other money in" : "Sonstige Eingänge", ""]
+    ];
+    var nSel = items.filter(function (it) { return d.bsel[it.i]; }).length;
+    var body = '<div class="imp-sum"><b>' + (r.bank ? r.bank + (en ? " statement" : "-Kontoauszug") : (en ? "Bank statement" : "Kontoauszug")) + " · " + items.length + (en ? " transactions" : " Buchungen") + "</b>" +
+      '<div class="hint">' + dDE(r.from, true) + " – " + dDE(r.to, true) + "</div></div>";
+    GR.forEach(function (g) {
+      var list = items.filter(function (it) { return it.grp === g[0]; });
+      if (!list.length) return;
+      var allOn = list.every(function (it) { return d.bsel[it.i]; });
+      var lastDay = "";
+      body += '<div class="field" translate="no"><div class="sec-head"><span class="lbl">' + esc(g[1]) + " (" + list.length + ')</span><button class="sec-link" data-a="bank-grp" data-v="' + g[0] + '">' + (allOn ? (en ? "None" : "Keine") : (en ? "All" : "Alle")) + "</button></div>" +
+        (g[2] ? '<p class="hint" style="margin:0 2px 8px">' + esc(g[2]) + "</p>" : "") + '<div class="group">' + list.map(function (it) {
+          var x = it.x, on = !!d.bsel[it.i], sub = [dDE(x.date, true)];
+          var head = "";
+          if (g[0] === "day" && x.date !== lastDay && d.dayDiff[x.date]) { var dd = d.dayDiff[x.date]; head = '<div class="bank-day">' + dDE(x.date, true) + " · " + (en ? "bank " : "Bank ") + money(dd.bank, d.cur) + " · " + (en ? "app " : "App ") + money(dd.app, d.cur) + "</div>"; }
+          lastDay = x.date;
+          if (it.category) sub.push(esc(tr(R.catFor(it.category).label) + (it.sub ? " · " + tr(it.sub) : "")));
+          if (it.place) sub.push(esc(it.place));
+          if (x.memo && x.memo !== x.payee) sub.push(esc(x.memo));
+          if (it.match) sub.push("= " + esc(it.match.note || tr(R.catFor(it.match.category).label)) + " " + dDE(it.match.date, true));
+          var ic = it.category ? R.catFor(it.category).emoji : g[0] === "pay" ? "💼" : g[0] === "atm" ? "💵" : g[0] === "tfr" ? "🔁" : "↩️";
+          return head + '<button class="item imp-block" data-a="bank-row" data-v="' + it.i + '" role="checkbox" aria-checked="' + on + '"><span class="ic' + (on ? " sig" : "") + '">' + (on ? icon("check", 18) : ic) + '</span><span class="grow">' + esc(x.payee || x.memo || x.type || "?") +
+            "<small>" + sub.join(" · ") + '</small></span><span class="val' + (x.dir === "in" ? " bank-in" : "") + '">' + (x.dir === "in" ? "+" : "") + money(x.amount, d.cur) + "</span></button>";
+        }).join("") + "</div></div>";
+    });
+    body += '<p class="hint" style="margin-bottom:14px">' + (en ? "Card payments are added as card (not cash), with category and place where TripCash recognises the shop. You can change anything afterwards in the list."
+      : "Kartenzahlungen kommen als Karte (nicht bar) rein, mit Kategorie und Ort, wenn TripCash den Laden erkennt. Alles lässt sich danach in der Liste ändern.") + "</p>" +
+      (nSel ? '<button class="btn" data-a="import-go">' + icon("check", 20) + " " + nSel + (en ? " import" : " übernehmen") + "</button>" : '<button class="btn ghost" data-a="close">' + (en ? "Nothing selected — close" : "Nichts ausgewählt — schließen") + "</button>");
+    return sheet(en ? "Bank import" : "Kontoauszug-Import", body, { full: true });
+  }
+  function runImportBank() {
+    var d = importDraft, s = R.getState(), en = isEn();
+    if (d.target === "new") { R.createTrip((d.result.bank || (en ? "Bank" : "Konto")) + " " + (d.result.from || "").slice(0, 7)); s = R.getState(); }
+    var items = bankItems(s, d).filter(function (it) { return d.bsel[it.i]; });
+    var exps = [], pays = [], cash = 0;
+    items.forEach(function (it) {
+      var x = it.x;
+      if (it.grp === "pay" || it.grp === "in") pays.push({ date: x.date, from: "", to: "", employer: it.employer || (it.grp === "in" ? "" : x.payee), amount: x.amount, currency: d.cur, kind: it.kind || "other", note: x.payee && it.grp === "in" ? x.payee : (x.memo || "") });
+      else if (it.grp === "atm") { R.addWithdrawal({ amount: x.amount, currency: d.cur, date: x.date, note: x.payee || "ATM" }); cash++; }
+      else exps.push({ date: x.date, amount: x.amount, currency: d.cur, category: it.category || "sonstiges", sub: it.sub || "", note: (x.payee || x.memo || "").slice(0, 80), place: it.place || "" });
+    });
+    var added = exps.length ? R.importExpenses(exps).added : 0, pAdded = pays.length ? R.importPay(pays) : 0;
+    importDraft = null; ui.sheet = null; ui.view = "trip"; ui.tab = "overview";
+    showToast(en ? added + " expenses · " + pAdded + " payments" + (cash ? " · " + cash + " cash" : "") + " imported" : added + " Ausgaben · " + pAdded + " Zahlungen" + (cash ? " · " + cash + "× Bargeld" : "") + " übernommen");
+    render();
   }
 
   /* ----- Import: Reise-Excel mit Tageszeilen, Zusatztabellen, mehreren Ländern ----- */
@@ -3697,6 +3824,7 @@
   function runImport() {
     if (!importDraft || !importDraft.result) return;
     if (importDraft.result.kind === "workbook") { runImportWorkbook(); return; }
+    if (importDraft.result.kind === "bank") { runImportBank(); return; }
     var rows = splitDuplicates(importDraft.result.rows).fresh;
     if (importDraft.target === "new") {
       var nm = document.getElementById("imp-name");
@@ -4108,6 +4236,8 @@
           .catch(function () { showToast("Export fehlgeschlagen — bitte nochmal"); render(); });
         return;
       case "import-go": runImport(); return;
+      case "bank-row": if (importDraft) { var bi = +el.getAttribute("data-v"); importDraft.bsel[bi] = !importDraft.bsel[bi]; render(); } return;
+      case "bank-grp": if (importDraft && importDraft.items) { var gk = el.getAttribute("data-v"), gl = importDraft.items.filter(function (it) { return it.grp === gk; }), allOn = gl.every(function (it) { return importDraft.bsel[it.i]; }); gl.forEach(function (it) { importDraft.bsel[it.i] = !allOn; }); render(); } return;
       case "imp-cur": if (importDraft) { importDraft.cur = el.getAttribute("data-v"); importDraft.curTouched = true; render(); } return;
       case "imp-dup": if (importDraft) { var dk = el.getAttribute("data-v"); importDraft.dupSkip = importDraft.dupSkip || {}; importDraft.dupSkip[dk] = !importDraft.dupSkip[dk]; render(); } return;
       case "imp-block":
