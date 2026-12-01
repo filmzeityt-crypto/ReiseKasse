@@ -2,20 +2,18 @@
   "_hinweis": "Nachrichten für die Glocke in TripCash. Neueste oben. id nie ändern (sonst erscheint sie als neu). until = ab diesem Tag nicht mehr zeigen (optional). link nur https.",
   "items": [
     {
-      "id": "2026-12-01-umfrage",
+      "id": "2026-12-01-umfrage-app",
       "date": "2026-12-01",
       "ic": "📝",
-      "link": "https://claude.ai/artifact/W4XfSsmbA7GvX9S6Ek1Npp",
       "de": {
         "title": "Kurze Umfrage: Wie hilft dir TripCash?",
-        "text": "3 Minuten, alles freiwillig. Deine Antworten entscheiden, was als Nächstes verbessert wird. Ohne Login einfach ausfüllen und am Ende „Antworten kopieren“ per WhatsApp schicken.",
-        "link": "Zur Umfrage"
+        "text": "3 Minuten, alles freiwillig, ohne Anmeldung. Antippen, ausfüllen und per WhatsApp schicken."
       },
       "en": {
         "title": "Quick survey: how does TripCash help you?",
-        "text": "3 minutes, all optional (the survey is in German). Your answers decide what gets improved next. Without a login, just fill it in and send “Antworten kopieren” via WhatsApp.",
-        "link": "Open survey"
-      }
+        "text": "3 minutes, all optional, no login. Tap, fill it in and send it via WhatsApp."
+      },
+      "action": "survey"
     },
     {
       "id": "2026-12-01-tipp-aufteilen",
