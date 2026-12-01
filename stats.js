@@ -299,6 +299,22 @@
         '<p class="hint" style="margin-top:6px"><b>Woche antippen</b> für Details.</p>');
     }
 
+    // ---- Kilometer (Extra)
+    if (k.kmOn && k.kmOn()) {
+      var km = k.kmStats(s);
+      if (km.list.length > 1) {
+        var kmMo = {};
+        km.days.forEach(function (d) { var m = d.date.slice(0, 7); kmMo[m] = (kmMo[m] || 0) + d.km; });
+        var kmKeys = Object.keys(kmMo).sort();
+        html += section("Kilometer", '<div class="kpis">' +
+          '<div class="kpi"><span>Gefahren</span><b>' + k.kmFmt(km.total) + "</b><small>" + (k.isEn() ? "since " : "seit ") + k.dDE(km.first.date, true) + "</small></div>" +
+          '<div class="kpi"><span>Ø pro Tag</span><b>' + k.kmFmt(km.perDay) + "</b><small>" + km.list.length + (k.isEn() ? " readings" : " Stände") + "</small></div>" +
+          '<div class="kpi"><span>Sprit pro km</span><b>' + (km.costKm ? k.money(km.costKm) : "—") + "</b><small>" + (km.costKm ? k.money(km.costKm * 100) + " / 100 km" : "Tanken als Sprit eintragen") + "</small></div></div>" +
+          (kmKeys.length > 1 ? '<div style="margin-top:10px">' + hbars(kmKeys.map(function (x) { return { id: x, label: k.monthName(x), v: kmMo[x] }; }), function () { return "var(--signal)"; }, function (i) { return k.kmFmt(i.v); }) + "</div>" : "") +
+          '<button class="table-toggle" data-a="km">Kilometer öffnen ›</button>');
+      }
+    }
+
     // ---- Wochentage (Durchschnitt je Wochentag, Mo zuerst)
     var wdSum = [0, 0, 0, 0, 0, 0, 0], wdCnt = [0, 0, 0, 0, 0, 0, 0];
     days.forEach(function (x) { var w = k.weekday(x.date); wdSum[w] += x.v; wdCnt[w]++; });

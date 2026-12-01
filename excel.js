@@ -758,6 +758,20 @@
         if (pre.length) wb.SheetNames.splice(1, 0, wb.SheetNames.splice(wb.SheetNames.indexOf(en ? "Special purchases" : "Besondere Anschaffungen"), 1)[0]);
       }
 
+      // Kilometerstand (Extra): Datum, Stand, gefahren seit letztem Stand
+      var odo = R.odoList ? R.odoList() : [];
+      if (odo.length) {
+        var en2 = window.TripCashI18n && window.TripCashI18n.lang() === "en";
+        var kAoa = [[str(en2 ? "Date" : "Datum"), str(en2 ? "Odometer (km)" : "Kilometerstand"), str(en2 ? "Driven (km)" : "Gefahren (km)"), str(en2 ? "Note" : "Notiz")]];
+        odo.forEach(function (o, i) {
+          var r = kAoa.length + 1;
+          kAoa.push([dateCell(o.date), { t: "n", v: o.km, z: "#,##0" }, i ? { t: "n", f: "B" + r + "-B" + (r - 1), v: o.km - odo[i - 1].km, z: "#,##0" } : null, str(o.note || "")]);
+        });
+        kAoa.push([]);
+        kAoa.push([str(en2 ? "Total" : "Summe"), null, { t: "n", f: "B" + (odo.length + 1) + "-B2", v: odo[odo.length - 1].km - odo[0].km, z: "#,##0" }]);
+        X.utils.book_append_sheet(wb, sheetFrom(X, kAoa, [12, 16, 14, 30]), en2 ? "Kilometres" : "Kilometer");
+      }
+
       // Blatt 2: Kategorien
       var d = R.computeDerived("all", true);
       var catAoa = [[str(tr("Kategorie")), str(tr("Betrag in " + base)), str(tr("Anteil"))]];

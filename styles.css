@@ -796,3 +796,21 @@ button.nt { cursor: pointer; }
 .pd-chart.dense .pd-day small { font-size: 8.5px; }
 .pd-day.future { opacity: .35; }
 .pd-day:active .pd-bar, .pd-day:focus-visible .pd-bar { outline: 2px solid var(--signal); outline-offset: 1px; }
+
+/* Kilometer */
+.km-card .inst-ic { color: var(--ink); }
+.km-input { display: flex; align-items: baseline; gap: 8px; border-bottom: 2px solid var(--signal); padding: 2px 4px; }
+.km-input input { flex: 1; min-width: 0; border: none; background: none; color: var(--ink); font: 800 38px var(--f-display); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; outline: none; padding: 4px 0; }
+.km-input span { color: var(--muted); font-weight: 700; }
+.km-form { background: var(--card); border-radius: 16px; padding: 14px; margin-bottom: 14px; }
+.km-form .lbl { display: block; color: var(--muted); font-size: 13px; font-weight: 600; margin-bottom: 2px; }
+.km-kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 4px; }
+.km-kpis div { background: var(--card); border-radius: 14px; padding: 10px 12px; }
+.km-kpis span { display: block; color: var(--muted); font-size: 12.5px; }
+.km-kpis b { display: block; font-family: var(--f-display); font-size: 20px; font-variant-numeric: tabular-nums; }
+.km-kpis small { color: var(--muted); font-size: 12px; }
+.km-chart .pd-bar i { background: var(--signal); }
+.km-chart .pd-bar.est i { background: repeating-linear-gradient(135deg, var(--signal) 0 3px, color-mix(in srgb, var(--signal) 35%, transparent) 3px 6px); }
+.km-row { display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; }
+.km-row small { color: var(--muted); font-size: 12px; }
+.km-row small.bad { color: var(--bad); }
