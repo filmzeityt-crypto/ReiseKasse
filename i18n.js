@@ -282,6 +282,7 @@
     "Umrechner": "Converter",
     "Gefahren": "Driven",
     "Sprit pro km": "Fuel per km",
+    "Sprit pro 100 km": "Fuel per 100 km",
     "Tanken als Sprit eintragen": "Log fuel as Fuel",
     "Kilometer öffnen ›": "Open kilometres ›",
     "Ohne Vorab-Kosten.": "Without prepaid costs.",

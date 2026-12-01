@@ -8,7 +8,7 @@
   "use strict";
   var R = window.Reisekasse;
   var appEl = document.getElementById("app");
-  var APP_VERSION = "57";
+  var APP_VERSION = "59";
 
   var ui = {
     view: "home",        // "home" | "trip"
@@ -1646,6 +1646,149 @@
     S(21.0975, "👟", "Halbmarathons", "half marathons"),
     S(226, "🏊", "Ironman-Triathlons", "Ironman triathlons"),
     S(246, "🏛️", "Spartathlons (Athen–Sparta)", "Spartathlons (Athens–Sparta)"),
+    // ---- Weitere Berge & Bauwerke (gestapelt)
+    S(4.478, "🏔️", "Matterhörner übereinander", "Matterhorns stacked up"),
+    S(8.611, "🧗", "K2s übereinander", "K2s stacked up"),
+    S(6.961, "🦙", "Aconcaguas übereinander", "Aconcaguas stacked up"),
+    S(6.190, "🐻", "Denalis übereinander", "Denalis stacked up"),
+    S(3.776, "🗾", "Fujis übereinander", "Mount Fujis stacked up"),
+    S(3.798, "🇦🇹", "Großglockner übereinander", "Grossglockners stacked up"),
+    S(1.141, "🧙", "Brocken übereinander", "Brockens (Harz) stacked up"),
+    S(1.345, "🏴", "Ben Nevis übereinander", "Ben Nevises stacked up"),
+    S(2.228, "🦘", "Mount Kosciuszkos übereinander", "Mount Kosciuszkos stacked up"),
+    S(2.518, "🌋", "Taranakis übereinander", "Mount Taranakis stacked up"),
+    S(2.797, "🌋", "Ruapehus übereinander", "Mount Ruapehus stacked up"),
+    S(2.291, "🗻", "Ngauruhoes (Schicksalsberg) übereinander", "Ngauruhoes (Mount Doom) stacked up"),
+    S(1.281, "🌋", "Vesuve übereinander", "Vesuviuses stacked up"),
+    S(1.085, "🦓", "Tafelberge übereinander", "Table Mountains stacked up"),
+    S(12.262, "🕳️", "Kola-Bohrlöcher (tiefstes Loch der Welt) übereinander", "Kola boreholes (deepest hole on Earth) stacked up"),
+    S(0.443, "🏢", "Empire State Buildings übereinander", "Empire State Buildings stacked up"),
+    S(0.632, "🏙️", "Shanghai Towers übereinander", "Shanghai Towers stacked up"),
+    S(0.634, "🗼", "Tokyo Skytrees übereinander", "Tokyo Skytrees stacked up"),
+    S(0.553, "🍁", "CN Towers übereinander", "CN Towers stacked up"),
+    S(0.508, "🏯", "Taipei 101s übereinander", "Taipei 101s stacked up"),
+    S(0.541, "🗽", "One World Trade Center übereinander", "One World Trade Centers stacked up"),
+    S(0.452, "🏙️", "Petronas Towers übereinander", "Petronas Towers stacked up"),
+    S(0.184, "🛸", "Space Needles übereinander", "Space Needles stacked up"),
+    S(0.096, "🕰️", "Big Bens übereinander", "Big Bens stacked up"),
+    S(0.093, "🗽", "Freiheitsstatuen (mit Sockel) übereinander", "Statues of Liberty (with pedestal) stacked up"),
+    S(0.056, "🍕", "schiefe Türme von Pisa übereinander", "Leaning Towers of Pisa stacked up"),
+    S(0.139, "🏜️", "Cheops-Pyramiden übereinander", "Great Pyramids of Giza stacked up"),
+    S(0.1615, "⛪", "Ulmer Münster übereinander", "Ulm Minsters stacked up"),
+    S(0.110, "🎼", "Elbphilharmonien übereinander", "Elbphilharmonies stacked up"),
+    S(0.259, "🏦", "Commerzbank-Towers übereinander", "Commerzbank Towers stacked up"),
+    S(0.065, "🎭", "Sydney Opera Houses übereinander", "Sydney Opera Houses stacked up"),
+    // ---- Brücken, Tunnel, Rennstrecken (hintereinander / Runden)
+    S(3.911, "🌉", "Akashi-Kaikyō-Brücken hintereinander", "Akashi Kaikyō Bridges end to end"),
+    S(1.834, "🌉", "Brooklyn Bridges hintereinander", "Brooklyn Bridges end to end"),
+    S(0.244, "🇬🇧", "Tower Bridges hintereinander", "Tower Bridges end to end"),
+    S(3.618, "⚓", "Köhlbrandbrücken hintereinander", "Köhlbrand Bridges end to end"),
+    S(2.46, "🌫️", "Viaducs de Millau hintereinander", "Millau Viaducts end to end"),
+    S(2.831, "🌉", "Rügenbrücken hintereinander", "Rügen Bridges end to end"),
+    S(1.149, "🦘", "Sydney Harbour Bridges hintereinander", "Sydney Harbour Bridges end to end"),
+    S(53.85, "🚅", "Fahrten durch den Seikan-Tunnel", "trips through the Seikan Tunnel"),
+    S(24.5, "🇳🇴", "Fahrten durch den Lærdalstunnel", "trips through the Lærdal Tunnel"),
+    S(34.6, "🚇", "Fahrten durch den Lötschberg-Basistunnel", "trips through the Lötschberg Base Tunnel"),
+    S(1.27, "🏔️", "Fahrten durch den Homer Tunnel (Milford Road)", "trips through the Homer Tunnel (Milford Road)"),
+    S(8.85, "🚂", "Fahrten durch den Kaimai-Tunnel", "trips through the Kaimai Tunnel"),
+    S(3.337, "🏎️", "Formel-1-Runden in Monaco", "Formula 1 laps of Monaco"),
+    S(20.832, "🏁", "Runden auf der Nürburgring-Nordschleife", "laps of the Nürburgring Nordschleife"),
+    S(13.626, "🏎️", "Runden in Le Mans", "laps of Le Mans"),
+    S(804.7, "🏁", "Indy-500-Rennen", "Indy 500 races"),
+    S(0.4, "🏟️", "Stadionrunden (400 m)", "stadium laps (400 m)"),
+    S(0.1, "🥇", "100-Meter-Läufe", "100-metre sprints"),
+    S(0.05, "🏊", "Bahnen im 50-m-Becken", "lengths of a 50 m pool"),
+    S(51.5, "🏅", "olympische Triathlons", "Olympic triathlons"),
+    S(90, "⛷️", "Wasaläufe", "Vasaloppets"),
+    S(89, "🇿🇦", "Comrades-Marathons (ca.)", "Comrades Marathons (approx.)"),
+    S(171, "🏔️", "Ultra-Trails du Mont-Blanc (ca.)", "Ultra-Trails du Mont-Blanc (approx.)"),
+    S(3400, "🇮🇹", "Giros d'Italia (ca.)", "Giros d'Italia (approx.)"),
+    // ---- Flüsse & Wege
+    F(4350, "🛶", "den Mekong entlang (ca.)", "along the Mekong (approx.)", "des Mekong", "the Mekong"),
+    F(6300, "🐼", "den Jangtse entlang (ca.)", "along the Yangtze (approx.)", "des Jangtse", "the Yangtze"),
+    F(3766, "🎺", "den Mississippi entlang (ca.)", "along the Mississippi (approx.)", "des Mississippi", "the Mississippi"),
+    F(3530, "🪆", "die Wolga entlang", "along the Volga", "der Wolga", "the Volga"),
+    F(2525, "🙏", "den Ganges entlang", "along the Ganges", "des Ganges", "the Ganges"),
+    F(527, "🍎", "den Main entlang", "along the Main", "des Mains", "the Main"),
+    F(544, "🍇", "die Mosel entlang", "along the Moselle", "der Mosel", "the Moselle"),
+    F(452, "🐀", "die Weser entlang", "along the Weser", "der Weser", "the Weser"),
+    F(362, "🏰", "den Neckar entlang", "along the Neckar", "des Neckars", "the Neckar"),
+    F(400, "🐻", "die Spree entlang (ca.)", "along the Spree (approx.)", "der Spree", "the Spree"),
+    F(338, "💧", "den Clutha River entlang", "along the Clutha River", "des Clutha River", "the Clutha River"),
+    F(290, "🛶", "den Whanganui River entlang", "along the Whanganui River", "des Whanganui River", "the Whanganui River"),
+    F(440, "🦌", "den Kungsleden (ca.)", "the Kungsleden (approx.)", "des Kungsleden", "the Kungsleden"),
+    F(154, "🏴", "den West Highland Way", "the West Highland Way", "des West Highland Way", "the West Highland Way"),
+    F(170, "🌲", "den Rennsteig (ca.)", "the Rennsteig (approx.)", "des Rennsteigs", "the Rennsteig"),
+    F(78.4, "🥝", "den Heaphy Track", "the Heaphy Track", "des Heaphy Tracks", "the Heaphy Track"),
+    F(32, "🐧", "den Rakiura Track", "the Rakiura Track", "des Rakiura Tracks", "the Rakiura Track"),
+    F(145, "🛶", "die Whanganui Journey (Kanu)", "the Whanganui Journey (canoe)", "der Whanganui Journey", "the Whanganui Journey"),
+    F(46, "🌊", "den Lake Waikaremoana Track", "the Lake Waikaremoana Track", "des Lake Waikaremoana Tracks", "the Lake Waikaremoana Track"),
+    F(55, "🌴", "den Paparoa Track", "the Paparoa Track", "des Paparoa Tracks", "the Paparoa Track"),
+    F(61, "🦭", "den Hump Ridge Track", "the Hump Ridge Track", "des Hump Ridge Tracks", "the Hump Ridge Track"),
+    // ---- Traumstraßen & Züge
+    F(243, "🏄", "die Great Ocean Road", "the Great Ocean Road", "der Great Ocean Road", "the Great Ocean Road"),
+    F(8.3, "🌊", "die Atlantikstraße in Norwegen", "Norway's Atlantic Road", "der Atlantikstraße", "the Atlantic Road"),
+    F(460, "🏰", "die Romantische Straße (ca.)", "the Romantic Road (approx.)", "der Romantischen Straße", "the Romantic Road"),
+    F(450, "🏔️", "die Deutsche Alpenstraße (ca.)", "the German Alpine Road (approx.)", "der Deutschen Alpenstraße", "the German Alpine Road"),
+    F(1322, "🇮🇸", "die Ringstraße um Island", "Iceland's Ring Road", "der Ringstraße um Island", "Iceland's Ring Road"),
+    F(1300, "🏔️", "den Karakorum Highway (ca.)", "the Karakoram Highway (approx.)", "des Karakorum Highways", "the Karakoram Highway"),
+    F(182, "🌴", "den Overseas Highway nach Key West", "the Overseas Highway to Key West", "des Overseas Highways", "the Overseas Highway"),
+    F(1055, "🌅", "den Pacific Coast Highway (ca.)", "the Pacific Coast Highway (approx.)", "des Pacific Coast Highways", "the Pacific Coast Highway"),
+    F(2834, "🏜️", "den Stuart Highway durchs Outback", "the Stuart Highway through the Outback", "des Stuart Highways", "the Stuart Highway"),
+    F(2232, "🐻", "den Alaska Highway (ca.)", "the Alaska Highway (approx.)", "des Alaska Highways", "the Alaska Highway"),
+    F(291, "🚞", "mit dem Glacier Express", "on the Glacier Express", "des Glacier Express", "the Glacier Express"),
+    F(122, "🚃", "mit dem Bernina Express", "on the Bernina Express", "des Bernina Express", "the Bernina Express"),
+    F(515, "🚄", "mit dem Shinkansen Tokio–Osaka", "on the Shinkansen Tokyo–Osaka", "der Shinkansen-Strecke Tokio–Osaka", "the Tokyo–Osaka Shinkansen"),
+    F(492, "🚆", "mit dem Eurostar London–Paris (ca.)", "on the Eurostar London–Paris (approx.)", "der Eurostar-Strecke", "the Eurostar line"),
+    // ---- Städte (Straße bzw. Luftlinie, ca.)
+    F(585, "🍺", "München–Berlin (Autobahn, ca.)", "Munich–Berlin by motorway (approx.)", "der Strecke München–Berlin", "Munich–Berlin"),
+    F(575, "⛪", "Köln–Berlin (Autobahn, ca.)", "Cologne–Berlin by motorway (approx.)", "der Strecke Köln–Berlin", "Cologne–Berlin"),
+    F(290, "⚓", "Hamburg–Berlin (Autobahn, ca.)", "Hamburg–Berlin by motorway (approx.)", "der Strecke Hamburg–Berlin", "Hamburg–Berlin"),
+    F(395, "💶", "Frankfurt–München (Autobahn, ca.)", "Frankfurt–Munich by motorway (approx.)", "der Strecke Frankfurt–München", "Frankfurt–Munich"),
+    F(110, "🎻", "Dresden–Leipzig (Autobahn, ca.)", "Dresden–Leipzig by motorway (approx.)", "der Strecke Dresden–Leipzig", "Dresden–Leipzig"),
+    F(230, "🚙", "Stuttgart–München (Autobahn, ca.)", "Stuttgart–Munich by motorway (approx.)", "der Strecke Stuttgart–München", "Stuttgart–Munich"),
+    F(6385, "🗽", "Berlin–New York (Luftlinie, ca.)", "Berlin–New York as the crow flies (approx.)", "der Luftlinie Berlin–New York", "Berlin–New York"),
+    F(10260, "🦁", "Frankfurt–Singapur (Luftlinie, ca.)", "Frankfurt–Singapore as the crow flies (approx.)", "der Luftlinie Frankfurt–Singapur", "Frankfurt–Singapore"),
+    F(10480, "🎬", "Auckland–Los Angeles (Luftlinie, ca.)", "Auckland–Los Angeles as the crow flies (approx.)", "der Luftlinie Auckland–Los Angeles", "Auckland–LA"),
+    F(5570, "☕", "London–New York (Luftlinie, ca.)", "London–New York as the crow flies (approx.)", "der Luftlinie London–New York", "London–New York"),
+    F(3290, "🏖️", "Sydney–Perth (Luftlinie, ca.)", "Sydney–Perth as the crow flies (approx.)", "der Luftlinie Sydney–Perth", "Sydney–Perth"),
+    F(760, "🛩️", "Auckland–Christchurch (Luftlinie, ca.)", "Auckland–Christchurch as the crow flies (approx.)", "der Luftlinie Auckland–Christchurch", "Auckland–Christchurch"),
+    F(230, "♨️", "Auckland–Rotorua (Straße, ca.)", "Auckland–Rotorua by road (approx.)", "der Strecke Auckland–Rotorua", "Auckland–Rotorua"),
+    F(320, "🍷", "Wellington–Napier (Straße, ca.)", "Wellington–Napier by road (approx.)", "der Strecke Wellington–Napier", "Wellington–Napier"),
+    F(170, "🚐", "Queenstown–Te Anau (Straße, ca.)", "Queenstown–Te Anau by road (approx.)", "der Strecke Queenstown–Te Anau", "Queenstown–Te Anau"),
+    F(180, "🐋", "Christchurch–Kaikōura (Straße, ca.)", "Christchurch–Kaikōura by road (approx.)", "der Strecke Christchurch–Kaikōura", "Christchurch–Kaikōura"),
+    F(110, "🍺", "Picton–Nelson (Straße, ca.)", "Picton–Nelson by road (approx.)", "der Strecke Picton–Nelson", "Picton–Nelson"),
+    F(285, "🧊", "Franz Josef–Wanaka (Straße, ca.)", "Franz Josef–Wanaka by road (approx.)", "der Strecke Franz Josef–Wanaka", "Franz Josef–Wanaka"),
+    F(100000, "🩸", "alle Blutgefäße eines Menschen hintereinander (ca.)", "all blood vessels of one human end to end (approx.)", "aller Blutgefäße eines Menschen", "all of a human's blood vessels"),
+    P(4500000000, "🔵", "der Strecke zum Neptun (ca.)", "of the way to Neptune (approx.)"),
+    P(5900000000, "🧊", "der Strecke zum Pluto (ca.)", "of the way to Pluto (approx.)"),
+    P(628000000, "🟤", "der Strecke zum Jupiter (bei größter Annäherung, ca.)", "of the way to Jupiter (at its closest, approx.)"),
+    P(4879 * Math.PI, "☿️", "einer Merkur-Umrundung", "of a lap around Mercury"),
+    // ---- Weitere Geschwindigkeiten
+    V(0.24, "🦥", "Ein Faultier (ca. 0,24 km/h) bräuchte", "A sloth (approx. 0.24 km/h) would need"),
+    V(0.3, "🐢", "Eine Riesenschildkröte (ca. 0,3 km/h) bräuchte", "A giant tortoise (approx. 0.3 km/h) would need"),
+    V(37.6, "⚡", "Usain Bolt (Ø 37,6 km/h bei seinem 100-m-Weltrekord) bräuchte", "Usain Bolt (avg 37.6 km/h in his 100 m record) would need"),
+    V(50, "🐎", "Ein Pferd im Galopp (ca. 50 km/h) bräuchte", "A galloping horse (approx. 50 km/h) would need"),
+    V(70, "🦤", "Ein Strauß (ca. 70 km/h) bräuchte", "An ostrich (approx. 70 km/h) would need"),
+    V(320, "🦅", "Ein Wanderfalke im Sturzflug (ca. 320 km/h) bräuchte", "A diving peregrine falcon (approx. 320 km/h) would need"),
+    V(25, "🐝", "Eine Biene (ca. 25 km/h) bräuchte", "A bee (approx. 25 km/h) would need"),
+    V(10, "🐧", "Ein schwimmender Pinguin (ca. 10 km/h) bräuchte", "A swimming penguin (approx. 10 km/h) would need"),
+    V(55, "🦘", "Ein Känguru (ca. 55 km/h) bräuchte", "A kangaroo (approx. 55 km/h) would need"),
+    V(65, "🐕", "Ein Windhund (ca. 65 km/h) bräuchte", "A greyhound (approx. 65 km/h) would need"),
+    V(25, "🐘", "Ein Elefant (ca. 25 km/h) bräuchte", "An elephant (approx. 25 km/h) would need"),
+    V(320, "🚄", "Ein Shinkansen (320 km/h) bräuchte", "A Shinkansen (320 km/h) would need"),
+    V(300, "🚅", "Ein ICE (300 km/h) bräuchte", "An ICE train (300 km/h) would need"),
+    V(900, "✈️", "Ein Verkehrsflugzeug (ca. 900 km/h) bräuchte", "An airliner (approx. 900 km/h) would need"),
+    V(37, "⛴️", "Die Interislander-Fähre (ca. 20 Knoten) bräuchte", "The Interislander ferry (approx. 20 knots) would need"),
+    V(20, "🛴", "Ein E-Scooter (20 km/h) bräuchte", "An e-scooter (20 km/h) would need"),
+    V(61000, "🛰️", "Die Raumsonde Voyager 1 (ca. 61.000 km/h) bräuchte", "Voyager 1 (approx. 61,000 km/h) would need"),
+    V(690000, "☀️", "Die Parker Solar Probe (Rekord, ca. 690.000 km/h) bräuchte", "The Parker Solar Probe (record, approx. 690,000 km/h) would need"),
+    V(107000, "🌍", "Die Erde auf ihrer Bahn um die Sonne (ca. 107.000 km/h) bräuchte", "The Earth orbiting the Sun (approx. 107,000 km/h) would need"),
+    V(1670, "🔄", "Die Erddrehung am Äquator (ca. 1.670 km/h) bräuchte", "The Earth's spin at the equator (approx. 1,670 km/h) would need"),
+    V(5400, "🐳", "Schall unter Wasser (ca. 5.400 km/h) bräuchte", "Sound under water (approx. 5,400 km/h) would need"),
+    V(0.000000004, "💅", "Deine Fingernägel (ca. 3,5 cm pro Jahr) bräuchten", "Your fingernails (approx. 3.5 cm a year) would need"),
+    V(0.0000000029, "🌊", "Der Atlantik, der sich ca. 2,5 cm pro Jahr verbreitert, bräuchte", "The Atlantic, widening about 2.5 cm a year, would need"),
+    V(0.0000417, "🎋", "Bambus (wächst bis zu ca. 1 m am Tag) bräuchte", "Bamboo (grows up to about 1 m a day) would need"),
     // Geschwindigkeiten: "… bräuchte dafür …"
     V(5, "🚶", "Zu Fuß (5 km/h, ohne Pause) bräuchtest du", "On foot (5 km/h, non-stop) you'd need"),
     V(20, "🚲", "Mit dem Fahrrad (20 km/h) bräuchtest du", "By bike (20 km/h) you'd need"),
@@ -1672,29 +1815,16 @@
     if (years < 1e9) return n(years / 1e6, 1) + (en ? " million years" : " Millionen Jahre");
     return n(years / 1e9, 1) + (en ? " billion years" : " Milliarden Jahre");
   }
-  function kmFact(total, seed) {
+  function kmFits(f, total) {
+    if (!(total > 0)) return false;
+    if (f.kmh) return total >= 1;
+    var r = total / f.km;
+    if (f.pct) return r >= 0.00001 && r < 1;
+    if (f.pl) return r >= 1 && r <= 1000000;
+    return r >= 0.3 && r <= 2000;
+  }
+  function kmFactText(f, total) {
     var en = isEn();
-    if (!(total > 0)) return null;
-    // Nur Vergleiche, die eine schöne Zahl ergeben
-    var c = KM_FACTS.filter(function (f) {
-      if (f.kmh) return true;
-      var r = total / f.km;
-      if (f.pct) return r >= 0.00001 && r < 1;
-      if (f.pl) return r >= 1 && r <= 1000000;
-      return r >= 0.3 && r <= 2000;
-    });
-    // Noch nicht gezeigte zuerst — erst wenn alle durch sind, geht es von vorne los
-    var log = (R.getSettings().kmFactLog || []).slice();
-    function key(x) { return x.ic + (x.km || x.kmh); }
-    var f = seed && seed.key ? c.filter(function (x) { return key(x) === seed.key; })[0] : null;
-    if (!f) {
-      var fresh = c.filter(function (x) { return log.indexOf(key(x)) === -1; });
-      if (!fresh.length) { log = []; fresh = c; }
-      f = fresh[Math.floor(Math.random() * fresh.length)];
-      log.push(key(f)); if (log.length > 150) log = log.slice(-150);
-      R.setSetting("kmFactLog", log);
-      kmCurrent = { key: key(f) };
-    }
     function n(v, d) { return v.toLocaleString(en ? "en-NZ" : "de-DE", { maximumFractionDigits: d, minimumFractionDigits: 0 }); }
     if (f.kmh) return f.ic + " " + (en ? f.en : f.de) + " " + kmDur(total / f.kmh, en) + (en ? "." : " dafür.");
     var r = total / f.km;
@@ -1703,10 +1833,52 @@
     return f.ic + " " + (r < 1 ? (en ? "Already " + n(r * 100, 0) + " % of " + (f.enOf || f.en) : "Schon " + n(r * 100, 0) + " % " + (f.deOf || f.de))
       : n(r, r < 10 ? 1 : 0) + (en ? " times " : "-mal ") + (en ? f.en : f.de));
   }
+  // Vier Blickwinkel: seine km seit dem ersten Stand, der ganze Tacho, Ø pro Tag, dieser Monat
+  function kmViews(k) {
+    var en = isEn(), v = [];
+    if (k.total > 0) v.push({ id: "a", km: k.total, label: (en ? "You since " : "Du seit ") + dDE(k.first.date) + ": " });
+    if (k.last && k.last.km > 0) v.push({ id: "b", km: k.last.km, label: (en ? "Your car in total (odometer): " : "Dein Auto insgesamt (Tacho): ") });
+    if (k.perDay > 0) v.push({ id: "c", km: k.perDay, label: (en ? "Every day on average: " : "Jeden Tag im Schnitt: ") });
+    var mo = R.todayISO().slice(0, 7), mkm = 0;
+    k.days.forEach(function (d) { if (d.date.slice(0, 7) === mo) mkm += d.km; });
+    if (mkm > 0) v.push({ id: "d", km: mkm, label: (en ? "This month: " : "Diesen Monat: ") });
+    var ws = weekStartISO(R.todayISO()), wkm = 0;
+    k.days.forEach(function (d) { if (d.date >= ws) wkm += d.km; });
+    if (wkm > 0) v.push({ id: "e", km: wkm, label: (en ? "This week: " : "Diese Woche: ") });
+    // letzter Tag mit echtem Stand (nicht geschätzt)
+    for (var i = k.days.length - 1; i >= 0; i--) {
+      if (k.days[i].km > 0 && !k.days[i].est) { v.push({ id: "f", km: k.days[i].km, label: (en ? "Your last driving day (" : "Dein letzter Fahrtag (") + dDE(k.days[i].date) + "): " }); break; }
+    }
+    return v;
+  }
+  function kmFactKey(view, f) { return view.id + ":" + f.ic + (f.km || f.kmh); }
+  // Noch nicht gezeigte zuerst — Wiederholungen erst, wenn wirklich alle passenden durch sind
+  function kmPick(k) {
+    var views = kmViews(k), all = [];
+    views.forEach(function (vw) { KM_FACTS.forEach(function (f) { if (kmFits(f, vw.km)) all.push({ v: vw, f: f, key: kmFactKey(vw, f) }); }); });
+    if (!all.length) return null;
+    if (kmCurrent) { var keep = all.filter(function (x) { return x.key === kmCurrent.key; })[0]; if (keep) return keep; }
+    var log = (R.getSettings().kmFactLog || []).slice(), seen = {};
+    log.forEach(function (x) { seen[x] = true; });
+    var fresh = all.filter(function (x) { return !seen[x.key]; });
+    if (!fresh.length) { log = []; fresh = all; }
+    var pick = fresh[Math.floor(Math.random() * fresh.length)];
+    log.push(pick.key); if (log.length > 2000) log = log.slice(-2000);
+    R.setSetting("kmFactLog", log);
+    kmCurrent = { key: pick.key };
+    return pick;
+  }
+  function kmFactCount(k) {
+    var n = 0;
+    kmViews(k).forEach(function (vw) { KM_FACTS.forEach(function (f) { if (kmFits(f, vw.km)) n++; }); });
+    return n;
+  }
   var kmCurrent = null;
-  function kmFactHtml(total) {
-    var t = kmFact(total, kmCurrent);
-    return t ? '<div class="km-fact"><span>' + esc(t) + '</span><button class="km-dice" data-a="km-fact" aria-label="' + (isEn() ? "Another fact" : "Noch ein Fakt") + '">🎲</button></div>' : "";
+  function kmFactHtml(k) {
+    var pk = kmPick(k);
+    if (!pk) return "";
+    var t = kmFactText(pk.f, pk.v.km);
+    return '<div class="km-fact"><span><small>' + esc(pk.v.label) + "</small>" + esc(t) + '</span><button class="km-dice" data-a="km-fact" aria-label="' + (isEn() ? "Another fact" : "Noch ein Fakt") + '">🎲</button></div>';
   }
 
   function kmFmt(n) { return Math.round(n).toLocaleString(isEn() ? "en-NZ" : "de-DE") + " km"; }
@@ -1714,11 +1886,11 @@
     if (!kmOn() || !R.activeTripCode()) return "";
     var k = kmStats(s), en = isEn();
     var line = k.last
-      ? (en ? "Odometer " : "Stand ") + kmFmt(k.last.km) + " · " + dDE(k.last.date) + (k.total ? " · " + (en ? "driven " : "gefahren ") + kmFmt(k.total) : "")
+      ? (k.total ? (en ? "You drove " : "Du gefahren: ") + kmFmt(k.total) + (en ? " since " : " seit ") + dDE(k.first.date) + " · " : "") + (en ? "Odometer " : "Tacho ") + kmFmt(k.last.km)
       : (en ? "No odometer reading yet." : "Noch kein Kilometerstand.");
     return '<div class="notice km-card" translate="no"><span class="inst-ic">' + icon("gauge", 22) + '</span><div class="grow"><b>' + (en ? "Kilometres" : "Kilometer") + "</b>" +
-      '<span class="hint">' + esc(line) + (k.costKm ? " · " + money(k.costKm, s.trip.baseCurrency) + "/km" : "") + "</span>" +
-      (k.total > 0 ? kmFactHtml(k.total) : "") +
+      '<span class="hint">' + esc(line) + (k.costKm ? " · " + (en ? "fuel " : "Sprit ") + money(k.costKm * 100, s.trip.baseCurrency) + "/100 km" : "") + "</span>" +
+      (k.total > 0 ? kmFactHtml(k) : "") +
       '<div class="btn-row" style="margin-top:10px"><button class="btn sm" data-a="km-add">' + icon("plus", 18) + " " + (k.hasToday ? (en ? "Update today" : "Heute ändern") : (en ? "Today's reading" : "Stand von heute")) + '</button><button class="btn ghost sm" data-a="km">' + (en ? "Overview" : "Übersicht") + "</button></div></div></div>";
   }
   // Samsung Notes & Co.: "4.2." und darunter "123456" — oder beides in einer Zeile
@@ -1767,11 +1939,13 @@
       k.days.forEach(function (d) { if (d.date >= ws) wk += d.km; if (d.date.slice(0, 7) === ms) mo += d.km; });
       var best = k.days.slice().sort(function (a, b) { return b.km - a.km; })[0];
       stats = '<div class="km-kpis">' +
-        '<div><span>' + (en ? "Driven" : "Gefahren") + "</span><b>" + kmFmt(k.total) + "</b><small>" + (en ? "since " : "seit ") + dDE(k.first.date, true) + "</small></div>" +
+        '<div><span>' + (en ? "You drove" : "Du bist gefahren") + "</span><b>" + kmFmt(k.total) + "</b><small>" + (en ? "since " : "seit ") + dDE(k.first.date, true) + "</small></div>" +
+        '<div><span>' + (en ? "Odometer total" : "Tacho insgesamt") + "</span><b>" + kmFmt(k.last.km) + "</b><small>" + (en ? "car's whole life" : "ganzes Autoleben") + "</small></div>" +
         '<div><span>Ø ' + (en ? "per day" : "pro Tag") + "</span><b>" + kmFmt(k.perDay) + "</b><small>" + (en ? "this week " : "diese Woche ") + kmFmt(wk) + "</small></div>" +
-        '<div><span>' + (en ? "Fuel per km" : "Sprit pro km") + "</span><b>" + (k.costKm ? money(k.costKm, base) : "—") + "</b><small>" + (k.costKm ? money(k.costKm * 100, base) + " / 100 km" : (en ? "log fuel as Transport → Fuel" : "Tanken als Transport → Sprit eintragen")) + "</small></div>" +
+        '<div><span>' + (en ? "Fuel per 100 km" : "Sprit pro 100 km") + "</span><b>" + (k.costKm ? money(k.costKm * 100, base) : "—") + "</b><small>" + (k.costKm ? (en ? "per km " : "pro km ") + (k.costKm * 100).toFixed(1).replace(".", en ? "." : ",") + (en ? " cents" : " Cent") : (en ? "log fuel as Transport → Fuel" : "Tanken als Transport → Sprit eintragen")) + "</small></div>" +
         '<div><span>' + (en ? "Longest day" : "Längster Tag") + "</span><b>" + kmFmt(best ? best.km : 0) + "</b><small>" + (best ? dDE(best.date, true) : "") + "</small></div></div>" +
-        kmFactHtml(k.total);
+        kmFactHtml(k) +
+        '<p class="hint" style="margin:6px 2px 0">' + (en ? kmFactCount(k) + " facts fit your kilometres — new ones first." : kmFactCount(k) + " Fakten passen zu deinen Kilometern — neue zuerst.") + "</p>";
       // Diagramm: km pro Tag (letzte 60 Tage), Lücken schraffiert
       var lastReal = k.days.length; while (lastReal > 0 && !k.days[lastReal - 1].km) lastReal--;
       var dshow = k.days.slice(Math.max(0, lastReal - 60), lastReal), maxKm = Math.max.apply(null, dshow.map(function (d) { return d.km; }).concat([1]));
@@ -1781,12 +1955,18 @@
         }).join("") + "</div>" +
         '<p class="hint" style="margin:2px 2px 0">' + (en ? "Striped = no reading that day, km spread evenly." : "Gestreift = an dem Tag kein Stand, km gleichmäßig verteilt.") + "</p>";
     }
-    var rows = k.list.slice().reverse().slice(0, 60);
+    var rows = k.list.slice().reverse();
     var prevKm = {};
     k.list.forEach(function (o, i) { if (i) prevKm[o.id] = k.list[i - 1].km; });
+    // Alle Stände, nach Monaten gruppiert (neueste zuerst), mit km pro Monat
+    var moKm = {};
+    k.days.forEach(function (d) { var m = d.date.slice(0, 7); moKm[m] = (moKm[m] || 0) + d.km; });
+    var lastMo = "";
     var listHtml = rows.length ? '<div class="nt-sec">' + (en ? "Readings" : "Einträge") + " · " + k.list.length + "</div>" + '<div class="group">' + rows.map(function (o) {
       var diff = prevKm[o.id] != null ? o.km - prevKm[o.id] : null;
-      return '<button class="item" data-a="km-edit" data-v="' + esc(o.id) + '"><span class="grow">' + esc(dDE(o.date, true)) + (o.note ? '<small translate="no">' + esc(o.note) + "</small>" : "") + "</span>" +
+      var mo = o.date.slice(0, 7), head = "";
+      if (mo !== lastMo) { lastMo = mo; head = '<div class="km-month"><span>' + esc(monthName(mo)) + "</span><b>" + (moKm[mo] ? kmFmt(moKm[mo]) : "") + "</b></div>"; }
+      return head + '<button class="item" data-a="km-edit" data-v="' + esc(o.id) + '"><span class="grow">' + esc(dDE(o.date, true)) + (o.note ? '<small translate="no">' + esc(o.note) + "</small>" : "") + "</span>" +
         '<span class="km-row"><b>' + kmFmt(o.km) + "</b>" + (diff != null ? '<small class="' + (diff < 0 || k.warn[o.id] ? "bad" : "") + '">' + (diff >= 0 ? "+" : "") + kmFmt(diff) + (diff < 0 ? " ⚠" : "") + "</small>" : "") + "</span></button>";
     }).join("") + "</div>" : "";
     var imp = '<div class="nt-sec">' + (en ? "From your notes" : "Aus deinen Notizen") + "</div>" +
@@ -2078,6 +2258,16 @@
   /* ----- Was ist neu? (einmal nach jedem Update) ----- */
   // Neueste Version oben. Texte direkt zweisprachig, "todo" = was der Nutzer selbst tun sollte.
   var NEWS = [
+    { v: "59", date: "2026-12-02", items: [
+      { ic: "🤯", de: ["Über 1000 Kilometer-Fakten", "Rund 250 Vergleiche — Berge, Türme, Brücken, Tunnel, Rennstrecken, Flüsse, Traumstraßen, Tiere, Züge, Raumsonden — jeweils aus sechs Blickwinkeln: deine km seit dem ersten Stand, der ganze Tacho, Ø pro Tag, dieser Monat, diese Woche und dein letzter Fahrtag. Keiner wiederholt sich, bis du alle gesehen hast."],
+                 en: ["Over 1000 kilometre facts", "About 250 comparisons — mountains, towers, bridges, tunnels, race tracks, rivers, dream roads, animals, trains, space probes — each from six angles: your km since the first reading, the whole odometer, Ø per day, this month, this week and your last driving day. None repeats until you've seen them all."] },
+      { ic: "🚐", de: ["Tacho und deine km getrennt", "Gerechnet wird ab deinem ersten Stand — das bist du gefahren. Der Tacho-Gesamtstand deines Autos steht zusätzlich daneben."],
+                 en: ["Odometer and your km separately", "Your km count from your first reading — that's what you drove. Your car's total odometer is shown next to it."] }
+    ] },
+    { v: "58", date: "2026-12-02", items: [
+      { ic: "📋", de: ["Alle Kilometerstände", "Die Liste im Kilometer-Fenster zeigt jetzt alle Stände (nicht nur die letzten 60), nach Monaten gruppiert — mit den gefahrenen km pro Monat."],
+                 en: ["All odometer readings", "The list in the kilometres sheet now shows every reading (not just the last 60), grouped by month — with km driven per month."] }
+    ] },
     { v: "57", date: "2026-12-02", items: [
       { ic: "🎲", de: ["Über 100 Kilometer-Fakten", "Vom Mars über die Transsib und den Milford Track bis zu allen Schafen Neuseelands hintereinander. TripCash zeigt zuerst die, die du noch nicht kennst — so gibt es jeden Tag neue."],
                  en: ["Over 100 kilometre facts", "From Mars to the Trans-Siberian, the Milford Track and all of NZ's sheep in a row. TripCash shows the ones you haven't seen first — so there's something new every day."] }
