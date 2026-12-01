@@ -215,7 +215,13 @@
 
   /* ---------------- Render ---------------- */
 
-  var lastPageKey = "", lastSheetKey = null;
+  var lastPageKey = "", lastSheetKey = null, scrollMem = {}, pendingSheetScroll = null;
+  // Eintrag aus einem Fenster heraus bearbeitet (z. B. Tag in der Statistik) → nach dem Schließen zurück in dieses Fenster
+  function leaveAdd() {
+    qa = null;
+    if (ui.sheetBack) { ui.sheet = ui.sheetBack.sheet; pendingSheetScroll = ui.sheetBack.scroll; ui.sheetBack = null; }
+    else ui.sheet = null;
+  }
   function render() {
     var s = R.getState();
     var html;
@@ -237,16 +243,18 @@
     if (ui.toast) html += '<div class="toast" role="status"><span class="grow">' + esc(ui.toast.text) + "</span>" +
       (ui.toast.undo ? '<button data-a="undo">Rückgängig</button>' : "") + "</div>";
     // Scroll-Position merken: nach Bearbeiten/Schließen bleibt die Liste an derselben Stelle
-    var pageKey = ui.view + "|" + ui.tab + "|" + (R.activeTripCode() || "") + "|" + (ui.reportView ? "r" : "");
+    var pageKey = ui.view + "|" + (ui.view === "home" ? "" : ui.tab + "|" + (R.activeTripCode() || "") + "|" + (ui.catFilter || "")) + "|" + (ui.reportView ? "r" : "");
     var oldMain = document.getElementById("main"), oldSheet = appEl.querySelector(".sheet-body");
-    var keepMain = oldMain && lastPageKey === pageKey ? oldMain.scrollTop : null;
+    // Jede Ansicht (Übersicht, Liste, Statistik, Mehr, Startseite) merkt sich ihre eigene Position
+    if (oldMain && lastPageKey) scrollMem[lastPageKey] = oldMain.scrollTop;
     var keepSheet = oldSheet && lastSheetKey === ui.sheet ? oldSheet.scrollTop : null;
     lastPageKey = pageKey; lastSheetKey = ui.sheet;
     appEl.innerHTML = html;
     var newMain = document.getElementById("main");
-    if (newMain && keepMain) newMain.scrollTop = keepMain;
+    if (newMain && scrollMem[pageKey]) newMain.scrollTop = scrollMem[pageKey];
     var newSheet = appEl.querySelector(".sheet-body");
-    if (newSheet && keepSheet) newSheet.scrollTop = keepSheet;
+    if (newSheet && pendingSheetScroll != null) { newSheet.scrollTop = pendingSheetScroll; pendingSheetScroll = null; }
+    else if (newSheet && keepSheet) newSheet.scrollTop = keepSheet;
     // Lange Diagramme beim neuesten Tag anzeigen
     Array.prototype.forEach.call(appEl.querySelectorAll(".chart-scroll[data-end]"), function (el) { el.scrollLeft = el.scrollWidth; });
     afterRender();
@@ -310,7 +318,7 @@
     return '<header class="board"><div class="board-top"><div class="grow">' +
       '<div class="board-title">TripCash</div><div class="board-sub">' + (name ? "Hi " + esc(name) + " — " : "") + "deine Reisekosten, offline</div></div>" +
       '<button class="board-btn" data-a="profile" aria-label="Profil">' + icon("user", 20) + "</button></div></header>" +
-      '<main class="main">' + body + "</main>";
+      '<main class="main" id="main">' + body + "</main>";
   }
 
   /* ---------------- Reise ---------------- */
@@ -1026,8 +1034,7 @@
       label = money(amount, qa.cur) + " · " + R.catFor(qa.cat).label;
     }
     var wasEdit = !!qa.id;
-    qa = null;
-    ui.sheet = null;
+    leaveAdd();
     showToast(wasEdit ? "Geändert: " + label : "Gespeichert: " + label, created);
     render();
   }
@@ -1686,7 +1693,11 @@
   var NEWS = [
     { v: "54", date: "2026-12-02", items: [
       { ic: "📶", de: ["Laden-Pin auch nach Funkloch", "Scannst du ohne Internet, merkt sich TripCash den Laden und sucht ihn automatisch, sobald du wieder Netz hast. Danach sitzt der Pin auf der Karte genau beim Geschäft."],
-                 en: ["Shop pin even after a dead zone", "If you scan without internet, TripCash remembers the shop and looks it up automatically once you're back online. The map pin then sits right at the shop."] }
+                 en: ["Shop pin even after a dead zone", "If you scan without internet, TripCash remembers the shop and looks it up automatically once you're back online. The map pin then sits right at the shop."] },
+      { ic: "💲", de: ["Scanner: Dollar bleibt Dollar", "Ein verschwommenes „$“ wurde manchmal als „£“ gelesen und dann umgerechnet (314 $ → 754 $). In Neuseeland wechselt der Scanner jetzt nur noch bei eindeutigem Code (GBP, EUR …) die Währung. Auch „noel lee…“ wird als Noel Leeming erkannt."],
+                 en: ["Scanner: dollars stay dollars", "A blurry “$” was sometimes read as “£” and then converted (314 $ → 754 $). In New Zealand the scanner now only switches currency on a clear code (GBP, EUR …). “noel lee…” is now recognised as Noel Leeming too."] },
+      { ic: "↩️", de: ["Du bleibst, wo du warst", "Nach Bearbeiten, Speichern oder Schließen (✕) bist du wieder genau an der Stelle — in der Liste, Übersicht, Statistik und auch im geöffneten Tag. Jeder Tab merkt sich seine Position; nochmal auf den Tab tippen springt nach oben."],
+                 en: ["You stay where you were", "After editing, saving or closing (✕) you're back at exactly the same spot — in the list, overview, stats and the opened day. Each tab remembers its position; tap the tab again to jump to the top."] }
     ] },
     { v: "53", date: "2026-12-02", items: [
       { ic: "📍", de: ["Laden auf der Karte — auch ohne Adresse", "Steht keine Straße auf dem Bon, sucht TripCash (mit Internet) das Geschäft im erkannten Ort, z. B. „Countdown Queenstown“, und setzt den Pin genau dorthin. Gibt es mehrere Filialen und keinen Stadtteil, bleibt der Pin auf dem Ort — lieber ungenau als falsch."],
@@ -2347,7 +2358,10 @@
 
   /* ---------------- Events (delegiert) ---------------- */
 
-  function closeSheet() { ui.sheet = null; qa = null; importDraft = null; tripDraft = null; render(); }
+  function closeSheet() {
+    if (ui.sheet === "add") leaveAdd(); else { ui.sheet = null; qa = null; ui.sheetBack = null; }
+    importDraft = null; tripDraft = null; render();
+  }
 
   appEl.addEventListener("click", function (evt) {
     var el = evt.target.closest("[data-a]");
@@ -2358,7 +2372,12 @@
     switch (a) {
       case "sheet-bg": if (evt.target === el) closeSheet(); return;
       case "close": closeSheet(); return;
-      case "tab": ui.tab = el.getAttribute("data-tab"); ui.sheet = null; render(); var m = document.getElementById("main"); if (m) m.scrollTop = 0; return;
+      case "tab": {
+        var nt = el.getAttribute("data-tab"), same = nt === ui.tab && !ui.sheet;
+        ui.tab = nt; ui.sheet = null; ui.sheetBack = null; render();
+        var m = document.getElementById("main"); if (m && same) m.scrollTo({ top: 0, behavior: "smooth" });
+        return;
+      }
       case "home": ui.view = "home"; ui.sheet = null; render(); return;
       case "open-trip": R.switchTrip(el.getAttribute("data-code")); ui.view = "trip"; ui.tab = "overview"; ui.catFilter = null; ui.search = ""; maybePromptBackup(); render(); return;
       case "new-trip": tripDraft = { isNew: true }; ui.sheet = "trip"; render(); setTimeout(function () { var n = document.getElementById("t-name"); if (n) n.focus(); }, 50); return;
@@ -2366,7 +2385,13 @@
       case "trip-save": saveTripSheet(); return;
       case "add": openAdd("expense"); render(); return;
       case "withdraw": openAdd("withdraw"); render(); return;
-      case "edit": var en = findExpense(el.getAttribute("data-id")); if (en) { openAdd(null, en); render(); } return;
+      case "edit": {
+        var en = findExpense(el.getAttribute("data-id"));
+        if (!en) return;
+        var sb = appEl.querySelector(".sheet-body");
+        ui.sheetBack = ui.sheet && ui.sheet !== "add" ? { sheet: ui.sheet, scroll: sb ? sb.scrollTop : 0 } : null;
+        openAdd(null, en); render(); return;
+      }
       case "key": pressKey(el.getAttribute("data-k")); return;
       case "qa-cur":
         qa.cur = el.getAttribute("data-cur");
@@ -2443,7 +2468,7 @@
         if (!qa.confirmDel) { qa.confirmDel = true; el.innerHTML = icon("trash", 18) + " Wirklich löschen?"; return; }
         var de = findExpense(qa.id);
         if (de && de.stayId) R.deleteStay(de.stayId); else if (de) R.deleteExpense(de.id);
-        qa = null; ui.sheet = null; showToast("Gelöscht"); render(); return;
+        leaveAdd(); showToast("Gelöscht"); render(); return;
       case "del-photo": evt.stopPropagation(); R.deletePhoto(el.getAttribute("data-id"), qa && qa.id); loadThumbs(); return;
       case "del-temp-photo": qa.photos.splice(+el.getAttribute("data-i"), 1); loadThumbs(); return;
       case "view-photo": ui.photoView = el.getAttribute("data-id"); render(); return;

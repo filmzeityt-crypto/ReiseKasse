@@ -139,14 +139,33 @@
   var DOLLARS = ["NZD", "AUD", "USD", "SGD", "CAD", "FJD"];
 
   // hint: bevorzugte Dollar-Währung aus der Reise (z. B. NZD)
+  // Gewichtet: Währungscodes/Ländernamen zählen viel, Symbole wenig — und nur direkt vor einer Zahl.
+  // Die Texterkennung liest "$" gern als "§" oder macht aus Flecken ein "£": in Neuseeland (GST, 0800, NZ-Orte)
+  // wechselt TripCash deshalb nur bei eindeutigem Code (GBP, EUR …) die Währung.
+  var CODES = [["NZD", /\bnzd\b|\bnz\$|new\s*zealand|aotearoa/gi], ["AUD", /\baud\b|\ba\$|australia/gi], ["USD", /\busd\b|\bus\$/gi],
+    ["EUR", /\beur\b|\beuro\b/gi], ["GBP", /\bgbp\b|united\s*kingdom|\bvat\s*(reg|no)/gi], ["THB", /\bthb\b|baht/gi], ["JPY", /\bjpy\b/gi],
+    ["SGD", /\bsgd\b|\bs\$/gi], ["CAD", /\bcad\b|\bc\$/gi], ["FJD", /\bfjd\b|fiji/gi]];
+  var SYMS = [["EUR", /€\s?\d|\d\s?€/g], ["GBP", /£\s?\d|\d\s?£/g], ["THB", /฿\s?\d|\d\s?฿/g], ["JPY", /¥\s?\d|\d\s?¥/g]];
+  var NZ_SIGNS = /\bg\.?\s?[s5]\.?\s?t\b|gst\s*(reg|no|#)|\b0800\b|\b0508\b|\b\d{2,3}-\d{3}-\d{3}\b|\bnz\b|auckland|wellington|christchurch|queenstown|rotorua|dunedin|nelson|taupo|wanaka|greymouth|hamilton|tauranga|napier|whangarei|invercargill|te anau|kaikoura|picton|blenheim|hokitika|westport|timaru|oamaru|gisborne/gi;
   function detectCurrency(text, hint) {
-    var best = null, bestN = 0;
-    CUR_HINTS.forEach(function (h) {
-      var n = (text.match(new RegExp(h[1].source, "gi")) || []).length;
-      if (n > bestN) { bestN = n; best = h[0]; }
+    var score = {}, code = null, codeN = 0;
+    CODES.forEach(function (c) { var n = (text.match(c[1]) || []).length; if (n) { score[c[0]] = (score[c[0]] || 0) + n * 3; if (n > codeN) { codeN = n; code = c[0]; } } });
+    var nz = (text.match(NZ_SIGNS) || []).length;
+    if (nz) score.NZD = (score.NZD || 0) + nz * 2;
+    var dollar = (text.match(/[$§]\s?\d/g) || []).length;
+    var dollarCur = hint && DOLLARS.indexOf(hint) !== -1 ? hint : "NZD";
+    if (dollar) score[dollarCur] = (score[dollarCur] || 0) + dollar;
+    SYMS.forEach(function (c) {
+      var n = (text.match(c[1]) || []).length;
+      if (!n) return;
+      // In einem Dollar-Land ist ein einzelnes "£"/"€" fast immer ein Lesefehler
+      if ((nz || dollar || hint === "NZD") && !code) return;
+      score[c[0]] = (score[c[0]] || 0) + n;
     });
+    var best = null, bestN = 0;
+    Object.keys(score).forEach(function (k) { if (score[k] > bestN) { bestN = score[k]; best = k; } });
     if (best) return best;
-    if (/\$/.test(text)) return hint && DOLLARS.indexOf(hint) !== -1 ? hint : "NZD";
+    if (/\$/.test(text)) return dollarCur;
     return null;
   }
 
@@ -161,8 +180,16 @@
       .replace(/(\d)\s*([\/.\-])\s*(?=\d)/g, "$1$2");
   }
 
+  // Lesefehler in Datumszahlen: "01/12/2b", "0l/l2/26", "O1.12.2S" → Ziffern
+  var DIGLIKE = { o: "0", O: "0", D: "0", l: "1", I: "1", i: "1", "|": "1", Z: "2", z: "2", S: "5", s: "5", b: "6", G: "6", B: "8", g: "9", q: "9" };
+  function fixDateTokens(t) {
+    return t.replace(/\b([0-9oODlIi|]{1,2})([.\/\-])([0-9oODlIi|Zz]{1,2})\2([0-9oODlIi|ZzSsbGBgq]{2,4})\b/g, function (m, d, sep, mo, y) {
+      function fx(x) { return x.replace(/[oODlIi|ZzSsbGBgq]/g, function (c) { return DIGLIKE[c] || c; }); }
+      return fx(d) + sep + fx(mo) + sep + fx(y);
+    });
+  }
   function detectDate(text) {
-    text = fixDigits(text)
+    text = fixDigits(fixDateTokens(String(text || "")))
       .replace(/(\d[\s\-.\/]*)[0D](ct)\b/gi, "$1O$2")          // 15-0ct-26 → 15-Oct-26
       .replace(/(\d[\s\-.\/]*)([A-Za-z]{3})[\s\-.\/]*[O]([0-9])\b/g, "$1$2 0$3") // Oct-O6
       .replace(/(\d[\s\-.\/]*)(n)[0](v)\b/gi, "$1$2o$3")
@@ -240,10 +267,18 @@
   var FUZZY = null;
   function fuzzyChain(text) {
     if (!FUZZY) FUZZY = CHAINS.map(function (c) { return [c[0], squash(c[0].replace(/^the\s+/i, ""))]; }).filter(function (c) { return c[1].length >= 6; });
-    var head = String(text).split(/\n/).slice(0, 8);
+    var head = [];
+    String(text).split(/\n/).slice(0, 8).forEach(function (l) {
+      // Nicht über Lücken/Rauschen hinweg zusammenziehen: an 2+ Leerzeichen und Sonderzeichen trennen
+      l.split(/\s{2,}|[|=\[\]{}()<>@~»«™§¢]/).forEach(function (chunk) {
+        var letters = (chunk.match(/[a-z]/gi) || []).length;
+        if (letters >= 4 && letters >= chunk.replace(/\s/g, "").length * 0.6) head.push(chunk);
+      });
+    });
     for (var h = 0; h < head.length; h++) {
       var line = squash(head[h]);
       if (line.length < 4) continue;
+
       // Bester Treffer der Zeile: am weitesten vorne, dann mit den wenigsten Fehlern ("Bunnings Warehouse" → Bunnings)
       var best = null;
       for (var k = 0; k < FUZZY.length; k++) {
@@ -260,6 +295,14 @@
         if (found && (!best || found.pos < best.pos || (found.pos === best.pos && found.d < best.d))) best = { pos: found.pos, d: found.d, name: FUZZY[k][0] };
       }
       if (best) return best.name;
+    }
+    // Abgeschnittener Anfang eines langen Namens am Wortanfang: "noel lee…" → Noel Leeming
+    for (var h2 = 0; h2 < head.length; h2++) {
+      var ln = squash(head[h2]);
+      for (var pk = 0; pk < FUZZY.length; pk++) {
+        var nm = FUZZY[pk][1];
+        if (nm.length >= 9) { var at = ln.indexOf(nm.slice(0, Math.ceil(nm.length * 0.6))); if (at !== -1 && at <= 2) return FUZZY[pk][0]; }
+      }
     }
     return "";
   }
