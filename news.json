@@ -2,6 +2,20 @@
   "_hinweis": "Nachrichten für die Glocke in TripCash. Neueste oben. id nie ändern (sonst erscheint sie als neu). until = ab diesem Tag nicht mehr zeigen (optional). link nur https.",
   "items": [
     {
+      "id": "2026-12-02-ideen-umfrage",
+      "date": "2026-12-02",
+      "ic": "💡",
+      "action": "survey2",
+      "de": {
+        "title": "Ideen-Umfrage: Was soll TripCash als Nächstes können?",
+        "text": "44 Ideen — tipp an, was du willst, und schick es per WhatsApp. Die meisten „Will ich!“ kommen zuerst."
+      },
+      "en": {
+        "title": "Ideas survey: what should TripCash do next?",
+        "text": "44 ideas — tap what you want and send it via WhatsApp. The most “Want it!” get built first."
+      }
+    },
+    {
       "id": "2026-12-02-km-anleitung",
       "date": "2026-12-02",
       "ic": "🚗",

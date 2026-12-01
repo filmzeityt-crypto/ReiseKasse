@@ -8,7 +8,7 @@
   "use strict";
   var R = window.Reisekasse;
   var appEl = document.getElementById("app");
-  var APP_VERSION = "59";
+  var APP_VERSION = "60";
 
   var ui = {
     view: "home",        // "home" | "trip"
@@ -590,7 +590,7 @@
       item("profile", "user", "Profil", s.sync.person ? esc(s.sync.person) : "Name festlegen") +
       item("pin", "shield", "PIN-Sperre", R.getSettings().pinHash ? "An — App fragt beim Öffnen nach der PIN" : "Aus") +
       (isStandalone() ? "" : item("install", "download", "Als App installieren", "Eigenes Icon, Vollbild, Daten sicherer")) +
-      scannerItem() + item("survey", "pen", "Umfrage", R.getSettings().surveySent ? "Danke! Du kannst sie jederzeit nochmal schicken" : "3 Minuten — hilft, TripCash besser zu machen") + item("news", "rate", "Was ist neu?", (isEn() ? "Version " + APP_VERSION + " — all changes" : "Version " + APP_VERSION + " — alle Neuerungen")) + item("home", "plane", "Alle Reisen", R.listTrips().length + " Reise" + (R.listTrips().length === 1 ? "" : "n")) + "</div></div>";
+      scannerItem() + item("survey2", "plus", "Ideen-Umfrage", R.getSettings().survey2Sent ? (isEn() ? "Thanks! You can send it again any time" : "Danke! Jederzeit nochmal schickbar") : (isEn() ? "44 ideas — what should come next?" : "44 Ideen — was soll als Nächstes kommen?")) + item("survey", "pen", "Umfrage", R.getSettings().surveySent ? "Danke! Du kannst sie jederzeit nochmal schicken" : "3 Minuten — hilft, TripCash besser zu machen") + item("news", "rate", "Was ist neu?", (isEn() ? "Version " + APP_VERSION + " — all changes" : "Version " + APP_VERSION + " — alle Neuerungen")) + item("home", "plane", "Alle Reisen", R.listTrips().length + " Reise" + (R.listTrips().length === 1 ? "" : "n")) + "</div></div>";
     html += '<div class="sec"><div class="group"><button class="item danger" data-a="delete-trip"><span class="ic warn">' + icon("trash", 18) + '</span><span class="grow">Diese Reise löschen</span></button></div></div>';
     html += '<p class="hint" style="text-align:center">TripCash ' + APP_VERSION + " · alles bleibt auf diesem Gerät</p>";
     return html;
@@ -1836,18 +1836,20 @@
   // Vier Blickwinkel: seine km seit dem ersten Stand, der ganze Tacho, Ø pro Tag, dieser Monat
   function kmViews(k) {
     var en = isEn(), v = [];
-    if (k.total > 0) v.push({ id: "a", km: k.total, label: (en ? "You since " : "Du seit ") + dDE(k.first.date) + ": " });
-    if (k.last && k.last.km > 0) v.push({ id: "b", km: k.last.km, label: (en ? "Your car in total (odometer): " : "Dein Auto insgesamt (Tacho): ") });
-    if (k.perDay > 0) v.push({ id: "c", km: k.perDay, label: (en ? "Every day on average: " : "Jeden Tag im Schnitt: ") });
+    // Überschrift immer mit der Zahl dahinter, z. B. "Diese Woche (412 km):"
+    function L(t, km) { return t + " (" + kmFmt(km) + "):"; }
+    if (k.total > 0) v.push({ id: "a", km: k.total, label: L((en ? "You since " : "Du seit ") + dDE(k.first.date), k.total) });
+    if (k.last && k.last.km > 0) v.push({ id: "b", km: k.last.km, label: L(en ? "Your car in total, odometer" : "Dein Auto insgesamt, Tacho", k.last.km) });
+    if (k.perDay > 0) v.push({ id: "c", km: k.perDay, label: L(en ? "Every day on average" : "Jeden Tag im Schnitt", k.perDay) });
     var mo = R.todayISO().slice(0, 7), mkm = 0;
     k.days.forEach(function (d) { if (d.date.slice(0, 7) === mo) mkm += d.km; });
-    if (mkm > 0) v.push({ id: "d", km: mkm, label: (en ? "This month: " : "Diesen Monat: ") });
+    if (mkm > 0) v.push({ id: "d", km: mkm, label: L(en ? "This month" : "Diesen Monat", mkm) });
     var ws = weekStartISO(R.todayISO()), wkm = 0;
     k.days.forEach(function (d) { if (d.date >= ws) wkm += d.km; });
-    if (wkm > 0) v.push({ id: "e", km: wkm, label: (en ? "This week: " : "Diese Woche: ") });
+    if (wkm > 0) v.push({ id: "e", km: wkm, label: L(en ? "This week" : "Diese Woche", wkm) });
     // letzter Tag mit echtem Stand (nicht geschätzt)
     for (var i = k.days.length - 1; i >= 0; i--) {
-      if (k.days[i].km > 0 && !k.days[i].est) { v.push({ id: "f", km: k.days[i].km, label: (en ? "Your last driving day (" : "Dein letzter Fahrtag (") + dDE(k.days[i].date) + "): " }); break; }
+      if (k.days[i].km > 0 && !k.days[i].est) { v.push({ id: "f", km: k.days[i].km, label: L((en ? "Your last driving day, " : "Dein letzter Fahrtag, ") + dDE(k.days[i].date), k.days[i].km) }); break; }
     }
     return v;
   }
@@ -1928,6 +1930,7 @@
     var form = '<div class="km-form">' +
       '<label class="lbl" for="km-val">' + (edit && edit.id ? (en ? "Edit reading" : "Stand bearbeiten") : (en ? "Odometer reading" : "Kilometerstand")) + "</label>" +
       '<div class="km-input"><input id="km-val" type="text" inputmode="numeric" autocomplete="off" placeholder="' + (last ? Math.round(last.km + (k.perDay || 0)) : "123456") + '" value="' + (edit && edit.km ? edit.km : "") + '" /><span>km</span></div>' +
+      '<label class="btn ghost sm km-photo">' + icon("camera", 18) + " " + (en ? "Photo of the odometer" : "Foto vom Tacho") + '<input type="file" class="km-photo-input" accept="image/*" capture="environment" hidden /></label>' +
       '<p class="hint" id="km-diff" style="margin:4px 2px 10px">' + (last ? (en ? "Last: " : "Zuletzt: ") + kmFmt(last.km) + " · " + dDE(last.date, true) : (en ? "Type the number on your dashboard." : "Die Zahl vom Tacho eintippen.")) + "</p>" +
       '<div class="field-row"><div class="field"><label for="km-date">' + (en ? "Date" : "Datum") + '</label><input id="km-date" type="date" value="' + esc((edit && edit.date) || R.todayISO()) + '" /></div>' +
       '<div class="field"><label for="km-note">' + (en ? "Note" : "Notiz") + '</label><input id="km-note" type="text" maxlength="60" placeholder="' + (en ? "e.g. Picton" : "z. B. Picton") + '" value="' + esc((edit && edit.note) || "") + '" /></div></div>' +
@@ -1974,6 +1977,34 @@
       '<textarea id="km-paste" class="sv-in" rows="4" placeholder="4.2.&#10;123456&#10;5.2.&#10;123789"></textarea>' +
       '<p class="hint" id="km-paste-info" style="margin:6px 2px 8px"></p><button class="btn ghost sm" data-a="km-import">' + icon("upload", 16) + " " + (en ? "Import list" : "Liste übernehmen") + "</button>";
     return sheet(en ? "Kilometres" : "Kilometer", '<div translate="no">' + form + stats + listHtml + imp + "</div>");
+  }
+  // Tacho-Foto auswerten: von allen erkannten Zahlen die nehmen, die zum letzten Stand passt
+  function readOdoPhoto(file) {
+    if (!file) return;
+    var en = isEn(), h = document.getElementById("km-diff");
+    function say(t) { var x = document.getElementById("km-diff"); if (x) x.innerHTML = t; }
+    if (!window.TripCashScan || !window.TripCashScan.readNumbers) { say(en ? "Scanner not available." : "Scanner nicht verfügbar."); return; }
+    say("📷 " + (en ? "Reading the odometer … (first time: loads the scanner, ~7 MB)" : "Tacho wird gelesen … (beim ersten Mal wird der Scanner geladen, ca. 7 MB)"));
+    window.TripCashScan.readNumbers(file).then(function (nums) {
+      var k = kmStats(R.getState()), last = k.last, pick = null;
+      if (last) {
+        var days = Math.max(1, daysBetween(last.date, R.todayISO()));
+        var expect = last.km + (k.perDay || 80) * days;
+        var ok = nums.filter(function (n) { return n >= last.km && n <= last.km + Math.max(3000, days * 1500); });
+        ok.sort(function (a, b) { return Math.abs(a - expect) - Math.abs(b - expect); });
+        pick = ok[0] || null;
+      } else {
+        var big = nums.filter(function (n) { return n >= 1000; }).sort(function (a, b) { return b - a; });
+        pick = big[0] || null;
+      }
+      if (!pick) { say("🤔 " + (en ? "Couldn't read a fitting number — please type it in. Tip: close up, no reflections." : "Keine passende Zahl erkannt — bitte eintippen. Tipp: nah ran, ohne Spiegelung.") + (nums.length ? " (" + (en ? "seen: " : "gesehen: ") + esc(nums.slice(0, 5).join(", ")) + ")" : "")); return; }
+      var inp = document.getElementById("km-val");
+      if (inp) { inp.value = String(pick); kmHint(); }
+      var x = document.getElementById("km-diff");
+      if (x) x.innerHTML = "📷 " + (en ? "Read from photo: <b>" : "Vom Foto gelesen: <b>") + esc(kmFmt(pick)) + "</b> — " + (en ? "please check, then save." : "bitte kurz prüfen, dann speichern.") + "<br>" + x.innerHTML;
+    }).catch(function () {
+      say(navigator.onLine === false ? (en ? "The scanner has to be loaded once with internet (More → Receipt scanner)." : "Der Scanner muss einmal mit Internet geladen werden (Mehr → Bon-Scanner).") : (en ? "Couldn't read the photo — please type the number." : "Foto konnte nicht gelesen werden — bitte eintippen."));
+    });
   }
   function weekStartISO(iso) { var d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return window.tcISO(d); }
   function kmHint() {
@@ -2111,8 +2142,9 @@
     if (!notifOff("news")) newsFeed.forEach(function (n) {
       if (n.until && n.until < today) return;
       if (n.action === "survey" && R.getSettings().surveySent) return;
+      if (n.action === "survey2" && R.getSettings().survey2Sent) return;
       var t = (en ? n.en : n.de) || n.de || n.en;
-      out.push({ type: "news", id: "news-" + n.id, ic: n.ic || "📣", tone: "news", title: t.title || "", text: t.text || "", link: /^https:\/\//.test(n.link || "") ? n.link : "", linkText: t.link || (en ? "Open" : "Öffnen"), date: n.date || "", action: n.action === "survey" ? "survey" : null });
+      out.push({ type: "news", id: "news-" + n.id, ic: n.ic || "📣", tone: "news", title: t.title || "", text: t.text || "", link: /^https:\/\//.test(n.link || "") ? n.link : "", linkText: t.link || (en ? "Open" : "Öffnen"), date: n.date || "", action: n.action === "survey" || n.action === "survey2" ? n.action : null });
     });
     return out;
   }
@@ -2191,17 +2223,104 @@
       { id: "name", t: ["Dein Name (optional)", "Your name (optional)"], short: true }
     ] }
   ];
-  function svAll() { var a = []; SURVEY.forEach(function (sc) { sc.qs.forEach(function (q) { a.push(q); }); }); return a; }
-  function svAnswers() { return Object.assign({}, R.getSettings().survey || {}); }
-  function svSet(id, v) { var a = svAnswers(); if (v === "" || v == null) delete a[id]; else a[id] = v; R.setSetting("survey", a); }
+  // Ideen-Umfrage: zu jeder Idee "Will ich! / Ganz nett / Brauch ich nicht"
+  var V3 = [["Will ich!", "Want it!"], ["Ganz nett", "Nice"], ["Brauch ich nicht", "Don't need"]];
+  function I(id, de, en, dde, den) { return { id: id, t: [de, en], d: [dde, den], o: V3, small: true, three: true }; }
+  var IDEAS = [
+    { sec: ["Eintragen & Scanner", "Logging & scanner"], qs: [
+      I("i_voice", "Per Sprache eintragen", "Log by voice", "„12 Dollar Kaffee“ sagen statt tippen.", "Say “12 dollars coffee” instead of typing."),
+      I("i_repeat", "Wiederkehrende Ausgaben", "Recurring expenses", "Handyvertrag, Versicherung, Miete — trägt sich jeden Monat von selbst ein.", "Phone plan, insurance, rent — added automatically every month."),
+      I("i_bank", "ASB-Kontoauszug einlesen", "Import ASB statement", "CSV aus dem Banking laden, die App ordnet alles zu und erkennt Doppelte.", "Load the CSV from banking; the app sorts everything and spots duplicates."),
+      I("i_bongallery", "Bon-Galerie mit Suche", "Receipt gallery with search", "Alle Kassenbons als Fotos, durchsuchbar nach Laden, Datum, Betrag.", "All receipts as photos, searchable by shop, date, amount."),
+      I("i_quickicon", "Schnell-Eintrag vom App-Icon", "Quick entry from the app icon", "Lange aufs TripCash-Icon drücken → direkt „Neue Ausgabe“ oder „Bon scannen“.", "Long-press the icon → straight to “New expense” or “Scan receipt”."),
+      I("i_tip", "Mehrere Fotos pro Bon", "Several photos per receipt", "Lange Bons in zwei Fotos scannen, die App setzt sie zusammen.", "Scan long receipts in two photos, the app stitches them.")
+    ] },
+    { sec: ["Auto & Kilometer", "Car & kilometres"], qs: [
+      I("i_range", "Reichweiten-Rechner", "Range calculator", "„Wie weit komme ich noch mit dem Tank?“ — aus deinem Verbrauch und dem letzten Tanken.", "“How far can I get on this tank?” — from your consumption and last refuel."),
+      I("i_litres", "Liter beim Tanken", "Litres when refuelling", "Liter und Preis pro Liter erfassen → echter Verbrauch in l/100 km.", "Log litres and price per litre → real consumption in l/100 km."),
+      I("i_fuelprice", "Spritpreis-Verlauf", "Fuel price history", "Was hast du wo pro Liter bezahlt — günstigste Tankstellen.", "What you paid per litre where — cheapest stations."),
+      I("i_carcost", "Auto-Gesamtkosten", "Total car cost", "Kaufpreis, WOF, Rego, Reparaturen, Sprit → was kostet dich das Auto pro km wirklich.", "Purchase, WOF, rego, repairs, fuel → what the car really costs per km."),
+      I("i_carremind", "WOF / Rego / Ölwechsel-Erinnerung", "WOF / rego / oil change reminders", "Nach Datum oder Kilometerstand — die Glocke sagt Bescheid.", "By date or odometer — the bell lets you know."),
+      I("i_route", "Tagesroute auf der Karte", "Daily route on the map", "Von wo nach wo bist du gefahren — als Linie auf der Karte.", "Where you drove from and to — drawn on the map."),
+      I("i_carsell", "Auto-Verkaufsmappe", "Car sale sheet", "Alle Reparaturen, Kilometer und Belege als schöne Übersicht für den Käufer.", "All repairs, km and receipts as a neat overview for the buyer.")
+    ] },
+    { sec: ["Geld & Budget", "Money & budget"], qs: [
+      I("i_income", "Einnahmen (Lohn) erfassen", "Track income (wages)", "Work & Travel Lohn eintragen → Bilanz: verdient minus ausgegeben.", "Log work & travel wages → balance: earned minus spent."),
+      I("i_hours", "Stundenzettel für Jobs", "Timesheet for jobs", "Stunden × Stundenlohn, z. B. beim Fruit Picking — mit Wochenlohn-Vorschau.", "Hours × hourly rate, e.g. fruit picking — with a weekly pay preview."),
+      I("i_monthbudget", "Monatsbudget", "Monthly budget", "Budget pro Monat statt für die ganze Reise.", "A budget per month instead of for the whole trip."),
+      I("i_catlimit", "Limits pro Kategorie", "Limits per category", "Z. B. Essen max. 150 $ pro Woche — Ampel zeigt den Stand.", "E.g. food max $150 a week — traffic light shows where you are."),
+      I("i_goal", "Spartopf / Sparziel", "Savings goal", "„Bali-Trip 2.000 $“ — Fortschritt sehen, was du noch sparen musst.", "“Bali trip $2,000” — see progress and what's left to save."),
+      I("i_forecast", "Geld-Prognose", "Money forecast", "„Mit diesem Tempo reicht dein Geld bis zum …“", "“At this pace your money lasts until …”"),
+      I("i_balance", "Kontostand-Abgleich", "Bank balance check", "Kontostand eintippen → App zeigt, ob etwas fehlt.", "Type your bank balance → app shows if something's missing."),
+      I("i_ratealert", "Wechselkurs-Alarm", "Exchange rate alert", "Bescheid geben, wenn der Euro gerade günstig steht.", "Tell you when the euro is a good deal."),
+      I("i_moneyfacts", "Spaß-Fakten fürs Geld", "Fun facts for money", "„Du hast so viel ausgegeben wie 312 Flat Whites“ — wie bei den Kilometern.", "“You spent as much as 312 flat whites” — like the km facts.")
+    ] },
+    { sec: ["Statistik & Spaß", "Stats & fun"], qs: [
+      I("i_wrapped", "Jahresrückblick wie Spotify Wrapped", "Year in review like Spotify Wrapped", "Bunte Folien zum Durchwischen: teuerster Tag, Lieblingsladen, km, Rekorde.", "Colourful slides to swipe: priciest day, favourite shop, km, records."),
+      I("i_badges", "Erfolge & Abzeichen", "Achievements & badges", "Z. B. 30 Tage am Stück eingetragen, 10.000 km, günstigste Woche.", "E.g. 30 days in a row logged, 10,000 km, cheapest week."),
+      I("i_heatcal", "Kalender-Heatmap", "Calendar heatmap", "Jeder Tag ein Kästchen, je teurer desto kräftiger die Farbe.", "Every day a square, the pricier the stronger the colour."),
+      I("i_islands", "Nordinsel vs. Südinsel", "North vs South Island", "Statistik nach Region: wo war es teurer, wo bist du mehr gefahren.", "Stats by region: where it was pricier, where you drove more."),
+      I("i_mapheat", "Teure Orte auf der Karte", "Pricey places on the map", "Heatmap: wo du am meisten Geld gelassen hast.", "Heatmap: where you spent the most."),
+      I("i_diary", "Reisetagebuch", "Travel diary", "Pro Tag ein Satz und ein Foto — zusammen mit den Ausgaben.", "One sentence and one photo per day — together with the expenses."),
+      I("i_photomap", "Reisefotos auf der Karte", "Trip photos on the map", "Deine Fotos an den Orten, wo du warst.", "Your photos at the places you've been."),
+      I("i_poster", "Reise-Poster zum Teilen", "Trip poster to share", "Schönes Bild mit Karte, km, Ausgaben, Highlights — für Insta oder die Familie.", "A nice picture with map, km, spending, highlights — for Insta or family."),
+      I("i_pdf", "PDF-Reisebericht", "PDF trip report", "Alles als Bericht zum Ausdrucken oder Mailen.", "Everything as a report to print or email.")
+    ] },
+    { sec: ["Neuseeland-Extras", "New Zealand extras"], qs: [
+      I("i_doc", "Kostenlose Campingplätze (DOC) auf der Karte", "Free campsites (DOC) on the map", "Offline auf der Karte, mit Kosten und Ausstattung.", "Offline on the map, with cost and facilities."),
+      I("i_fuelmap", "Tankstellen auf der Karte", "Petrol stations on the map", "Auch offline — wichtig auf langen Strecken ohne Netz.", "Offline too — handy on long stretches without signal."),
+      I("i_visa", "Visum- & Fristen-Erinnerungen", "Visa & deadline reminders", "Visum läuft ab, Flug, Versicherung — rechtzeitig Bescheid.", "Visa expiry, flights, insurance — reminders in time."),
+      I("i_offlinemap", "Ganz Neuseeland offline", "All of NZ offline", "Die komplette Karte einmal mit WLAN laden, dann überall ohne Netz.", "Load the whole map once on Wi-Fi, then use it anywhere without signal."),
+      I("i_packlist", "Packliste / To-do-Liste", "Packing / to-do list", "Für Abreise, Autokauf, Jobsuche — zum Abhaken.", "For leaving, buying a car, job hunting — to tick off.")
+    ] },
+    { sec: ["Bedienung & Design", "Handling & design"], qs: [
+      I("i_owncats", "Eigene Kategorien", "Own categories", "Kategorien und Unterkategorien selbst anlegen, umbenennen, Farbe wählen.", "Create and rename categories and subcategories, pick colours."),
+      I("i_themes", "Mehr Designs", "More themes", "Weitere Farbthemen, z. B. Neuseeland-Grün oder ganz schwarz (Akku sparen).", "More colour themes, e.g. NZ green or pure black (saves battery)."),
+      I("i_bigtext", "Größere Schrift / Einhand-Modus", "Bigger text / one-hand mode", "Alles Wichtige unten, gut mit dem Daumen erreichbar.", "Everything important at the bottom, easy to reach with the thumb."),
+      I("i_twocur", "Zwei Währungen gleichzeitig", "Two currencies at once", "Immer NZ$ und € nebeneinander sehen.", "Always see NZ$ and € side by side."),
+      I("i_autobackup", "Automatische Sicherung", "Automatic backup", "Einmal pro Woche von selbst in Google Drive.", "Once a week to Google Drive automatically."),
+      I("i_sync", "Zweites Gerät", "Second device", "Gleiche Daten auf Handy und Tablet/Laptop.", "Same data on phone and tablet/laptop."),
+      I("i_share", "Gemeinsame Kasse mit Freunden", "Shared kitty with friends", "Optional wieder zusammen eintragen und abrechnen, wer wem was schuldet.", "Optionally log together again and settle who owes whom."),
+      I("i_widget", "Startbildschirm-Widget", "Home screen widget", "Heute ausgegeben und Kilometer direkt auf dem Startbildschirm.", "Today's spending and km right on the home screen.")
+    ] },
+    { sec: ["Dein Wort", "Your word"], qs: [
+      { id: "i_top", t: ["Deine Top 3 — was soll als Nächstes kommen?", "Your top 3 — what should come next?"], text: true },
+      { id: "i_more", t: ["Was fehlt noch? Egal wie verrückt.", "What's still missing? However crazy."], text: true },
+      { id: "name", t: ["Dein Name (optional)", "Your name (optional)"], short: true }
+    ] }
+  ];
+  var SVDEF = {
+    s1: { data: function () { return SURVEY; }, key: "survey", sent: "surveySent", title: ["TripCash-Umfrage", "TripCash survey"], badge: ["Umfrage", "Survey"],
+          intro: ["3 Minuten, alles freiwillig. Geht offline — am Ende schickst du die Antworten per WhatsApp.", "3 minutes, everything optional. Works offline — at the end you send your answers via WhatsApp."] },
+    s2: { data: function () { return IDEAS; }, key: "survey2", sent: "survey2Sent", title: ["Ideen-Umfrage", "Ideas survey"], badge: ["Was kommt als Nächstes?", "What's next?"],
+          intro: ["44 Ideen für TripCash. Tipp bei jeder an, ob du sie willst — die mit den meisten „Will ich!“ baue ich zuerst.", "44 ideas for TripCash. Tap whether you want each one — the most “Want it!” ones get built first."] }
+  };
+  var svKind = "s1";
+  function svDef() { return SVDEF[svKind] || SVDEF.s1; }
+
+  function svAll() { var a = []; svDef().data().forEach(function (sc) { sc.qs.forEach(function (q) { a.push(q); }); }); return a; }
+  function svAnswers() { return Object.assign({}, R.getSettings()[svDef().key] || {}); }
+  function svSet(id, v) { var a = svAnswers(); if (v === "" || v == null) delete a[id]; else a[id] = v; R.setSetting(svDef().key, a); }
   function svLabel(q, v) {
     if (q.text || q.short || q.scale) return String(v);
     var o = q.o[+v]; return o ? o[0] : String(v);
   }
   function svText() {
     var a = svAnswers();
+    if (svKind === "s2") {
+      // Ideen nach Stimme sortiert: "Will ich!" zuerst
+      var out = ["💡 TripCash-Ideen" + (a.name ? " von " + a.name : "") + " (Version " + APP_VERSION + ")"];
+      [0, 1, 2].forEach(function (vote) {
+        var ids = [];
+        IDEAS.forEach(function (sc) { sc.qs.forEach(function (q) { if (q.o && a[q.id] === String(vote)) ids.push(q.t[0]); }); });
+        if (ids.length) out.push("", (vote === 0 ? "🔥 Will ich!" : vote === 1 ? "👍 Ganz nett" : "🙅 Brauch ich nicht") + " (" + ids.length + ")", ids.map(function (x) { return "• " + x; }).join("\n"));
+      });
+      if (a.i_top) out.push("", "🏆 Top 3: " + a.i_top);
+      if (a.i_more) out.push("", "💭 Was fehlt: " + a.i_more);
+      return out.join("\n");
+    }
     var lines = ["📝 TripCash-Umfrage" + (a.name ? " von " + a.name : "") + " (Version " + APP_VERSION + ")"];
-    SURVEY.forEach(function (sc) {
+    svDef().data().forEach(function (sc) {
       var part = sc.qs.filter(function (q) { return q.id !== "name" && a[q.id] != null && String(a[q.id]).trim() !== ""; });
       if (!part.length) return;
       lines.push("", "— " + sc.sec[0] + " —");
@@ -2214,19 +2333,17 @@
     return { n: all.filter(function (q) { return a[q.id] != null && String(a[q.id]).trim() !== ""; }).length, total: all.length };
   }
   function renderSurvey() {
-    var a = svAnswers(), L = isEn() ? 1 : 0, c = svCount();
+    var a = svAnswers(), L = isEn() ? 1 : 0, c = svCount(), D = svDef();
     var body = '<div class="sv" translate="no">' +
-      '<div class="sv-head"><span class="news-badge">' + (L ? "Survey" : "Umfrage") + "</span><p>" +
-      (L ? "3 minutes, everything optional. Works offline — at the end you send your answers via WhatsApp."
-         : "3 Minuten, alles freiwillig. Geht offline — am Ende schickst du die Antworten per WhatsApp.") + "</p>" +
+      '<div class="sv-head"><span class="news-badge">' + esc(D.badge[L]) + "</span><p>" + esc(D.intro[L]) + "</p>" +
       '<div class="sv-prog"><i style="width:' + Math.round(c.n / c.total * 100) + '%"></i></div><small id="sv-count">' + c.n + " / " + c.total + "</small></div>";
-    SURVEY.forEach(function (sc) {
+    D.data().forEach(function (sc) {
       body += '<div class="nt-sec">' + esc(sc.sec[L]) + "</div>";
       var inCard = sc.qs[0].small;
       if (inCard) body += '<div class="sv-q">';
       sc.qs.forEach(function (q) {
         var v = a[q.id];
-        var head = '<div class="sv-t">' + esc(q.t[L]) + "</div>";
+        var head = '<div class="sv-t">' + esc(q.t[L]) + (q.d ? '<small class="sv-d">' + esc(q.d[L]) + "</small>" : "") + "</div>";
         var ctl;
         if (q.text) ctl = '<textarea class="sv-in" data-sv="' + q.id + '" rows="3">' + esc(v || "") + "</textarea>";
         else if (q.short) ctl = '<input class="sv-in" type="text" maxlength="40" data-sv="' + q.id + '" value="' + esc(v || "") + '" />';
@@ -2236,7 +2353,7 @@
             var val = String(i + st);
             return '<button class="' + (v === val ? "on" : "") + '" data-a="sv-pick" data-q="' + q.id + '" data-v="' + val + '">' + val + "</button>";
           }).join("") + '</div><div class="sv-ends"><span>' + esc(q.ends[0][L]) + "</span><span>" + esc(q.ends[1][L]) + "</span></div>";
-        } else ctl = '<div class="sv-opts' + (q.small ? " four" : "") + '">' + q.o.map(function (o, i) {
+        } else ctl = '<div class="sv-opts' + (q.three ? " three" : q.small ? " four" : "") + '">' + q.o.map(function (o, i) {
           return '<button class="chip' + (v === String(i) ? " on" : "") + '" data-a="sv-pick" data-q="' + q.id + '" data-v="' + i + '">' + esc(o[L]) + "</button>";
         }).join("") + "</div>";
         body += inCard ? '<div class="sv-row">' + head + ctl + "</div>" : '<div class="sv-q">' + head + ctl + "</div>";
@@ -2246,10 +2363,10 @@
     body += "</div>";
     var foot = '<button class="btn" data-a="sv-send">' + (L ? "Send via WhatsApp" : "Per WhatsApp senden") + "</button>" +
       '<div class="btn-row" style="margin-top:8px"><button class="btn ghost sm" data-a="sv-share">' + (L ? "Other app …" : "Andere App …") + '</button><button class="btn ghost sm" data-a="sv-copy">' + (L ? "Copy" : "Kopieren") + "</button></div>";
-    return sheet(L ? "TripCash survey" : "TripCash-Umfrage", body, { foot: foot });
+    return sheet(D.title[L], body, { foot: foot });
   }
   function svDone(how) {
-    R.setSetting("surveySent", Date.now());
+    R.setSetting(svDef().sent, Date.now());
     ui.sheet = null;
     showToast(how === "copy" ? (isEn() ? "Copied — paste it into WhatsApp. Thanks!" : "Kopiert — in WhatsApp einfügen. Danke!") : (isEn() ? "Thanks for your feedback!" : "Danke für dein Feedback!"));
     render();
@@ -2258,6 +2375,12 @@
   /* ----- Was ist neu? (einmal nach jedem Update) ----- */
   // Neueste Version oben. Texte direkt zweisprachig, "todo" = was der Nutzer selbst tun sollte.
   var NEWS = [
+    { v: "60", date: "2026-12-02", items: [
+      { ic: "💡", de: ["Ideen-Umfrage", "44 Ideen für die nächsten Versionen — von Lohn & Stundenzettel über Liter-Verbrauch bis Spotify-Wrapped-Rückblick. Tipp an, was du willst, und schick es per WhatsApp. Unter Mehr → Ideen-Umfrage oder in der Glocke."],
+                 en: ["Ideas survey", "44 ideas for the next versions — from wages & timesheets to fuel consumption and a Spotify-Wrapped-style review. Tap what you want and send it via WhatsApp. Under More → Ideas survey or in the bell."] },
+      { ic: "📷", de: ["Tacho per Foto", "Im Kilometer-Fenster: „Foto vom Tacho“ — TripCash liest den Kilometerstand und nimmt die Zahl, die zu deinem letzten Stand passt (Tageskilometer und Uhrzeit werden ignoriert). Bitte kurz prüfen, dann speichern."],
+                 en: ["Odometer by photo", "In the kilometres sheet: “Photo of the odometer” — TripCash reads the number and picks the one that fits your last reading (trip meter and clock are ignored). Check quickly, then save."] }
+    ] },
     { v: "59", date: "2026-12-02", items: [
       { ic: "🤯", de: ["Über 1000 Kilometer-Fakten", "Rund 250 Vergleiche — Berge, Türme, Brücken, Tunnel, Rennstrecken, Flüsse, Traumstraßen, Tiere, Züge, Raumsonden — jeweils aus sechs Blickwinkeln: deine km seit dem ersten Stand, der ganze Tacho, Ø pro Tag, dieser Monat, diese Woche und dein letzter Fahrtag. Keiner wiederholt sich, bis du alle gesehen hast."],
                  en: ["Over 1000 kilometre facts", "About 250 comparisons — mountains, towers, bridges, tunnels, race tracks, rivers, dream roads, animals, trains, space probes — each from six angles: your km since the first reading, the whole odometer, Ø per day, this month, this week and your last driving day. None repeats until you've seen them all."] },
@@ -3150,7 +3273,8 @@
         markAllRead(buildNotifs(R.getState()));
         render(); return;
       }
-      case "survey": ui.sheet = "survey"; render(); return;
+      case "survey": svKind = "s1"; ui.sheet = "survey"; render(); return;
+      case "survey2": svKind = "s2"; ui.sheet = "survey"; render(); return;
       case "install":
         if (installEvt) {
           var ev = installEvt; installEvt = null;
@@ -3223,7 +3347,8 @@
         else if (v === "tab-overview") { ui.view = "trip"; ui.tab = "overview"; }
         else if (v === "rates") { ui.sheet = "rates"; }
         else if (v === "backup") { render(); doBackup(); return; }
-        else if (v === "survey") { ui.sheet = "survey"; }
+        else if (v === "survey") { svKind = "s1"; ui.sheet = "survey"; }
+        else if (v === "survey2") { svKind = "s2"; ui.sheet = "survey"; }
         else if (v === "km-add") { ui.kmEdit = null; ui.sheet = "km"; }
         else if (v === "add-yesterday") { openAdd("expense"); qa.date = addDays(R.todayISO(), -1); qa.details = true; }
         render(); return;
@@ -3304,6 +3429,9 @@
     } else if (t.classList.contains("scan-input")) {
       t.value = "";
       startScan(file);
+    } else if (t.classList.contains("km-photo-input")) {
+      t.value = "";
+      readOdoPhoto(file);
     } else if (t.classList.contains("photo-input")) {
       var files = Array.prototype.slice.call(t.files || []);
       t.value = "";

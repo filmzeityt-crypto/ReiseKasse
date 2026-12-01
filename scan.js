@@ -557,7 +557,43 @@
     return Promise.all([pre, getWorker()]).then(function () { progressCb = null; return true; });
   }
 
+  // Tacho-Foto: nur Ziffern lesen, normal und invertiert (helle Ziffern auf dunklem Display),
+  // liefert alle 4- bis 7-stelligen Zahlen — die Auswahl trifft die App anhand des letzten Stands.
+  function readNumbers(file, onProgress) {
+    progressCb = onProgress || null;
+    return Promise.all([getWorker(), prepareImage(file)]).then(function (res) {
+      var worker = res[0], canvas = res[1];
+      var inv = document.createElement("canvas"); inv.width = canvas.width; inv.height = canvas.height;
+      var ictx = inv.getContext("2d"); ictx.drawImage(canvas, 0, 0);
+      try { var d = ictx.getImageData(0, 0, inv.width, inv.height); for (var i = 0; i < d.data.length; i += 4) { d.data[i] = 255 - d.data[i]; d.data[i + 1] = 255 - d.data[i + 1]; d.data[i + 2] = 255 - d.data[i + 2]; } ictx.putImageData(d, 0, 0); } catch (e) {}
+      var runs = [[canvas, "11"], [inv, "11"], [canvas, "6"], [inv, "6"]], found = [];
+      function run(k) {
+        if (k >= runs.length) return Promise.resolve();
+        return worker.setParameters({ tessedit_pageseg_mode: runs[k][1], tessedit_char_whitelist: "0123456789 " }).catch(function () {})
+          .then(function () { return worker.recognize(runs[k][0]); })
+          .then(function (r) {
+            var txt = (r && r.data && r.data.text) || "";
+            txt.split(/\n/).forEach(function (line) {
+              (line.match(/\d[\d ]{2,9}\d/g) || []).forEach(function (m) {
+                var joined = m.replace(/ /g, "");
+                if (joined.length >= 4 && joined.length <= 7) found.push(+joined);
+                m.split(/ +/).forEach(function (p) { if (p.length >= 4 && p.length <= 7) found.push(+p); });
+              });
+            });
+            return run(k + 1);
+          });
+      }
+      return run(0).then(function () {
+        return worker.setParameters({ tessedit_char_whitelist: "", tessedit_pageseg_mode: "6" }).catch(function () {}).then(function () {
+          progressCb = null;
+          return found.filter(function (v, i) { return found.indexOf(v) === i; });
+        });
+      });
+    }, function (e) { progressCb = null; throw e; });
+  }
+
   window.TripCashScan = {
+    readNumbers: readNumbers,
     scan: scan,
     prepare: prepare,
     isLoaded: function () { return !!workerPromise; },
