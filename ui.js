@@ -8,7 +8,7 @@
   "use strict";
   var R = window.Reisekasse;
   var appEl = document.getElementById("app");
-  var APP_VERSION = "56";
+  var APP_VERSION = "57";
 
   var ui = {
     view: "home",        // "home" | "trip"
@@ -1536,54 +1536,176 @@
     res.costKm = res.total > 0 && fuel > 0 ? fuel / res.total : 0;
     return res;
   }
-  // Verrückte Vergleiche zu den gefahrenen km (gerundete, bekannte Distanzen)
+  // 100 verrückte Vergleiche zu den gefahrenen km (gerundete, bekannte Werte; "ca." wo nur ungefähr bekannt)
+  // d: Strecke in km · de/en: Text nach "x-mal" · deOf/enOf: nach "Schon x %" · pct: nur in Prozent · pl: "So viel wie x …"
+  // v: Geschwindigkeit in km/h → "bräuchte dafür …"
+  function F(d, ic, de, en, deOf, enOf, o) { return Object.assign({ km: d, ic: ic, de: de, en: en, deOf: deOf, enOf: enOf }, o || {}); }
+  function P(d, ic, de, en) { return { km: d, ic: ic, de: de, en: en, pct: true }; }
+  function S(d, ic, de, en) { return { km: d, ic: ic, de: de, en: en, pl: true }; }
+  function V(kmh, ic, de, en) { return { kmh: kmh, ic: ic, de: de, en: en }; }
   var KM_FACTS = [
-    // de/en: nach "x-mal …"   deOf/enOf: nach "Schon x % …"
-    { km: 384400, ic: "🌙", de: "der Strecke zum Mond", en: "of the way to the Moon", pct: true },
-    { km: 149600000, ic: "☀️", de: "der Strecke zur Sonne", en: "of the way to the Sun", pct: true },
-    { km: 40075, ic: "🌍", de: "um die ganze Erde (Äquator)", en: "around the whole Earth (equator)", deOf: "einer Erdumrundung", enOf: "a trip around the Earth" },
-    { km: 190, ic: "🚗", de: "Leipzig–Berlin (Autobahn)", en: "Leipzig–Berlin by motorway", deOf: "Leipzig–Berlin", enOf: "Leipzig–Berlin" },
-    { km: 155, ic: "🧱", de: "die komplette Berliner Mauer entlang", en: "along the entire Berlin Wall", deOf: "der Berliner Mauer", enOf: "the Berlin Wall" },
-    { km: 2033, ic: "🇳🇿", de: "ganz Neuseeland auf dem State Highway 1 (Cape Reinga–Bluff)", en: "all of New Zealand on State Highway 1 (Cape Reinga–Bluff)", deOf: "ganz Neuseeland auf dem SH1 (Cape Reinga–Bluff)", enOf: "all of NZ on SH1 (Cape Reinga–Bluff)" },
-    { km: 92, ic: "⛴️", de: "mit der Fähre Wellington–Picton", en: "on the Wellington–Picton ferry", deOf: "der Fähre Wellington–Picton", enOf: "the Wellington–Picton ferry" },
-    { km: 118, ic: "🏔️", de: "die Milford Road (Te Anau–Milford Sound)", en: "the Milford Road (Te Anau–Milford Sound)", deOf: "der Milford Road", enOf: "the Milford Road" },
-    { km: 3000, ic: "🥾", de: "den Te Araroa (ganz Neuseeland zu Fuß)", en: "the Te Araroa (all of NZ on foot)", deOf: "des Te Araroa (ganz Neuseeland zu Fuß)", enOf: "the Te Araroa (all of NZ on foot)" },
-    { km: 3940, ic: "🛣️", de: "die Route 66", en: "Route 66", deOf: "der Route 66", enOf: "Route 66" },
-    { km: 42.195, ic: "🏃", de: "Marathons", en: "marathons", plural: true },
-    { km: 1233, ic: "🌊", de: "den ganzen Rhein entlang", en: "along the whole Rhine", deOf: "des Rheins", enOf: "the Rhine" },
-    { km: 8850, ic: "🐉", de: "die Chinesische Mauer (Ming-Zeit) entlang", en: "along the Great Wall of China (Ming era)", deOf: "der Chinesischen Mauer", enOf: "the Great Wall of China" },
-    { km: 18200, ic: "✈️", de: "Frankfurt–Auckland (Luftlinie)", en: "Frankfurt–Auckland as the crow flies", deOf: "der Luftlinie Frankfurt–Auckland", enOf: "Frankfurt–Auckland as the crow flies" },
-    { km: 400, ic: "🛰️", de: "hoch zur ISS", en: "up to the ISS", deOf: "der Strecke hoch zur ISS", enOf: "the way up to the ISS" },
-    { km: 8.849, ic: "⛰️", de: "Mount Everests übereinander gestapelt", en: "Mount Everests stacked on top of each other", plural: true },
-    { km: 3.724, ic: "🗻", de: "Aoraki / Mount Cooks übereinander gestapelt", en: "Aoraki / Mount Cooks stacked up", plural: true },
-    { km: 1.02, ic: "🌉", de: "Auckland Harbour Bridges hintereinander", en: "Auckland Harbour Bridges end to end", plural: true }
+    // Weltall
+    P(384400, "🌙", "der Strecke zum Mond", "of the way to the Moon"),
+    P(149600000, "☀️", "der Strecke zur Sonne", "of the way to the Sun"),
+    P(54600000, "🔴", "der Strecke zum Mars (bei größter Annäherung)", "of the way to Mars (at its closest)"),
+    P(38000000, "🟡", "der Strecke zur Venus (bei größter Annäherung, ca.)", "of the way to Venus (at its closest, approx.)"),
+    P(1392700, "🌞", "des Sonnendurchmessers", "of the Sun's diameter"),
+    P(439264, "🪐", "einer Jupiter-Umrundung (Äquator)", "of a lap around Jupiter (equator)"),
+    F(400, "🛰️", "hoch zur ISS", "up to the ISS", "der Strecke hoch zur ISS", "the way up to the ISS"),
+    F(540, "🔭", "hoch zum Hubble-Teleskop (ca.)", "up to the Hubble telescope (approx.)", "der Strecke zum Hubble-Teleskop", "the way up to Hubble"),
+    F(100, "🚀", "bis zur Grenze des Weltalls (Kármán-Linie)", "up to the edge of space (Kármán line)", "der Strecke ins Weltall", "the way to space"),
+    F(35786, "📡", "hoch zu den geostationären Satelliten", "up to geostationary satellites", "der Strecke zu den Fernsehsatelliten", "the way up to TV satellites"),
+    F(10921, "🌕", "um den Mond herum", "around the Moon", "einer Mondumrundung", "a lap around the Moon"),
+    F(21344, "🟠", "um den Mars herum", "around Mars", "einer Marsumrundung", "a lap around Mars"),
+    F(3474, "🌑", "quer durch den Mond", "straight through the Moon", "des Monddurchmessers", "the Moon's diameter"),
+    F(12742, "🌐", "quer durch die Erde", "straight through the Earth", "des Erddurchmessers", "the Earth's diameter"),
+    // Erde
+    F(40075, "🌍", "um die ganze Erde (Äquator)", "around the whole Earth (equator)", "einer Erdumrundung", "a trip around the Earth"),
+    F(20004, "🧭", "vom Nordpol zum Südpol", "from the North Pole to the South Pole", "der Strecke Nordpol–Südpol", "the North-to-South-Pole trip"),
+    F(20037, "🔄", "bis ans andere Ende der Welt (halber Erdumfang)", "to the other side of the world (half the Earth)", "des Wegs ans andere Ende der Welt", "the way to the other side of the world"),
+    F(18200, "✈️", "Frankfurt–Auckland (Luftlinie, ca.)", "Frankfurt–Auckland as the crow flies (approx.)", "der Luftlinie Frankfurt–Auckland", "Frankfurt–Auckland as the crow flies"),
+    F(15300, "🛫", "den längsten Linienflug (Singapur–New York, ca.)", "the longest scheduled flight (Singapore–New York, approx.)", "des längsten Linienflugs der Welt", "the world's longest scheduled flight"),
+    F(2160, "🦘", "Auckland–Sydney (Luftlinie, ca.)", "Auckland–Sydney as the crow flies (approx.)", "der Strecke Auckland–Sydney", "Auckland–Sydney"),
+    F(30000, "🌎", "die Panamericana (ca.)", "the Pan-American Highway (approx.)", "der Panamericana", "the Pan-American Highway"),
+    F(9289, "🚂", "mit der Transsib (Moskau–Wladiwostok)", "on the Trans-Siberian (Moscow–Vladivostok)", "der Transsibirischen Eisenbahn", "the Trans-Siberian Railway"),
+    F(3940, "🛣️", "die Route 66", "Route 66", "der Route 66", "Route 66"),
+    F(4500, "🇺🇸", "New York–Los Angeles (Straße, ca.)", "New York–Los Angeles by road (approx.)", "der Fahrt New York–Los Angeles", "the New York–LA drive"),
+    F(7821, "🍁", "den Trans-Canada Highway", "the Trans-Canada Highway", "des Trans-Canada Highways", "the Trans-Canada Highway"),
+    F(14500, "🐨", "einmal rund um Australien (Highway 1, ca.)", "around Australia on Highway 1 (approx.)", "einer Australien-Umrundung", "a lap around Australia"),
+    F(8850, "🐉", "die Chinesische Mauer (Ming-Zeit) entlang", "along the Great Wall of China (Ming era)", "der Chinesischen Mauer", "the Great Wall of China"),
+    F(6650, "🐊", "den Nil entlang (ca.)", "along the Nile (approx.)", "des Nils", "the Nile"),
+    F(6400, "🦜", "den Amazonas entlang (ca.)", "along the Amazon (approx.)", "des Amazonas", "the Amazon"),
+    F(2300, "🐠", "das Great Barrier Reef entlang (ca.)", "along the Great Barrier Reef (approx.)", "des Great Barrier Reefs", "the Great Barrier Reef"),
+    F(446, "🏜️", "durch den Grand Canyon", "through the Grand Canyon", "des Grand Canyons", "the Grand Canyon"),
+    F(4800, "🐪", "quer durch die Sahara (ca.)", "across the Sahara (approx.)", "einer Sahara-Durchquerung", "a Sahara crossing"),
+    F(636, "🧊", "den Baikalsee entlang", "along Lake Baikal", "des Baikalsees", "Lake Baikal"),
+    F(82, "🚢", "durch den Panamakanal", "through the Panama Canal", "des Panamakanals", "the Panama Canal"),
+    F(193, "⚓", "durch den Suezkanal", "through the Suez Canal", "des Suezkanals", "the Suez Canal"),
+    F(3500, "🏔️", "den Appalachian Trail (ca.)", "the Appalachian Trail (approx.)", "des Appalachian Trails", "the Appalachian Trail"),
+    F(4265, "🌲", "den Pacific Crest Trail", "the Pacific Crest Trail", "des Pacific Crest Trails", "the Pacific Crest Trail"),
+    F(4800, "🚴", "das Race Across America (ca.)", "the Race Across America (approx.)", "des Race Across America", "the Race Across America"),
+    // Deutschland & Europa
+    F(190, "🚗", "Leipzig–Berlin (Autobahn, ca.)", "Leipzig–Berlin by motorway (approx.)", "der Strecke Leipzig–Berlin", "Leipzig–Berlin"),
+    F(155, "🧱", "die komplette Berliner Mauer entlang", "along the entire Berlin Wall", "der Berliner Mauer", "the Berlin Wall"),
+    F(780, "🥨", "Hamburg–München (Autobahn, ca.)", "Hamburg–Munich by motorway (approx.)", "der Strecke Hamburg–München", "Hamburg–Munich"),
+    F(1050, "🥐", "Berlin–Paris (Straße, ca.)", "Berlin–Paris by road (approx.)", "der Strecke Berlin–Paris", "Berlin–Paris"),
+    F(13200, "🇩🇪", "das komplette deutsche Autobahnnetz (ca.)", "the entire German autobahn network (approx.)", "des deutschen Autobahnnetzes", "the German autobahn network"),
+    F(1233, "🌊", "den ganzen Rhein entlang", "along the whole Rhine", "des Rheins", "the Rhine"),
+    F(2857, "🎻", "die ganze Donau entlang", "along the whole Danube", "der Donau", "the Danube"),
+    F(1094, "🏞️", "die ganze Elbe entlang", "along the whole Elbe", "der Elbe", "the Elbe"),
+    F(346, "🎡", "die Themse entlang", "along the Thames", "der Themse", "the Thames"),
+    F(777, "🗼", "die Seine entlang", "along the Seine", "der Seine", "the Seine"),
+    F(273, "⛵", "einmal um den Bodensee (ca.)", "around Lake Constance (approx.)", "einer Bodensee-Runde", "a lap of Lake Constance"),
+    F(37, "🦕", "den Loch Ness entlang", "along Loch Ness", "des Loch Ness", "Loch Ness"),
+    F(800, "🐚", "den Jakobsweg (Camino Francés, ca.)", "the Camino de Santiago (Camino Francés, approx.)", "des Jakobswegs", "the Camino de Santiago"),
+    F(3500, "🚵", "die Tour de France (ca.)", "the Tour de France (approx.)", "der Tour de France", "the Tour de France"),
+    F(50.45, "🚄", "durch den Eurotunnel", "through the Channel Tunnel", "des Eurotunnels", "the Channel Tunnel"),
+    F(57.1, "🚇", "durch den Gotthard-Basistunnel", "through the Gotthard Base Tunnel", "des Gotthard-Basistunnels", "the Gotthard Base Tunnel"),
+    F(33.8, "🏊", "durch den Ärmelkanal geschwommen", "swum across the English Channel", "einer Ärmelkanal-Durchquerung", "an English Channel swim"),
+    F(14, "🌉", "über die Straße von Gibraltar", "across the Strait of Gibraltar", "der Straße von Gibraltar", "the Strait of Gibraltar"),
+    F(31, "🕌", "den Bosporus entlang", "along the Bosphorus", "des Bosporus", "the Bosphorus"),
+    F(7.845, "🌁", "über die Øresundbrücke", "across the Øresund Bridge", "der Øresundbrücke", "the Øresund Bridge"),
+    F(55, "🌏", "über die Hongkong-Zhuhai-Macau-Brücke", "across the Hong Kong–Zhuhai–Macau Bridge", "der Hongkong-Zhuhai-Macau-Brücke", "the HK–Zhuhai–Macau Bridge"),
+    F(2.737, "🌉", "über die Golden Gate Bridge", "across the Golden Gate Bridge", "der Golden Gate Bridge", "the Golden Gate Bridge"),
+    // Neuseeland
+    F(2033, "🇳🇿", "ganz Neuseeland auf dem State Highway 1 (Cape Reinga–Bluff)", "all of New Zealand on State Highway 1 (Cape Reinga–Bluff)", "ganz Neuseeland auf dem SH1 (Cape Reinga–Bluff)", "all of NZ on SH1 (Cape Reinga–Bluff)"),
+    F(92, "⛴️", "mit der Fähre Wellington–Picton", "on the Wellington–Picton ferry", "der Fähre Wellington–Picton", "the Wellington–Picton ferry"),
+    F(118, "🏔️", "die Milford Road (Te Anau–Milford Sound)", "the Milford Road (Te Anau–Milford Sound)", "der Milford Road", "the Milford Road"),
+    F(3000, "🥾", "den Te Araroa (ganz Neuseeland zu Fuß, ca.)", "the Te Araroa (all of NZ on foot, approx.)", "des Te Araroa (ganz Neuseeland zu Fuß)", "the Te Araroa (all of NZ on foot)"),
+    F(19.4, "🌋", "das Tongariro Alpine Crossing", "the Tongariro Alpine Crossing", "des Tongariro Alpine Crossing", "the Tongariro Alpine Crossing"),
+    F(53.5, "🌿", "den Milford Track", "the Milford Track", "des Milford Tracks", "the Milford Track"),
+    F(60, "🏖️", "den Abel Tasman Coast Track", "the Abel Tasman Coast Track", "des Abel Tasman Coast Tracks", "the Abel Tasman Coast Track"),
+    F(32, "🏕️", "den Routeburn Track", "the Routeburn Track", "des Routeburn Tracks", "the Routeburn Track"),
+    F(60, "⛰️", "den Kepler Track", "the Kepler Track", "des Kepler Tracks", "the Kepler Track"),
+    F(425, "🛶", "den ganzen Waikato River (längster Fluss Neuseelands)", "along the whole Waikato River (NZ's longest)", "des Waikato River", "the Waikato River"),
+    F(193, "🎣", "einmal um den Lake Taupō (ca.)", "around Lake Taupō (approx.)", "einer Runde um den Lake Taupō", "a lap of Lake Taupō"),
+    F(88, "🏝️", "den Ninety Mile Beach (eigentlich nur ca. 88 km)", "Ninety Mile Beach (actually only about 88 km)", "des Ninety Mile Beach", "Ninety Mile Beach"),
+    F(640, "🏙️", "Auckland–Wellington (Straße, ca.)", "Auckland–Wellington by road (approx.)", "der Strecke Auckland–Wellington", "Auckland–Wellington"),
+    F(480, "🗺️", "Christchurch–Queenstown (Straße, ca.)", "Christchurch–Queenstown by road (approx.)", "der Strecke Christchurch–Queenstown", "Christchurch–Queenstown"),
+    F(223, "🚞", "mit dem TranzAlpine (Christchurch–Greymouth)", "on the TranzAlpine (Christchurch–Greymouth)", "des TranzAlpine", "the TranzAlpine"),
+    F(681, "🚆", "mit dem Northern Explorer (Auckland–Wellington)", "on the Northern Explorer (Auckland–Wellington)", "des Northern Explorer", "the Northern Explorer"),
+    F(15000, "🌊", "die ganze Küste Neuseelands entlang (ca.)", "along NZ's entire coastline (approx.)", "der Küste Neuseelands", "NZ's coastline"),
+    F(25000, "🐑", "alle Schafe Neuseelands hintereinander (ca. 25 Mio. × 1 m)", "all of NZ's sheep nose to tail (approx. 25 million × 1 m)", "aller Schafe Neuseelands hintereinander", "all of NZ's sheep in a row"),
+    F(7950, "🤝", "alle Neuseeländer Hand in Hand (ca. 5,3 Mio. × 1,5 m)", "all New Zealanders holding hands (approx. 5.3 million × 1.5 m)", "aller Neuseeländer Hand in Hand", "all Kiwis holding hands"),
+    // Gestapelt / hintereinander
+    S(8.849, "⛰️", "Mount Everests übereinander gestapelt", "Mount Everests stacked on top of each other"),
+    S(3.724, "🗻", "Aoraki / Mount Cooks übereinander gestapelt", "Aoraki / Mount Cooks stacked up"),
+    S(4.806, "🏔️", "Mont Blancs übereinander", "Mont Blancs stacked up"),
+    S(2.962, "🇩🇪", "Zugspitzen übereinander", "Zugspitzes stacked up"),
+    S(5.895, "🦒", "Kilimandscharos übereinander", "Kilimanjaros stacked up"),
+    S(10.935, "🌊", "Tauchgänge bis zum tiefsten Punkt des Meeres (Marianengraben)", "dives to the deepest point of the ocean (Mariana Trench)"),
+    S(0.828, "🏙️", "Burj Khalifas übereinander", "Burj Khalifas stacked up"),
+    S(0.328, "🗼", "Sky Towers (Auckland) übereinander", "Sky Towers (Auckland) stacked up"),
+    S(0.368, "📺", "Berliner Fernsehtürme übereinander", "Berlin TV Towers stacked up"),
+    S(0.33, "🗼", "Eiffeltürme übereinander", "Eiffel Towers stacked up"),
+    S(0.157, "⛪", "Kölner Dome übereinander", "Cologne Cathedrals stacked up"),
+    S(1.02, "🌉", "Auckland Harbour Bridges hintereinander", "Auckland Harbour Bridges end to end"),
+    S(0.105, "⚽", "Fußballfelder hintereinander", "football pitches end to end"),
+    S(0.043, "🪂", "Kawarau-Bungy-Sprünge (43 m) übereinander", "Kawarau bungy jumps (43 m) stacked up"),
+    S(42.195, "🏃", "Marathons", "marathons"),
+    S(21.0975, "👟", "Halbmarathons", "half marathons"),
+    S(226, "🏊", "Ironman-Triathlons", "Ironman triathlons"),
+    S(246, "🏛️", "Spartathlons (Athen–Sparta)", "Spartathlons (Athens–Sparta)"),
+    // Geschwindigkeiten: "… bräuchte dafür …"
+    V(5, "🚶", "Zu Fuß (5 km/h, ohne Pause) bräuchtest du", "On foot (5 km/h, non-stop) you'd need"),
+    V(20, "🚲", "Mit dem Fahrrad (20 km/h) bräuchtest du", "By bike (20 km/h) you'd need"),
+    V(0.05, "🐌", "Eine Schnecke bräuchte", "A snail would need"),
+    V(110, "🐆", "Ein Gepard im Vollsprint (ca. 110 km/h) bräuchte", "A cheetah at full sprint (approx. 110 km/h) would need"),
+    V(1235, "🔊", "Der Schall bräuchte", "Sound would need"),
+    V(2180, "🛩️", "Die Concorde bräuchte", "Concorde would need"),
+    V(27600, "🛰️", "Die ISS bräuchte", "The ISS would need"),
+    V(1079252849, "⚡", "Das Licht bräuchte", "Light would need"),
+    V(0.0000000057, "🌏", "Die Pazifische Platte (ca. 5 cm pro Jahr) bräuchte", "The Pacific Plate (approx. 5 cm a year) would need"),
+    V(0.0000000171, "💇", "Deine Haare (ca. 15 cm pro Jahr) bräuchten", "Your hair (approx. 15 cm a year) would need")
   ];
+  function kmDur(hours, en) {
+    function n(v, d) { return v.toLocaleString(en ? "en-NZ" : "de-DE", { maximumFractionDigits: d }); }
+    var s = hours * 3600;
+    if (s < 1) return n(s * 1000, s * 1000 < 10 ? 2 : 0) + (en ? " milliseconds" : " Millisekunden");
+    if (s < 60) return n(s, s < 10 ? 1 : 0) + (en ? " seconds" : " Sekunden");
+    if (hours < 1) return n(s / 60, 0) + (en ? " minutes" : " Minuten");
+    if (hours < 48) return n(hours, hours < 10 ? 1 : 0) + (en ? " hours" : " Stunden");
+    var days = hours / 24;
+    if (days < 730) return n(days, 0) + (en ? " days" : " Tage");
+    var years = days / 365.25;
+    if (years < 1e6) return n(years, 0) + (en ? " years" : " Jahre");
+    if (years < 1e9) return n(years / 1e6, 1) + (en ? " million years" : " Millionen Jahre");
+    return n(years / 1e9, 1) + (en ? " billion years" : " Milliarden Jahre");
+  }
   function kmFact(total, seed) {
     var en = isEn();
     if (!(total > 0)) return null;
-    // Nur Vergleiche, die eine schöne Zahl ergeben (0,1 % bis 2000-mal)
-    var c = KM_FACTS.filter(function (f) { var r = total / f.km; return f.pct ? r >= 0.00001 && r < 1 : r >= 0.3 && r <= 2000; });
-    // Spaß-Rechnungen ohne feste Strecke
-    var walkDays = total / 5 / 24, light = total / 299792 * 1000, snailYears = total / 0.05 / 24 / 365;
-    c.push({ special: "walk" }, { special: "light" });
-    if (snailYears >= 1) c.push({ special: "snail" });
-    var f = c[Math.abs(seed) % c.length];
-    function n(v, d) { return v.toLocaleString(en ? "en-NZ" : "de-DE", { maximumFractionDigits: d, minimumFractionDigits: 0 }); }
-    if (f.special === "walk") return "🚶 " + (en ? "On foot that's " + n(walkDays, walkDays < 10 ? 1 : 0) + " days of walking — non-stop." : "Zu Fuß wären das " + n(walkDays, walkDays < 10 ? 1 : 0) + " Tage Laufen — ohne Pause.");
-    if (f.special === "light") return "⚡ " + (en ? "Light covers that in " + n(light, light < 10 ? 2 : 0) + " milliseconds." : "Licht schafft das in " + n(light, light < 10 ? 2 : 0) + " Millisekunden.");
-    if (f.special === "snail") return "🐌 " + (en ? "A snail would need " + n(snailYears, 0) + " years for it." : "Eine Schnecke bräuchte dafür " + n(snailYears, 0) + " Jahre.");
-    var r = total / f.km;
-    if (f.pct) {
-      var p = r * 100;
-      return f.ic + " " + n(p, p < 0.01 ? 4 : p < 1 ? 3 : 1) + " % " + (en ? f.en : f.de);
+    // Nur Vergleiche, die eine schöne Zahl ergeben
+    var c = KM_FACTS.filter(function (f) {
+      if (f.kmh) return true;
+      var r = total / f.km;
+      if (f.pct) return r >= 0.00001 && r < 1;
+      if (f.pl) return r >= 1 && r <= 1000000;
+      return r >= 0.3 && r <= 2000;
+    });
+    // Noch nicht gezeigte zuerst — erst wenn alle durch sind, geht es von vorne los
+    var log = (R.getSettings().kmFactLog || []).slice();
+    function key(x) { return x.ic + (x.km || x.kmh); }
+    var f = seed && seed.key ? c.filter(function (x) { return key(x) === seed.key; })[0] : null;
+    if (!f) {
+      var fresh = c.filter(function (x) { return log.indexOf(key(x)) === -1; });
+      if (!fresh.length) { log = []; fresh = c; }
+      f = fresh[Math.floor(Math.random() * fresh.length)];
+      log.push(key(f)); if (log.length > 150) log = log.slice(-150);
+      R.setSetting("kmFactLog", log);
+      kmCurrent = { key: key(f) };
     }
-    if (f.plural) return f.ic + " " + (en ? "Like " : "So viel wie ") + n(r, r < 10 ? 1 : 0) + " " + (en ? f.en : f.de);
+    function n(v, d) { return v.toLocaleString(en ? "en-NZ" : "de-DE", { maximumFractionDigits: d, minimumFractionDigits: 0 }); }
+    if (f.kmh) return f.ic + " " + (en ? f.en : f.de) + " " + kmDur(total / f.kmh, en) + (en ? "." : " dafür.");
+    var r = total / f.km;
+    if (f.pct) { var p = r * 100; return f.ic + " " + n(p, p < 0.01 ? 4 : p < 1 ? 3 : 1) + " % " + (en ? f.en : f.de); }
+    if (f.pl) return f.ic + " " + (en ? "Like " : "So viel wie ") + n(r, r < 10 ? 1 : 0) + " " + (en ? f.en : f.de);
     return f.ic + " " + (r < 1 ? (en ? "Already " + n(r * 100, 0) + " % of " + (f.enOf || f.en) : "Schon " + n(r * 100, 0) + " % " + (f.deOf || f.de))
       : n(r, r < 10 ? 1 : 0) + (en ? " times " : "-mal ") + (en ? f.en : f.de));
   }
-  var kmSeed = Math.floor(Math.random() * 1000);
+  var kmCurrent = null;
   function kmFactHtml(total) {
-    var t = kmFact(total, kmSeed);
+    var t = kmFact(total, kmCurrent);
     return t ? '<div class="km-fact"><span>' + esc(t) + '</span><button class="km-dice" data-a="km-fact" aria-label="' + (isEn() ? "Another fact" : "Noch ein Fakt") + '">🎲</button></div>' : "";
   }
 
@@ -1956,6 +2078,10 @@
   /* ----- Was ist neu? (einmal nach jedem Update) ----- */
   // Neueste Version oben. Texte direkt zweisprachig, "todo" = was der Nutzer selbst tun sollte.
   var NEWS = [
+    { v: "57", date: "2026-12-02", items: [
+      { ic: "🎲", de: ["Über 100 Kilometer-Fakten", "Vom Mars über die Transsib und den Milford Track bis zu allen Schafen Neuseelands hintereinander. TripCash zeigt zuerst die, die du noch nicht kennst — so gibt es jeden Tag neue."],
+                 en: ["Over 100 kilometre facts", "From Mars to the Trans-Siberian, the Milford Track and all of NZ's sheep in a row. TripCash shows the ones you haven't seen first — so there's something new every day."] }
+    ] },
     { v: "56", date: "2026-12-02", items: [
       { ic: "🌙", de: ["Verrückte Kilometer-Fakten", "Deine gefahrenen km im Vergleich: so viel Prozent der Strecke zum Mond, x-mal Leipzig–Berlin, die ganze Berliner Mauer, ganz Neuseeland auf dem SH1 … Jedes Mal etwas anderes — oder auf 🎲 tippen."],
                  en: ["Crazy kilometre facts", "Your km compared: percent of the way to the Moon, times Leipzig–Berlin, the whole Berlin Wall, all of NZ on SH1 … Something new each time — or tap 🎲."] }
@@ -2859,8 +2985,8 @@
       }
       case "day-step": ui.dayView = addDays(ui.dayView, +el.getAttribute("data-v")); render(); return;
       case "day-add": { var dd = ui.dayView; openAdd("expense"); qa.date = dd; qa.details = true; render(); return; }
-      case "km": ui.kmEdit = null; ui.sheet = "km"; kmSeed++; render(); return;
-      case "km-fact": kmSeed++; render(); return;
+      case "km": ui.kmEdit = null; ui.sheet = "km"; kmCurrent = null; render(); return;
+      case "km-fact": kmCurrent = null; render(); return;
       case "km-add": ui.kmEdit = null; ui.sheet = "km"; render(); setTimeout(function () { var i = document.getElementById("km-val"); if (i) i.focus(); }, 80); return;
       case "km-edit": { var ko = R.odoList().filter(function (o) { return o.id === el.getAttribute("data-v"); })[0]; ui.kmEdit = ko || null; pendingSheetScroll = 0; render(); return; }
       case "km-del": R.deleteOdo(el.getAttribute("data-v")); ui.kmEdit = null; showToast(isEn() ? "Reading deleted" : "Stand gelöscht"); render(); return;
