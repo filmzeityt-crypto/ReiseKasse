@@ -8,7 +8,7 @@
   "use strict";
   var R = window.Reisekasse;
   var appEl = document.getElementById("app");
-  var APP_VERSION = "53";
+  var APP_VERSION = "54";
 
   var ui = {
     view: "home",        // "home" | "trip"
@@ -215,7 +215,13 @@
 
   /* ---------------- Render ---------------- */
 
-  var lastPageKey = "", lastSheetKey = null;
+  var lastPageKey = "", lastSheetKey = null, scrollMem = {}, pendingSheetScroll = null;
+  // Eintrag aus einem Fenster heraus bearbeitet (z. B. Tag in der Statistik) → nach dem Schließen zurück in dieses Fenster
+  function leaveAdd() {
+    qa = null;
+    if (ui.sheetBack) { ui.sheet = ui.sheetBack.sheet; pendingSheetScroll = ui.sheetBack.scroll; ui.sheetBack = null; }
+    else ui.sheet = null;
+  }
   function render() {
     var s = R.getState();
     var html;
@@ -237,16 +243,18 @@
     if (ui.toast) html += '<div class="toast" role="status"><span class="grow">' + esc(ui.toast.text) + "</span>" +
       (ui.toast.undo ? '<button data-a="undo">Rückgängig</button>' : "") + "</div>";
     // Scroll-Position merken: nach Bearbeiten/Schließen bleibt die Liste an derselben Stelle
-    var pageKey = ui.view + "|" + ui.tab + "|" + (R.activeTripCode() || "") + "|" + (ui.reportView ? "r" : "");
+    var pageKey = ui.view + "|" + (ui.view === "home" ? "" : ui.tab + "|" + (R.activeTripCode() || "") + "|" + (ui.catFilter || "")) + "|" + (ui.reportView ? "r" : "");
     var oldMain = document.getElementById("main"), oldSheet = appEl.querySelector(".sheet-body");
-    var keepMain = oldMain && lastPageKey === pageKey ? oldMain.scrollTop : null;
+    // Jede Ansicht (Übersicht, Liste, Statistik, Mehr, Startseite) merkt sich ihre eigene Position
+    if (oldMain && lastPageKey) scrollMem[lastPageKey] = oldMain.scrollTop;
     var keepSheet = oldSheet && lastSheetKey === ui.sheet ? oldSheet.scrollTop : null;
     lastPageKey = pageKey; lastSheetKey = ui.sheet;
     appEl.innerHTML = html;
     var newMain = document.getElementById("main");
-    if (newMain && keepMain) newMain.scrollTop = keepMain;
+    if (newMain && scrollMem[pageKey]) newMain.scrollTop = scrollMem[pageKey];
     var newSheet = appEl.querySelector(".sheet-body");
-    if (newSheet && keepSheet) newSheet.scrollTop = keepSheet;
+    if (newSheet && pendingSheetScroll != null) { newSheet.scrollTop = pendingSheetScroll; pendingSheetScroll = null; }
+    else if (newSheet && keepSheet) newSheet.scrollTop = keepSheet;
     // Lange Diagramme beim neuesten Tag anzeigen
     Array.prototype.forEach.call(appEl.querySelectorAll(".chart-scroll[data-end]"), function (el) { el.scrollLeft = el.scrollWidth; });
     afterRender();
@@ -310,7 +318,7 @@
     return '<header class="board"><div class="board-top"><div class="grow">' +
       '<div class="board-title">TripCash</div><div class="board-sub">' + (name ? "Hi " + esc(name) + " — " : "") + "deine Reisekosten, offline</div></div>" +
       '<button class="board-btn" data-a="profile" aria-label="Profil">' + icon("user", 20) + "</button></div></header>" +
-      '<main class="main">' + body + "</main>";
+      '<main class="main" id="main">' + body + "</main>";
   }
 
   /* ---------------- Reise ---------------- */
@@ -645,6 +653,7 @@
       case "notifs": return renderNotifs(s);
       case "install-help": return renderInstallHelp();
       case "day": return renderDay(s);
+      case "period": return renderPeriod(s);
       default: return "";
     }
   }
@@ -885,7 +894,7 @@
         reimbursed: qa.refund, cash: qa.cash, prepaid: qa.prepaid, charged: 0, split: null,
         date: qa.date || R.todayISO(), place: qa.place.trim(),
         note: (shop && it.name ? shop + ": " + it.name : it.name || shop).slice(0, 60)
-      }, qa.geo ? { geo: qa.geo } : {}));
+      }, qa.geo ? { geo: qa.geo } : qa.geoPending ? { geoPending: qa.geoPending } : {}));
       if (!first) { first = e; qa.photos.forEach(function (u) { R.addPhoto(e.id, u); }); }
       tagLocation(e.id);
     });
@@ -1000,6 +1009,7 @@
         date: qa.date || R.todayISO(), place: qa.place.trim(), note: qa.note.trim()
       };
       if (qa.geo) payload.geo = qa.geo;
+      else if (qa.geoPending) payload.geoPending = qa.geoPending;
       if (!qa.id && qa.saveFav) R.addFavorite({ amount: amount, cur: qa.cur, cat: qa.cat, sub: qa.sub, note: qa.note.trim(), cash: qa.cash });
       var old = qa.id ? findExpense(qa.id) : null;
       if (old && old.stayId) R.replaceStay(old.stayId, payload);
@@ -1025,8 +1035,7 @@
       label = money(amount, qa.cur) + " · " + R.catFor(qa.cat).label;
     }
     var wasEdit = !!qa.id;
-    qa = null;
-    ui.sheet = null;
+    leaveAdd();
     showToast(wasEdit ? "Geändert: " + label : "Gespeichert: " + label, created);
     render();
   }
@@ -1128,63 +1137,109 @@
   // Genaue Position des Ladens über OpenStreetMap (Nominatim), nur mit Internet.
   // 1) Adresse vom Bon  2) sonst Geschäftsname im erkannten Ort/Stadtteil.
   // Gibt es im Ort mehrere Filialen und keinen Stadtteil, wird nicht geraten — der Pin bleibt auf dem Ort.
+  // null = Netzfehler (später nochmal versuchen), [] = nichts gefunden
   function nominatim(params) {
     var q = Object.keys(params).map(function (k) { return k + "=" + encodeURIComponent(params[k]); }).join("&");
     return fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=nz&" + q, { headers: { "Accept-Language": "en" } })
-      .then(function (res) { return res.ok ? res.json() : []; }).catch(function () { return []; });
+      .then(function (res) { return res.ok ? res.json() : (res.status >= 500 || res.status === 429 ? null : []); }).catch(function () { return null; });
   }
   function kmBetween(a, b) {
     var dLat = (b[0] - a[0]) * 111, dLng = (b[1] - a[1]) * 111 * Math.cos(a[0] * Math.PI / 180);
     return Math.sqrt(dLat * dLat + dLng * dLng);
   }
   function inNZ(lat, lng) { return lat < -33 && lat > -48 && lng > 165 && lng < 179; }
+  function wait(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
   var SHOP_CLASSES = /^(shop|amenity|tourism|leisure|craft|office)$/;
-  function findShop(merchant, address, place) {
-    if (!window.fetch || navigator.onLine === false) return;
-    var my = qa;
+
+  // Sucht den Laden: 1) Adresse vom Bon  2) Name im Stadtteil  3) Name im Umkreis des Orts.
+  // Ergebnis: { lat, lng, label } | { none: true } | { multi: true } | { error: true }
+  // Bei mehreren Filialen im Ort ohne Stadtteil wird nicht geraten.
+  function lookupShop(merchant, address, place) {
+    if (!window.fetch || navigator.onLine === false) return Promise.resolve({ error: true });
     var parts = (place || "").split(",").map(function (x) { return x.trim(); }).filter(Boolean);
     var city = parts.length ? parts[parts.length - 1] : "", suburb = parts.length > 1 ? parts[0] : "";
     var pc = place && window.TripCashMap && window.TripCashMap.findPlace ? window.TripCashMap.findPlace(place) : null;
     var center = pc ? [pc.lat, pc.lng] : null;
-    function apply(lat, lng, label) {
-      if (qa !== my || !qa || qa.geo || !inNZ(lat, lng)) return;
-      qa.geo = [Math.round(lat * 1e5) / 1e5, Math.round(lng * 1e5) / 1e5];
-      qa.shopAddr = label;
-      if (qa.scan && qa.scan.state === "done") qa.scan.msg = qa.scan.msg.replace("</b>", "</b>📍 ").replace('<div class="hint">', esc(" · " + label) + '<div class="hint">');
-      if (ui.sheet === "add") render();
-    }
     function near(hit) { return !center || kmBetween(center, [+hit.lat, +hit.lon]) < (suburb ? 25 : 40); }
+    function shopHits(l) { return (l || []).filter(function (x) { return SHOP_CLASSES.test(x.category || x["class"] || "") && near(x); }); }
     function byName() {
       var name = (merchant || "").replace(/^the\s+/i, "").trim();
-      if (!name || name.length < 3 || !center) return Promise.resolve(false);
+      if (!name || name.length < 3 || !center) return Promise.resolve({ none: true });
       var d = 0.14, vb = [center[1] - d * 1.3, center[0] + d, center[1] + d * 1.3, center[0] - d].join(",");
       var q1 = suburb ? nominatim({ q: name + ", " + suburb + ", " + city, limit: 3 }) : Promise.resolve([]);
       return q1.then(function (l1) {
-        var h = (l1 || []).filter(function (x) { return SHOP_CLASSES.test(x.category || x["class"] || "") && near(x); })[0];
-        if (h) { apply(+h.lat, +h.lon, merchant + (suburb ? ", " + suburb : "")); return true; }
-        return new Promise(function (ok) { setTimeout(ok, 1100); }).then(function () { return nominatim({ q: name, viewbox: vb, bounded: 1, limit: 8 }); }).then(function (l2) {
-          var hits = (l2 || []).filter(function (x) { return SHOP_CLASSES.test(x.category || x["class"] || "") && near(x); });
-          if (!hits.length) return false;
-          // Mehrere Filialen weit auseinander → nicht raten
+        if (l1 === null) return { error: true };
+        var h = shopHits(l1)[0];
+        if (h) return { lat: +h.lat, lng: +h.lon, label: merchant + (suburb ? ", " + suburb : "") };
+        return wait(1100).then(function () { return nominatim({ q: name, viewbox: vb, bounded: 1, limit: 8 }); }).then(function (l2) {
+          if (l2 === null) return { error: true };
+          var hits = shopHits(l2);
+          if (!hits.length) return { none: true };
           var far = hits.some(function (x) { return kmBetween([+hits[0].lat, +hits[0].lon], [+x.lat, +x.lon]) > 1.5; });
-          if (far) {
-            if (qa === my && qa && qa.scan && qa.scan.state === "done") { qa.scan.msg = qa.scan.msg.replace('<div class="hint">', esc(isEn() ? " · several branches — pin on the town" : " · mehrere Filialen — Pin auf den Ort") + '<div class="hint">'); if (ui.sheet === "add") render(); }
-            return false;
-          }
-          apply(+hits[0].lat, +hits[0].lon, merchant + (city ? ", " + city : ""));
-          return true;
+          if (far) return { multi: true };
+          return { lat: +hits[0].lat, lng: +hits[0].lon, label: merchant + (city ? ", " + city : "") };
         });
       });
     }
-    var start = address
-      ? nominatim({ q: address + (suburb ? ", " + suburb : "") + (city ? ", " + city : ""), limit: 1 }).then(function (l) {
-          var h = (l || []).filter(near)[0];
-          if (h) { apply(+h.lat, +h.lon, address); return true; }
-          return new Promise(function (ok) { setTimeout(ok, 1100); }).then(byName);
-        })
-      : byName();
-    start.catch(function () {});
+    if (!address) return byName();
+    return nominatim({ q: address + (suburb ? ", " + suburb : "") + (city ? ", " + city : ""), limit: 1 }).then(function (l) {
+      if (l === null) return { error: true };
+      var h = (l || []).filter(near)[0];
+      if (h) return { lat: +h.lat, lng: +h.lon, label: address };
+      return wait(1100).then(byName);
+    });
   }
+
+  // Beim Scannen: sofort suchen. Ohne Internet → am Eintrag merken und später nachholen.
+  function findShop(merchant, address, place) {
+    var my = qa, job = { merchant: merchant || "", address: address || "", place: place || "", tries: 0 };
+    function note(txt) {
+      if (qa !== my || !qa || !qa.scan || qa.scan.state !== "done") return;
+      qa.scan.msg = qa.scan.msg.replace('<div class="hint">', esc(" · " + txt) + '<div class="hint">');
+      if (ui.sheet === "add") render();
+    }
+    lookupShop(merchant, address, place).then(function (r) {
+      if (qa !== my || !qa || qa.geo) return;
+      if (r.error) { qa.geoPending = job; note(isEn() ? "shop location follows when you're online" : "Laden-Position folgt, sobald du Internet hast"); return; }
+      if (r.multi) { note(isEn() ? "several branches — pin on the town" : "mehrere Filialen — Pin auf den Ort"); return; }
+      if (r.none || !inNZ(r.lat, r.lng)) return;
+      qa.geo = [Math.round(r.lat * 1e5) / 1e5, Math.round(r.lng * 1e5) / 1e5];
+      qa.shopAddr = r.label;
+      if (qa.scan && qa.scan.state === "done") qa.scan.msg = qa.scan.msg.replace("</b>", "</b>📍 ");
+      note(r.label);
+    });
+  }
+
+  // Offene Laden-Suchen nachholen (beim Start, wenn Internet zurück ist, beim Zurückkehren in die App)
+  var geoQueueBusy = false;
+  function processGeoQueue() {
+    if (geoQueueBusy || navigator.onLine === false || !R.activeTripCode()) return;
+    var todo = R.getState().expenses.filter(function (e) { return e.geoPending; }).slice(0, 12);
+    if (!todo.length) return;
+    geoQueueBusy = true;
+    var cache = {}, found = 0, i = 0;
+    function next() {
+      if (i >= todo.length) {
+        geoQueueBusy = false;
+        if (found) { showToast(isEn() ? "📍 Shop location added for " + found + (found === 1 ? " entry" : " entries") : "📍 Laden-Position für " + found + (found === 1 ? " Eintrag" : " Einträge") + " nachgetragen"); if (!ui.sheet && !ui.mapView) render(); }
+        return;
+      }
+      var e = todo[i++], j = e.geoPending, key = j.merchant + "|" + j.address + "|" + j.place;
+      var p = cache[key] ? Promise.resolve(cache[key]) : lookupShop(j.merchant, j.address, j.place).then(function (r) { cache[key] = r; return wait(1100).then(function () { return r; }); });
+      p.then(function (r) {
+        if (r.error) {
+          if ((j.tries || 0) >= 5) R.updateExpense(e.id, { geoPending: null });
+          else R.updateExpense(e.id, { geoPending: Object.assign({}, j, { tries: (j.tries || 0) + 1 }) });
+          geoQueueBusy = false; return; // Netz weg → später weiter
+        }
+        if (r.lat && inNZ(r.lat, r.lng)) { R.updateExpense(e.id, { geo: [Math.round(r.lat * 1e5) / 1e5, Math.round(r.lng * 1e5) / 1e5], geoPending: null }); found++; }
+        else R.updateExpense(e.id, { geoPending: null });
+        next();
+      });
+    }
+    next();
+  }
+  window.addEventListener("online", function () { setTimeout(processGeoQueue, 1500); });
 
   // Welche Dollar-Währung meint "$" auf dem Bon? Die der Reise, sonst NZD.
   function dollarHint() {
@@ -1337,12 +1392,8 @@
   }
 
   /* ----- Ein Tag im Detail: wofür ging das Geld drauf? (wie eine Zeile in seiner Excel) ----- */
-  function renderDay(s) {
-    var date = ui.dayView, base = s.trip.baseCurrency, en = isEn();
-    var list = s.expenses.filter(function (e) { return isExpense(e) && e.date === date && !e.prepaid; });
-    var total = list.reduce(function (a, e) { return a + R.convertExpense(e); }, 0);
-    // Spalten wie in der Excel: Sonstige, Tank, Transport, Unterkunft, Aktivitäten, Essen, Einkauf
-    var cols = [
+  function excelCols(en) {
+    return [
       { k: "sonstiges", label: R.catFor("sonstiges").label, color: R.catColor("sonstiges"), f: function (e) { return e.category === "sonstiges"; } },
       { k: "sprit", label: en ? "Fuel" : "Tank", color: R.catColor("transport"), f: function (e) { return e.category === "transport" && e.sub === "Sprit"; } },
       { k: "transport", label: R.catFor("transport").label, color: R.catColor("transport"), f: function (e) { return e.category === "transport" && e.sub !== "Sprit"; } },
@@ -1351,7 +1402,78 @@
       { k: "essen", label: R.catFor("essen").label, color: R.catColor("essen"), f: function (e) { return e.category === "essen"; } },
       { k: "einkauf", label: R.catFor("einkauf").label, color: R.catColor("einkauf"), f: function (e) { return e.category === "einkauf"; } }
     ];
-    var parts = cols.map(function (c) { return { c: c, v: list.filter(c.f).reduce(function (a, e) { return a + R.convertExpense(e); }, 0) }; }).filter(function (p) { return p.v > 0; });
+  }
+  function partsOf(list, en) {
+    return excelCols(en).map(function (c) { return { c: c, v: list.filter(c.f).reduce(function (a, e) { return a + R.convertExpense(e); }, 0) }; }).filter(function (p) { return p.v > 0; });
+  }
+  function partsHtml(parts, total, base, sorted) {
+    if (sorted) parts = parts.slice().sort(function (a, b) { return b.v - a.v; });
+    var bar = total > 0 ? '<div class="day-stack">' + parts.map(function (p) { return '<i style="width:' + (p.v / total * 100) + "%;background:" + p.c.color + (p.c.k === "sprit" ? ";background-image:repeating-linear-gradient(135deg,transparent 0 4px,rgba(255,255,255,.28) 4px 7px)" : "") + '"></i>'; }).join("") + "</div>" : "";
+    return bar + '<div class="day-parts">' + parts.map(function (p, ix) {
+      return '<div class="day-part' + (sorted && ix === 0 && parts.length > 1 ? " top" : "") + '" style="--tc:' + p.c.color + '"><i style="background:' + p.c.color + '"></i><span class="grow">' + esc(tr(p.c.label)) + "</span><b>" + money(p.v, base) + '</b><small>' + Math.round(p.v / total * 100) + " %</small></div>";
+    }).join("") + "</div>";
+  }
+
+  // Monat oder Woche im Detail
+  function periodRange(p) {
+    if (p.type === "month") {
+      var d = new Date(p.key + "-01T12:00:00"); d.setMonth(d.getMonth() + 1); d.setDate(0);
+      return { from: p.key + "-01", to: window.tcISO(d) };
+    }
+    return { from: p.key, to: addDays(p.key, 6) };
+  }
+  function renderPeriod(s) {
+    var p = ui.period, en = isEn(), base = s.trip.baseCurrency, rg = periodRange(p), today = R.todayISO();
+    var list = s.expenses.filter(function (e) { return isExpense(e) && !e.prepaid && !e.reimbursed && e.date >= rg.from && e.date <= rg.to; });
+    var total = list.reduce(function (a, e) { return a + R.convertExpense(e); }, 0);
+    // Tage im Zeitraum, begrenzt auf Reisezeit und heute
+    var from = s.trip.startDate && s.trip.startDate > rg.from ? s.trip.startDate : rg.from;
+    var to = rg.to > today ? today : rg.to;
+    var nDays = to >= from ? daysBetween(from, to) + 1 : 0;
+    var avg = nDays ? total / nDays : 0;
+    var tripAvg = R.computeDerived("all", false).avgPerDay;
+    var title = p.type === "month" ? monthName(p.key) : (en ? "Week from " : "Woche ab ") + dDE(p.key, true);
+    var head = '<div class="day-head"><button class="board-btn day-nav" data-a="period-step" data-v="-1" aria-label="' + (en ? "Previous" : "Davor") + '">' + icon("back", 20) + "</button>" +
+      '<div class="grow"><div class="day-date">' + esc(title) + '</div><div class="day-total">' + money(total, base) + "</div>" +
+      '<div class="hint">' + (en ? "Ø " + money(avg, base) + " per day · " + nDays + " days" : "Ø " + money(avg, base) + " pro Tag · " + nDays + " Tage") +
+      (tripAvg > 0 && avg > 0 ? ' · <b style="color:' + (avg <= tripAvg ? "var(--good)" : "var(--bad)") + '">' + (avg <= tripAvg ? "▼ " : "▲ ") + Math.abs(Math.round((avg / tripAvg - 1) * 100)) + " % " + (en ? "vs. trip average" : "zum Reiseschnitt") + "</b>" : "") + "</div>" +
+      '</div><button class="board-btn day-nav fwd" data-a="period-step" data-v="1" aria-label="' + (en ? "Next" : "Danach") + '">' + icon("back", 20) + "</button></div>";
+    if (!list.length) return sheet(p.type === "month" ? (en ? "Month" : "Monat") : (en ? "Week" : "Woche"), head + '<div class="empty" style="padding:22px 8px"><p>' + (en ? "No expenses in this period." : "In diesem Zeitraum keine Ausgaben.") + "</p></div>");
+    // Mini-Diagramm: jeder Tag ein Balken (gestapelt), antippbar
+    var byDay = {};
+    list.forEach(function (e) { var d = byDay[e.date] || (byDay[e.date] = {}); d[e.category] = (d[e.category] || 0) + R.convertExpense(e); });
+    var dayKeys = [], dt = rg.from;
+    while (dt <= rg.to) { dayKeys.push(dt); dt = addDays(dt, 1); }
+    var maxD = Math.max.apply(null, dayKeys.map(function (k) { var c = byDay[k] || {}; return Object.keys(c).reduce(function (a, x) { return a + c[x]; }, 0); }).concat([1]));
+    var mini = '<div class="pd-chart' + (dayKeys.length > 10 ? " dense" : "") + '">' + dayKeys.map(function (k) {
+      var c = byDay[k] || {}, sum = Object.keys(c).reduce(function (a, x) { return a + c[x]; }, 0);
+      var segs = R.CATEGORIES.map(function (cat) { return c[cat.id] ? '<i style="flex:' + c[cat.id].toFixed(2) + " 0 0;background:" + R.catColor(cat.id) + '"></i>' : ""; }).join("");
+      return '<button class="pd-day' + (k > today ? " future" : "") + '" data-a="day-detail" data-v="' + k + '" aria-label="' + esc(dDE(k, true) + " " + money(sum, base)) + '">' +
+        '<span class="pd-bar" style="height:' + (sum ? Math.max(4, sum / maxD * 100) : 0) + '%">' + segs + "</span>" +
+        "<small>" + (p.type === "month" ? Number(k.slice(8, 10)) : esc(tr(WD[weekday(k)]))) + "</small></button>";
+    }).join("") + "</div>";
+    var top = list.slice().sort(function (a, b) { return R.convertExpense(b) - R.convertExpense(a); }).slice(0, 5);
+    var body = head + mini + '<p class="hint" style="margin:2px 2px 12px">' + (en ? "Tap a day for details." : "Tag antippen für Details.") + "</p>" +
+      (function () {
+        // Gleiche Rechnung wie in der Monatsliste: nach Kategorie (Transport inkl. Tank)
+        var byCat = {};
+        list.forEach(function (e) { byCat[e.category] = (byCat[e.category] || 0) + R.convertExpense(e); });
+        var top = Object.keys(byCat).sort(function (x, y) { return byCat[y] - byCat[x]; })[0];
+        if (!top) return "";
+        var fuel = top === "transport" ? list.filter(function (e) { return e.category === "transport" && e.sub === "Sprit"; }).reduce(function (x, e) { return x + R.convertExpense(e); }, 0) : 0;
+        return '<div class="top-note"><i style="background:' + R.catColor(top) + '"></i><span>' + (en ? "Most money went to " : "Am meisten ging für ") + "<b>" + esc(tr(R.catFor(top).label)) + "</b>" + (en ? "" : " drauf") + " — " + Math.round(byCat[top] / total * 100) + " %" +
+          (fuel > 0 ? (en ? " (fuel " : " (davon Tank ") + Math.round(fuel / total * 100) + " %)" : "") + "</span></div>";
+      })() +
+      partsHtml(partsOf(list, en), total, base, true) +
+      '<div class="nt-sec">' + (en ? "Biggest expenses" : "Größte Ausgaben") + "</div>" + '<div class="list">' + top.map(function (e) { return entryRow(e); }).join("") + "</div>";
+    return sheet(p.type === "month" ? (en ? "Month" : "Monat") : (en ? "Week" : "Woche"), body);
+  }
+
+  function renderDay(s) {
+    var date = ui.dayView, base = s.trip.baseCurrency, en = isEn();
+    var list = s.expenses.filter(function (e) { return isExpense(e) && e.date === date && !e.prepaid; });
+    var total = list.reduce(function (a, e) { return a + R.convertExpense(e); }, 0);
+    var parts = partsOf(list, en);
     var lim = dailyLimit(s);
     var head = '<div class="day-head"><button class="board-btn day-nav" data-a="day-step" data-v="-1" aria-label="' + (en ? "Previous day" : "Vortag") + '">' + icon("back", 20) + "</button>" +
       '<div class="grow"><div class="day-date">' + esc(tr(WD_LONG[weekday(date)])) + ", " + dDE(date, true) + '</div><div class="day-total">' + money(total, base) + "</div>" +
@@ -1637,6 +1759,16 @@
   /* ----- Was ist neu? (einmal nach jedem Update) ----- */
   // Neueste Version oben. Texte direkt zweisprachig, "todo" = was der Nutzer selbst tun sollte.
   var NEWS = [
+    { v: "54", date: "2026-12-02", items: [
+      { ic: "📶", de: ["Laden-Pin auch nach Funkloch", "Scannst du ohne Internet, merkt sich TripCash den Laden und sucht ihn automatisch, sobald du wieder Netz hast. Danach sitzt der Pin auf der Karte genau beim Geschäft."],
+                 en: ["Shop pin even after a dead zone", "If you scan without internet, TripCash remembers the shop and looks it up automatically once you're back online. The map pin then sits right at the shop."] },
+      { ic: "💲", de: ["Scanner: Dollar bleibt Dollar", "Ein verschwommenes „$“ wurde manchmal als „£“ gelesen und dann umgerechnet (314 $ → 754 $). In Neuseeland wechselt der Scanner jetzt nur noch bei eindeutigem Code (GBP, EUR …) die Währung. Auch „noel lee…“ wird als Noel Leeming erkannt."],
+                 en: ["Scanner: dollars stay dollars", "A blurry “$” was sometimes read as “£” and then converted (314 $ → 754 $). In New Zealand the scanner now only switches currency on a clear code (GBP, EUR …). “noel lee…” is now recognised as Noel Leeming too."] },
+      { ic: "📅", de: ["Monate und Wochen antippen", "In der Statistik sind die Monats- und Wochenbalken nach Kategorie gefärbt, darunter steht, wofür am meisten draufging. Antippen zeigt den Monat: Tagesschnitt im Vergleich zur Reise, jeder Tag als Balken (antippbar), Aufteilung und die größten Ausgaben."],
+                 en: ["Tap months and weeks", "In the stats, month and week bars are coloured by category, with the biggest category below. Tap to open the month: daily average vs. the trip, every day as a bar (tappable), the split and the biggest expenses."] },
+      { ic: "↩️", de: ["Du bleibst, wo du warst", "Nach Bearbeiten, Speichern oder Schließen (✕) bist du wieder genau an der Stelle — in der Liste, Übersicht, Statistik und auch im geöffneten Tag. Jeder Tab merkt sich seine Position; nochmal auf den Tab tippen springt nach oben."],
+                 en: ["You stay where you were", "After editing, saving or closing (✕) you're back at exactly the same spot — in the list, overview, stats and the opened day. Each tab remembers its position; tap the tab again to jump to the top."] }
+    ] },
     { v: "53", date: "2026-12-02", items: [
       { ic: "📍", de: ["Laden auf der Karte — auch ohne Adresse", "Steht keine Straße auf dem Bon, sucht TripCash (mit Internet) das Geschäft im erkannten Ort, z. B. „Countdown Queenstown“, und setzt den Pin genau dorthin. Gibt es mehrere Filialen und keinen Stadtteil, bleibt der Pin auf dem Ort — lieber ungenau als falsch."],
                  en: ["Shop on the map — even without an address", "If there's no street on the receipt, TripCash (with internet) looks for the shop in the recognised town, e.g. “Countdown Queenstown”, and pins it exactly. With several branches and no suburb, the pin stays on the town — better vague than wrong."] }
@@ -2296,7 +2428,12 @@
 
   /* ---------------- Events (delegiert) ---------------- */
 
-  function closeSheet() { ui.sheet = null; qa = null; importDraft = null; tripDraft = null; render(); }
+  function closeSheet() {
+    if (ui.sheet === "add") leaveAdd();
+    else if (ui.sheet === "day" && ui.dayBack) { ui.sheet = "period"; pendingSheetScroll = ui.dayBack.scroll; ui.dayBack = null; }
+    else { ui.sheet = null; qa = null; ui.sheetBack = null; ui.dayBack = null; }
+    importDraft = null; tripDraft = null; render();
+  }
 
   appEl.addEventListener("click", function (evt) {
     var el = evt.target.closest("[data-a]");
@@ -2307,7 +2444,12 @@
     switch (a) {
       case "sheet-bg": if (evt.target === el) closeSheet(); return;
       case "close": closeSheet(); return;
-      case "tab": ui.tab = el.getAttribute("data-tab"); ui.sheet = null; render(); var m = document.getElementById("main"); if (m) m.scrollTop = 0; return;
+      case "tab": {
+        var nt = el.getAttribute("data-tab"), same = nt === ui.tab && !ui.sheet;
+        ui.tab = nt; ui.sheet = null; ui.sheetBack = null; render();
+        var m = document.getElementById("main"); if (m && same) m.scrollTo({ top: 0, behavior: "smooth" });
+        return;
+      }
       case "home": ui.view = "home"; ui.sheet = null; render(); return;
       case "open-trip": R.switchTrip(el.getAttribute("data-code")); ui.view = "trip"; ui.tab = "overview"; ui.catFilter = null; ui.search = ""; maybePromptBackup(); render(); return;
       case "new-trip": tripDraft = { isNew: true }; ui.sheet = "trip"; render(); setTimeout(function () { var n = document.getElementById("t-name"); if (n) n.focus(); }, 50); return;
@@ -2315,7 +2457,13 @@
       case "trip-save": saveTripSheet(); return;
       case "add": openAdd("expense"); render(); return;
       case "withdraw": openAdd("withdraw"); render(); return;
-      case "edit": var en = findExpense(el.getAttribute("data-id")); if (en) { openAdd(null, en); render(); } return;
+      case "edit": {
+        var en = findExpense(el.getAttribute("data-id"));
+        if (!en) return;
+        var sb = appEl.querySelector(".sheet-body");
+        ui.sheetBack = ui.sheet && ui.sheet !== "add" ? { sheet: ui.sheet, scroll: sb ? sb.scrollTop : 0 } : null;
+        openAdd(null, en); render(); return;
+      }
       case "key": pressKey(el.getAttribute("data-k")); return;
       case "qa-cur":
         qa.cur = el.getAttribute("data-cur");
@@ -2392,7 +2540,7 @@
         if (!qa.confirmDel) { qa.confirmDel = true; el.innerHTML = icon("trash", 18) + " Wirklich löschen?"; return; }
         var de = findExpense(qa.id);
         if (de && de.stayId) R.deleteStay(de.stayId); else if (de) R.deleteExpense(de.id);
-        qa = null; ui.sheet = null; showToast("Gelöscht"); render(); return;
+        leaveAdd(); showToast("Gelöscht"); render(); return;
       case "del-photo": evt.stopPropagation(); R.deletePhoto(el.getAttribute("data-id"), qa && qa.id); loadThumbs(); return;
       case "del-temp-photo": qa.photos.splice(+el.getAttribute("data-i"), 1); loadThumbs(); return;
       case "view-photo": ui.photoView = el.getAttribute("data-id"); render(); return;
@@ -2437,7 +2585,21 @@
           (ev.userChoice || Promise.resolve({})).then(function (c) { if (c && c.outcome === "accepted") { R.setSetting("installed", true); askPersist(); } render(); });
         } else { ui.sheet = "install-help"; render(); }
         return;
-      case "day-detail": hideTip(); ui.dayView = el.getAttribute("data-v"); ui.sheet = "day"; render(); return;
+      case "day-detail": {
+        hideTip();
+        // Aus Monat/Woche heraus: ✕ am Tag führt zurück dorthin (an dieselbe Stelle)
+        var psb = appEl.querySelector(".sheet-body");
+        ui.dayBack = ui.sheet === "period" ? { scroll: psb ? psb.scrollTop : 0 } : null;
+        ui.dayView = el.getAttribute("data-v"); ui.sheet = "day"; render(); return;
+      }
+      case "period-month": case "period-week":
+        hideTip(); ui.period = { type: a === "period-month" ? "month" : "week", key: el.getAttribute("data-cat") }; ui.sheet = "period"; render(); return;
+      case "period-step": {
+        var pp = ui.period, st = +el.getAttribute("data-v");
+        if (pp.type === "month") { var md = new Date(pp.key + "-15T12:00:00"); md.setMonth(md.getMonth() + st); pp.key = window.tcISO(md).slice(0, 7); }
+        else pp.key = addDays(pp.key, 7 * st);
+        render(); return;
+      }
       case "day-step": ui.dayView = addDays(ui.dayView, +el.getAttribute("data-v")); render(); return;
       case "day-add": { var dd = ui.dayView; openAdd("expense"); qa.date = dd; qa.details = true; render(); return; }
       case "install-later": R.setSetting("installLater", Date.now()); render(); return;
@@ -2772,7 +2934,8 @@
       if (isStandalone()) { if (!R.getSettings().installed) R.setSetting("installed", true); askPersist(); }
       render(); dismissBoot();
       fetchNews();
-      document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") { fetchNews(); if (!ui.sheet) refreshBell(); } });
+      setTimeout(processGeoQueue, 2500);
+      document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") { fetchNews(); processGeoQueue(); if (!ui.sheet) refreshBell(); } });
     },
     rerender: function () { if (ui.sheet || ui.photoView || ui.reportView || ui.mapView) return; render(); },
     rerenderStatus: function () {},
