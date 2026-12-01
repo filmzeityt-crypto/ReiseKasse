@@ -8,7 +8,7 @@
   "use strict";
   var R = window.Reisekasse;
   var appEl = document.getElementById("app");
-  var APP_VERSION = "52";
+  var APP_VERSION = "53";
 
   var ui = {
     view: "home",        // "home" | "trip"
@@ -1106,7 +1106,7 @@
       if (r.category) qa.cat = r.category;
       if (r.sub) qa.sub = r.sub;
       // Genaue Position des Ladens: Adresse vom Bon bei OpenStreetMap nachschlagen (nur mit Internet)
-      if (r.address && !qa.geo) findShop(r.merchant, r.address, qa.place);
+      if (!qa.geo && (r.address || (r.merchant && qa.place))) findShop(r.merchant, r.address, qa.place);
       if (r.items && r.items.length >= 2) {
         qa.items = r.items.map(function (it) { return { name: it.name, amt: amountToStr(it.amount), cat: it.category || qa.cat, sub: it.sub || "" }; });
         qa.splitOn = true;
@@ -1125,23 +1125,65 @@
     });
   }
 
+  // Genaue Position des Ladens über OpenStreetMap (Nominatim), nur mit Internet.
+  // 1) Adresse vom Bon  2) sonst Geschäftsname im erkannten Ort/Stadtteil.
+  // Gibt es im Ort mehrere Filialen und keinen Stadtteil, wird nicht geraten — der Pin bleibt auf dem Ort.
+  function nominatim(params) {
+    var q = Object.keys(params).map(function (k) { return k + "=" + encodeURIComponent(params[k]); }).join("&");
+    return fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=nz&" + q, { headers: { "Accept-Language": "en" } })
+      .then(function (res) { return res.ok ? res.json() : []; }).catch(function () { return []; });
+  }
+  function kmBetween(a, b) {
+    var dLat = (b[0] - a[0]) * 111, dLng = (b[1] - a[1]) * 111 * Math.cos(a[0] * Math.PI / 180);
+    return Math.sqrt(dLat * dLat + dLng * dLng);
+  }
+  function inNZ(lat, lng) { return lat < -33 && lat > -48 && lng > 165 && lng < 179; }
+  var SHOP_CLASSES = /^(shop|amenity|tourism|leisure|craft|office)$/;
   function findShop(merchant, address, place) {
     if (!window.fetch || navigator.onLine === false) return;
-    var city = (place || "").split(",").pop().trim();
-    var q = address + (city ? ", " + city : "") + ", New Zealand";
     var my = qa;
-    fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=nz&q=" + encodeURIComponent(q), { headers: { "Accept-Language": "en" } })
-      .then(function (res) { return res.ok ? res.json() : []; })
-      .then(function (list) {
-        var hit = list && list[0];
-        if (!hit || qa !== my || qa.geo) return;
-        var lat = +hit.lat, lng = +hit.lon;
-        if (!(lat < -33 && lat > -48 && lng > 165 && lng < 179)) return;
-        qa.geo = [Math.round(lat * 1e5) / 1e5, Math.round(lng * 1e5) / 1e5];
-        qa.shopAddr = address;
-        if (qa.scan && qa.scan.state === "done") qa.scan.msg = qa.scan.msg.replace("</b>", "</b>📍 ").replace('<div class="hint">', esc(" · " + address) + '<div class="hint">');
-        if (ui.sheet === "add") render();
-      }).catch(function () {});
+    var parts = (place || "").split(",").map(function (x) { return x.trim(); }).filter(Boolean);
+    var city = parts.length ? parts[parts.length - 1] : "", suburb = parts.length > 1 ? parts[0] : "";
+    var pc = place && window.TripCashMap && window.TripCashMap.findPlace ? window.TripCashMap.findPlace(place) : null;
+    var center = pc ? [pc.lat, pc.lng] : null;
+    function apply(lat, lng, label) {
+      if (qa !== my || !qa || qa.geo || !inNZ(lat, lng)) return;
+      qa.geo = [Math.round(lat * 1e5) / 1e5, Math.round(lng * 1e5) / 1e5];
+      qa.shopAddr = label;
+      if (qa.scan && qa.scan.state === "done") qa.scan.msg = qa.scan.msg.replace("</b>", "</b>📍 ").replace('<div class="hint">', esc(" · " + label) + '<div class="hint">');
+      if (ui.sheet === "add") render();
+    }
+    function near(hit) { return !center || kmBetween(center, [+hit.lat, +hit.lon]) < (suburb ? 25 : 40); }
+    function byName() {
+      var name = (merchant || "").replace(/^the\s+/i, "").trim();
+      if (!name || name.length < 3 || !center) return Promise.resolve(false);
+      var d = 0.14, vb = [center[1] - d * 1.3, center[0] + d, center[1] + d * 1.3, center[0] - d].join(",");
+      var q1 = suburb ? nominatim({ q: name + ", " + suburb + ", " + city, limit: 3 }) : Promise.resolve([]);
+      return q1.then(function (l1) {
+        var h = (l1 || []).filter(function (x) { return SHOP_CLASSES.test(x.category || x["class"] || "") && near(x); })[0];
+        if (h) { apply(+h.lat, +h.lon, merchant + (suburb ? ", " + suburb : "")); return true; }
+        return new Promise(function (ok) { setTimeout(ok, 1100); }).then(function () { return nominatim({ q: name, viewbox: vb, bounded: 1, limit: 8 }); }).then(function (l2) {
+          var hits = (l2 || []).filter(function (x) { return SHOP_CLASSES.test(x.category || x["class"] || "") && near(x); });
+          if (!hits.length) return false;
+          // Mehrere Filialen weit auseinander → nicht raten
+          var far = hits.some(function (x) { return kmBetween([+hits[0].lat, +hits[0].lon], [+x.lat, +x.lon]) > 1.5; });
+          if (far) {
+            if (qa === my && qa && qa.scan && qa.scan.state === "done") { qa.scan.msg = qa.scan.msg.replace('<div class="hint">', esc(isEn() ? " · several branches — pin on the town" : " · mehrere Filialen — Pin auf den Ort") + '<div class="hint">'); if (ui.sheet === "add") render(); }
+            return false;
+          }
+          apply(+hits[0].lat, +hits[0].lon, merchant + (city ? ", " + city : ""));
+          return true;
+        });
+      });
+    }
+    var start = address
+      ? nominatim({ q: address + (suburb ? ", " + suburb : "") + (city ? ", " + city : ""), limit: 1 }).then(function (l) {
+          var h = (l || []).filter(near)[0];
+          if (h) { apply(+h.lat, +h.lon, address); return true; }
+          return new Promise(function (ok) { setTimeout(ok, 1100); }).then(byName);
+        })
+      : byName();
+    start.catch(function () {});
   }
 
   // Welche Dollar-Währung meint "$" auf dem Bon? Die der Reise, sonst NZD.
@@ -1595,6 +1637,10 @@
   /* ----- Was ist neu? (einmal nach jedem Update) ----- */
   // Neueste Version oben. Texte direkt zweisprachig, "todo" = was der Nutzer selbst tun sollte.
   var NEWS = [
+    { v: "53", date: "2026-12-02", items: [
+      { ic: "📍", de: ["Laden auf der Karte — auch ohne Adresse", "Steht keine Straße auf dem Bon, sucht TripCash (mit Internet) das Geschäft im erkannten Ort, z. B. „Countdown Queenstown“, und setzt den Pin genau dorthin. Gibt es mehrere Filialen und keinen Stadtteil, bleibt der Pin auf dem Ort — lieber ungenau als falsch."],
+                 en: ["Shop on the map — even without an address", "If there's no street on the receipt, TripCash (with internet) looks for the shop in the recognised town, e.g. “Countdown Queenstown”, and pins it exactly. With several branches and no suburb, the pin stays on the town — better vague than wrong."] }
+    ] },
     { v: "52", date: "2026-12-02", items: [
       { ic: "📲", de: ["Als App installieren", "Ein Tipp auf „Installieren“ auf der Übersicht legt TripCash auf deinen Startbildschirm: eigenes Icon, Vollbild, ohne Browserleiste."],
                  en: ["Install as an app", "Tap “Install” on the overview to put TripCash on your home screen: own icon, full screen, no browser bar."] },
