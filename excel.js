@@ -186,9 +186,17 @@
   /* ---------------- Datei → Tabelle ---------------- */
 
   function splitCsv(text) {
-    var firstLine = text.split(/\r?\n/)[0] || "";
+    var lines = text.split(/\r?\n/).slice(0, 15), firstLine = lines[0] || "";
     var counts = { ";": 0, ",": 0, "\t": 0 };
     for (var i = 0; i < firstLine.length; i++) if (counts.hasOwnProperty(firstLine[i])) counts[firstLine[i]]++;
+    if (!counts[";"] && !counts[","] && !counts["\t"]) {
+      // erste Zeile ohne Trennzeichen (z. B. „Created date / time : …“) → die Zeile mit den meisten nehmen
+      lines.forEach(function (l) {
+        var c = { ";": 0, ",": 0, "\t": 0 };
+        for (var k = 0; k < l.length; k++) if (c.hasOwnProperty(l[k])) c[l[k]]++;
+        if (c[","] + c[";"] + c["\t"] > counts[","] + counts[";"] + counts["\t"]) counts = c;
+      });
+    }
     var delim = counts[";"] >= counts[","] && counts[";"] >= counts["\t"] ? ";" : (counts["\t"] > counts[","] ? "\t" : ",");
     if (!counts[";"] && !counts[","] && !counts["\t"]) delim = ";";
     var rows = [], row = [], cell = "", q = false;
@@ -619,6 +627,73 @@
     return out;
   }
 
+  /* ---------------- Kontoauszug (ASB & andere Banken, CSV) ----------------
+     ASB: Date,Unique Id,Tran Type,Cheque Number,Payee,Memo,Amount  (2026/11/02 · -45.20)
+     andere: Datum | Beschreibung | Belastung/Gutschrift … */
+  var BANK_DATE = /^(date|datum|transaction date|processed date|posted date|buchungstag|valuta|tran date|transaction\s*date)$/;
+  var BANK_AMT = /^(amount|betrag|amount \(nzd\)|value|umsatz)$/;
+  var BANK_DEBIT = /^(debit|withdrawals?|belastung|soll|money out|paid out)$/;
+  var BANK_CREDIT = /^(credit|deposits?|gutschrift|haben|money in|paid in)$/;
+  var BANK_TEXT = /^(payee|memo|memo\/description|op name|description|particulars|details|reference|code|other party|transaction details|beschreibung|verwendungszweck|empfänger|auftraggeber|tran type|type|narrative|name)$/;
+  function bankDate(v) {
+    if (v instanceof Date || typeof v === "number") return parseDate(v, new Date().getFullYear());
+    var t = String(v == null ? "" : v).trim(), m;
+    if ((m = t.match(/^(\d{4})[\/.-](\d{1,2})[\/.-](\d{1,2})/))) return iso(+m[1], +m[2], +m[3]);
+    if ((m = t.match(/^(\d{4})(\d{2})(\d{2})$/))) return iso(+m[1], +m[2], +m[3]);
+    if ((m = t.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})/))) { var y = +m[3]; if (y < 100) y += 2000; return iso(y, +m[2], +m[1]); }
+    var mo = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+    if ((m = t.match(/^(\d{1,2})[\s-]([a-z]{3})[a-z]*[\s-](\d{2,4})/i)) && mo[m[2].toLowerCase()]) { var y2 = +m[3]; if (y2 < 100) y2 += 2000; return iso(y2, mo[m[2].toLowerCase()], +m[1]); }
+    return null;
+  }
+  function bankAmt(v) {
+    if (typeof v === "number") return v;
+    var t = String(v == null ? "" : v).trim().replace(/[$€£\s]|NZD|EUR/gi, "");
+    if (!t) return NaN;
+    var neg = /^\(.*\)$/.test(t) || /-$/.test(t) || /^-/.test(t) || /\bdr$/i.test(t);
+    t = t.replace(/[()\-+]|dr$|cr$/gi, "");
+    if (/,\d{2}$/.test(t) && !/\.\d{2}$/.test(t)) t = t.replace(/\./g, "").replace(",", "."); else t = t.replace(/,/g, "");
+    var n = parseFloat(t);
+    return isNaN(n) ? NaN : (neg ? -n : n);
+  }
+  function analyzeBank(rows) {
+    rows = rows || [];
+    var meta = rows.slice(0, 12).map(function (r) { return (r || []).join(" "); }).join(" ");
+    var asb = /bank\s*12\b|\basb\b/i.test(meta);
+    for (var i = 0; i < Math.min(rows.length, 30); i++) {
+      var r = rows[i] || [], map = { text: [] };
+      r.forEach(function (v, c) {
+        var t = norm(v);
+        if (map.date == null && BANK_DATE.test(t)) map.date = c;
+        else if (map.amount == null && BANK_AMT.test(t)) map.amount = c;
+        else if (map.debit == null && BANK_DEBIT.test(t)) map.debit = c;
+        else if (map.credit == null && BANK_CREDIT.test(t)) map.credit = c;
+        else if (BANK_TEXT.test(t)) { map.text.push(c); if (/^payee|other party|empfänger|auftraggeber|name$/.test(t)) map.payee = c; if (/^memo|^op name|particulars|reference|verwendungszweck|details|description|transaction details|narrative|beschreibung$/.test(t) && map.memo == null) map.memo = c; if (/^tran type|type$/.test(t)) map.type = c; }
+      });
+      if (map.date == null || (map.amount == null && map.debit == null) || !map.text.length) continue;
+      // Nur echte Kontoauszüge (sonst bleibt es eine normale Ausgabenliste): Bank-Spalten oder Soll/Haben
+      var headTxt = r.map(norm).join("|");
+      var bankish = asb || map.debit != null || /payee|memo|particulars|tran type|unique id|balance|saldo|op name|other party|verwendungszweck|auftraggeber|empfänger|transaction/.test(headTxt);
+      if (!bankish) continue;
+      var out = [];
+      rows.slice(i + 1).forEach(function (rr) {
+        if (!rr) return;
+        var d = bankDate(rr[map.date]);
+        var a = map.amount != null ? bankAmt(rr[map.amount]) : (function () { var de = bankAmt(rr[map.debit]), cr = map.credit != null ? bankAmt(rr[map.credit]) : NaN; return !isNaN(de) && de !== 0 ? -Math.abs(de) : (!isNaN(cr) ? Math.abs(cr) : NaN); })();
+        if (!d || isNaN(a) || a === 0) return;
+        function cell(c) { return c == null ? "" : String(rr[c] == null ? "" : rr[c]).trim().replace(/[\s;,]+$/, ""); }
+        var payee = cell(map.payee), memo = cell(map.memo), type = cell(map.type);
+        if (!payee && !memo) { payee = map.text.map(cell).filter(Boolean).join(" · "); }
+        // Kartennummern & Kürzel aus dem Memo
+        memo = memo.replace(/\b\d{4}-?\*{4}-?\*{4}-?\d{4}\b/g, "").replace(/\b(df|c|card \d+)\b\s*$/i, "").replace(/\s+/g, " ").trim();
+        out.push({ date: d, amount: Math.round(Math.abs(a) * 100) / 100, dir: a < 0 ? "out" : "in", payee: payee.slice(0, 60), memo: memo.slice(0, 80), type: type.slice(0, 20) });
+      });
+      if (out.length < 1) continue;
+      var ds = out.map(function (x) { return x.date; }).sort();
+      return { ok: true, kind: "bank", bank: asb ? "ASB" : "", rows: out, currency: asb ? "NZD" : (currencyIn(meta) || ""), from: ds[0], to: ds[ds.length - 1] };
+    }
+    return null;
+  }
+
   // Jahresdreher korrigieren: "31.12.2026" zwischen 24.12.2025 und 04.01.2026 → 2025
   function fixYears(list) {
     var today = window.tcISO(new Date());
@@ -688,6 +763,7 @@
     return fileToSheets(file).then(function (sheets) {
       var wbRes = analyzeWorkbook(sheets, opts || {});
       if (wbRes) return wbRes;
+      for (var b = 0; b < sheets.length; b++) { var bk = analyzeBank(sheets[b].rows); if (bk) { bk.sheet = sheets[b].name; return bk; } }
       var best = null;
       sheets.forEach(function (sh) {
         var res = analyzeSheet(sh.rows, opts);
@@ -902,6 +978,7 @@
     analyzeSheet: analyzeSheet,
     exportXlsx: exportXlsx,
     guessCategory: guessCategory, parseAmount: parseAmount, parseDate: parseDate, currencyIn: currencyIn,
-    _test: { parseAmount: parseAmount, parseDate: parseDate, guessCategory: guessCategory, splitCsv: splitCsv }
+    analyzeBank: analyzeBank,
+    _test: { bankAmt: bankAmt, bankDate: bankDate, parseAmount: parseAmount, parseDate: parseDate, guessCategory: guessCategory, splitCsv: splitCsv }
   };
 })();
