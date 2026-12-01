@@ -2,6 +2,19 @@
   "_hinweis": "Nachrichten für die Glocke in TripCash. Neueste oben. id nie ändern (sonst erscheint sie als neu). until = ab diesem Tag nicht mehr zeigen (optional). link nur https.",
   "items": [
     {
+      "id": "2026-12-02-km-anleitung",
+      "date": "2026-12-02",
+      "ic": "🚗",
+      "de": {
+        "title": "So kommen deine Kilometer aus Samsung Notes rein",
+        "text": "1) Mehr → Extras → „Kilometerstand (Auto)“ einschalten. 2) In Samsung Notes die Kilometer-Notiz öffnen → lange drücken → Alle auswählen → Kopieren. 3) In TripCash Übersicht → Kilometer-Karte → „Übersicht“ → ganz unten „Aus deinen Notizen“ → lange ins Feld drücken → Einfügen. 4) Vorschau prüfen → „Liste übernehmen“. Ab dann täglich über „Stand von heute“ eintragen."
+      },
+      "en": {
+        "title": "How to get your kilometres in from Samsung Notes",
+        "text": "1) More → Extras → switch on “Odometer (car)”. 2) In Samsung Notes open the km note → long-press → Select all → Copy. 3) In TripCash overview → kilometres card → “Overview” → at the bottom “From your notes” → long-press the field → Paste. 4) Check the preview → “Import list”. From then on, log daily via “Today's reading”."
+      }
+    },
+    {
       "id": "2026-12-02-neu-importieren",
       "date": "2026-12-02",
       "ic": "🔁",

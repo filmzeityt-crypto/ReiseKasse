@@ -76,6 +76,7 @@
       rates: Object.assign({}, DEFAULT_RATES),
       ratesMeta: { lastUpdated: null, lastAttempt: null, lastStatus: null },
       expenses: [],
+      odo: [], // Kilometerstände { id, date, km, note }
       sync: { dbUrl: DEFAULT_DB_URL, tripCode: "", person: "" },
       pendingOps: [],
       syncedIds: {},
@@ -122,6 +123,7 @@
         rates: mergedRates,
         ratesMeta: parsed.ratesMeta || base.ratesMeta,
         expenses: parsed.expenses || [],
+        odo: Array.isArray(parsed.odo) ? parsed.odo : [],
         sync: Object.assign(base.sync, parsed.sync || {}),
         pendingOps: parsed.pendingOps || [],
         syncedIds: parsed.syncedIds || {},
@@ -183,7 +185,7 @@
   function activeSlice() {
     return {
       trip: state.trip, rates: state.rates, ratesMeta: state.ratesMeta,
-      expenses: state.expenses, syncedIds: state.syncedIds,
+      expenses: state.expenses, odo: state.odo || [], syncedIds: state.syncedIds,
       pendingOps: state.pendingOps, syncMeta: state.syncMeta,
       dbUrl: state.sync.dbUrl, tripCode: state.sync.tripCode
     };
@@ -201,7 +203,7 @@
     d.trip.name = name || "Meine Reise";
     return {
       trip: d.trip, rates: d.rates, ratesMeta: d.ratesMeta,
-      expenses: [], syncedIds: {}, pendingOps: [], syncMeta: d.syncMeta,
+      expenses: [], odo: [], syncedIds: {}, pendingOps: [], syncMeta: d.syncMeta,
       dbUrl: dbUrl || state.sync.dbUrl || "", tripCode: code
     };
   }
@@ -211,6 +213,7 @@
     state.rates = slice.rates;
     state.ratesMeta = slice.ratesMeta;
     state.expenses = slice.expenses || [];
+    state.odo = Array.isArray(slice.odo) ? slice.odo : [];
     state.syncedIds = slice.syncedIds || {};
     state.pendingOps = slice.pendingOps || [];
     state.syncMeta = slice.syncMeta || { lastSync: null, lastStatus: null };
@@ -677,6 +680,35 @@
     if (!(fee > 0) || e.cash || e.kind || e.charged > 0) return 0;
     if (e.currency === state.trip.baseCurrency) return 0;
     return fee;
+  }
+
+  /* ---------------- Kilometerstand (optional) ---------------- */
+  function odoList() { return (state.odo || []).slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : a.km - b.km; }); }
+  function setOdo(entry) {
+    state.odo = state.odo || [];
+    var km = Math.round(Number(entry.km));
+    if (!(km > 0) || !entry.date) return null;
+    var e = entry.id ? state.odo.filter(function (x) { return x.id === entry.id; })[0] : null;
+    if (!e) { e = { id: uid() }; state.odo.push(e); }
+    e.date = entry.date; e.km = km; e.note = (entry.note || "").slice(0, 80); e.at = Date.now();
+    save();
+    return e;
+  }
+  function deleteOdo(id) { state.odo = (state.odo || []).filter(function (x) { return x.id !== id; }); save(); }
+  // Import: gleicher Tag + gleicher Stand wird nicht doppelt angelegt
+  function importOdo(rows) {
+    state.odo = state.odo || [];
+    var have = {}, added = 0;
+    state.odo.forEach(function (o) { have[o.date + "|" + o.km] = true; });
+    rows.forEach(function (r) {
+      var k = r.date + "|" + Math.round(r.km);
+      if (have[k] || !(r.km > 0)) return;
+      have[k] = true;
+      state.odo.push({ id: uid(), date: r.date, km: Math.round(r.km), note: r.note || "", at: Date.now() });
+      added++;
+    });
+    save();
+    return added;
   }
 
   function addExpense(exp) {
@@ -1580,6 +1612,7 @@
     computeDerived: computeDerived, computeSettlement: computeSettlement, personsInData: personsInData,
     refreshRatesIfNeeded: refreshRatesIfNeeded, rateStatusText: rateStatusText,
     syncNow: syncNow, syncConfigured: syncConfigured, syncStatusText: syncStatusText,
+    odoList: odoList, setOdo: setOdo, deleteOdo: deleteOdo, importOdo: importOdo,
     updateTrip: function (trip) {
       // Felder zusammenführen — sonst gehen nicht übergebene Werte (z. B. Budget) verloren
       state.trip = Object.assign({}, state.trip, trip, { updatedAt: Date.now() });

@@ -8,7 +8,7 @@
   "use strict";
   var R = window.Reisekasse;
   var appEl = document.getElementById("app");
-  var APP_VERSION = "54";
+  var APP_VERSION = "55";
 
   var ui = {
     view: "home",        // "home" | "trip"
@@ -107,7 +107,8 @@
       cal: '<rect x="3" y="5" width="18" height="16" rx="2" /><path d="M8 3v4M16 3v4M3 10h18" />',
       pin: '<path d="M12 21s-6.5-5.4-6.5-10A6.5 6.5 0 0 1 18.5 11c0 4.6-6.5 10-6.5 10Z" /><circle cx="12" cy="11" r="2.3" />',
       refund: '<path d="M9 14L4 9l5-5" /><path d="M4 9h11a5 5 0 0 1 0 10h-3" />',
-      bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15Z" /><path d="M10 20.5a2 2 0 0 0 4 0" />'
+      bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15Z" /><path d="M10 20.5a2 2 0 0 0 4 0" />',
+      gauge: '<path d="M4 17a8 8 0 1 1 16 0" /><path d="M12 17l4-5" /><circle cx="12" cy="17" r="1.3" /><path d="M6.3 12.5l1 .6M12 8.6V9.8M17.7 12.5l-1 .6" />'
     }[name] || "";
     return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="' + (color || "currentColor") +
       '" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + body + "</svg>";
@@ -404,7 +405,8 @@
     return '<div class="quick">' +
       '<label><span class="qi sig">' + icon("scan", 20) + "</span>Bon scannen" + scanInput() + "</label>" +
       '<button data-a="withdraw"><span class="qi">' + icon("cash", 20) + "</span>Bargeld</button>" +
-      '<button data-a="converter"><span class="qi">' + icon("swap", 20) + "</span>Umrechner</button>" +
+      (kmOn() ? '<button data-a="km"><span class="qi">' + icon("gauge", 20) + "</span>Kilometer</button>"
+        : '<button data-a="converter"><span class="qi">' + icon("swap", 20) + "</span>Umrechner</button>") +
       '<button data-a="map-open"><span class="qi">' + icon("pin", 20) + "</span>Karte</button></div>";
   }
 
@@ -419,7 +421,7 @@
         '<label class="btn ghost">' + icon("table", 20) + " Aus Excel importieren" + excelInput("current") + "</label>" +
         '<button class="btn ghost" data-a="map-open">' + icon("pin", 20) + " Karte ansehen</button></div></div>";
     }
-    var html = quickActions() + installCard() + backupCard();
+    var html = quickActions() + installCard() + backupCard() + kmCard(s);
     var today = R.todayISO();
 
     // Bargeld
@@ -577,6 +579,10 @@
       item("favorites", "plus", "Favoriten", (st.favorites || []).length ? (st.favorites || []).length + " gespeichert — 1 Tipp im Eintragen-Fenster" : "Noch keine — beim Eintragen unter Details merken") +
       '<button class="item" data-a="toggle-geo"><span class="ic">' + icon("pin", 18) + '</span><span class="grow">Standort mitspeichern<small>Zeigt deine Ausgaben auf der Karte</small></span><span class="switch' + (st.geo ? " on" : "") + '" role="switch" aria-checked="' + !!st.geo + '"></span></button>' +
       "</div></div>";
+    html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">Extras</h2></div><div class="group">' +
+      '<button class="item" data-a="toggle-km"><span class="ic">' + icon("gauge", 18) + '</span><span class="grow">Kilometerstand (Auto)<small>Täglich den Tacho eintragen — gefahrene km, Ø pro Tag, Sprit pro km</small></span><span class="switch' + (kmOn() ? " on" : "") + '" role="switch" aria-checked="' + kmOn() + '"></span></button>' +
+      (kmOn() ? item("km", "gauge", "Kilometer", R.odoList().length ? R.odoList().length + " Einträge" : "Noch keine Einträge") : "") +
+      item("converter", "swap", "Währungsrechner", esc(R.rateStatusText())) + "</div></div>";
     html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">Teilen</h2></div><div class="group">' +
       item("share-image", "image", "Reise in Zahlen als Bild", "Für Instagram, WhatsApp oder die Familie") + "</div></div>";
     html += backupGroup();
@@ -654,6 +660,7 @@
       case "install-help": return renderInstallHelp();
       case "day": return renderDay(s);
       case "period": return renderPeriod(s);
+      case "km": return renderKm(s);
       default: return "";
     }
   }
@@ -1490,6 +1497,140 @@
     return sheet(en ? "Day" : "Tag", body);
   }
 
+  /* ----- Extra: Kilometerstand (Auto) ----- */
+  function kmOn() { return !!R.getSettings().extraKm; }
+  // Tageswerte aus den Ständen: Lücken (Tag ohne Eintrag) werden gleichmäßig verteilt und als geschätzt markiert
+  function kmStats(s) {
+    var list = R.odoList();
+    var res = { list: list, days: [], total: 0, first: null, last: null, perDay: 0, today: 0, warn: {} };
+    if (!list.length) return res;
+    // pro Tag den höchsten Stand nehmen
+    var byDate = {};
+    list.forEach(function (o) { if (!byDate[o.date] || o.km > byDate[o.date].km) byDate[o.date] = o; });
+    var dates = Object.keys(byDate).sort();
+    res.first = byDate[dates[0]]; res.last = byDate[dates[dates.length - 1]];
+    var dayKm = {}, est = {};
+    for (var i = 1; i < dates.length; i++) {
+      var a = byDate[dates[i - 1]], b = byDate[dates[i]], diff = b.km - a.km;
+      if (diff < 0) { res.warn[b.id] = a.km; continue; } // kleiner als vorher: Tippfehler oder anderes Auto
+      if (diff > 3000) res.warn[b.id] = a.km;
+      var gap = daysBetween(a.date, b.date);
+      // Große Lücke (> 7 Tage): nicht auf einzelne Tage verteilen — zählt nur zur Summe
+      for (var g = gap > 7 ? gap + 1 : 1; g <= gap; g++) {
+        var d = addDays(a.date, g);
+        dayKm[d] = (dayKm[d] || 0) + diff / gap;
+        if (gap > 1) est[d] = true;
+      }
+      res.total += diff;
+    }
+    var d0 = addDays(dates[0], 1), today = R.todayISO(), end = dates[dates.length - 1];
+    for (var dd = d0; dd <= end; dd = addDays(dd, 1)) res.days.push({ date: dd, km: dayKm[dd] || 0, est: !!est[dd] });
+    var span = daysBetween(dates[0], end);
+    res.perDay = span > 0 ? res.total / span : 0;
+    res.today = byDate[today] && dates.length > 1 ? (dayKm[today] || 0) : 0;
+    res.hasToday = !!byDate[today];
+    // Spritkosten im selben Zeitraum → Kosten pro km
+    var fuel = 0;
+    s.expenses.forEach(function (e) { if (isExpense(e) && e.category === "transport" && e.sub === "Sprit" && e.date > dates[0] && e.date <= end) fuel += R.convertExpense(e); });
+    res.fuel = fuel;
+    res.costKm = res.total > 0 && fuel > 0 ? fuel / res.total : 0;
+    return res;
+  }
+  function kmFmt(n) { return Math.round(n).toLocaleString(isEn() ? "en-NZ" : "de-DE") + " km"; }
+  function kmCard(s) {
+    if (!kmOn() || !R.activeTripCode()) return "";
+    var k = kmStats(s), en = isEn();
+    var line = k.last
+      ? (en ? "Odometer " : "Stand ") + kmFmt(k.last.km) + " · " + dDE(k.last.date) + (k.total ? " · " + (en ? "driven " : "gefahren ") + kmFmt(k.total) : "")
+      : (en ? "No odometer reading yet." : "Noch kein Kilometerstand.");
+    return '<div class="notice km-card" translate="no"><span class="inst-ic">' + icon("gauge", 22) + '</span><div class="grow"><b>' + (en ? "Kilometres" : "Kilometer") + "</b>" +
+      '<span class="hint">' + esc(line) + (k.costKm ? " · " + money(k.costKm, s.trip.baseCurrency) + "/km" : "") + "</span>" +
+      '<div class="btn-row" style="margin-top:10px"><button class="btn sm" data-a="km-add">' + icon("plus", 18) + " " + (k.hasToday ? (en ? "Update today" : "Heute ändern") : (en ? "Today's reading" : "Stand von heute")) + '</button><button class="btn ghost sm" data-a="km">' + (en ? "Overview" : "Übersicht") + "</button></div></div></div>";
+  }
+  // Samsung Notes & Co.: "4.2." und darunter "123456" — oder beides in einer Zeile
+  function parseOdoText(text) {
+    var out = [], curDate = null, today = R.todayISO(), y0 = +today.slice(0, 4);
+    function mkDate(d, m, y) {
+      d = +d; m = +m; if (!(d >= 1 && d <= 31 && m >= 1 && m <= 12)) return null;
+      var yy = y ? (+y < 100 ? 2000 + +y : +y) : y0;
+      var iso = yy + "-" + (m < 10 ? "0" : "") + m + "-" + (d < 10 ? "0" : "") + d;
+      if (!y && iso > today) iso = (yy - 1) + iso.slice(4); // "4.2." ohne Jahr → das letzte 4.2.
+      return iso;
+    }
+    String(text || "").split(/\r?\n/).forEach(function (raw) {
+      var line = raw.trim();
+      if (!line) return;
+      var dm = line.match(/(?:^|[^\d])(\d{1,2})\.(\d{1,2})\.?(\d{2,4})?(?!\d)/);
+      var rest = line;
+      if (dm && !/^\d{1,3}([.\s']\d{3})+/.test(line.trim().slice(0, 9).replace(dm[0].trim(), "x"))) {
+        var dt = mkDate(dm[1], dm[2], dm[3]);
+        if (dt) { curDate = dt; rest = line.replace(dm[0], " "); }
+      }
+      var km = rest.match(/(\d{1,3}(?:[.\s'’]\d{3})+|\d{4,7})\s*(?:km)?/i);
+      if (km && curDate) {
+        var v = parseInt(km[1].replace(/[.\s'’]/g, ""), 10);
+        var note = rest.replace(km[0], "").replace(/^[\s:–—-]+|[\s:–—-]+$/g, "");
+        if (v > 0) out.push({ date: curDate, km: v, note: note.slice(0, 60) });
+      }
+    });
+    return out;
+  }
+  function renderKm(s) {
+    var k = kmStats(s), en = isEn(), base = s.trip.baseCurrency;
+    var edit = ui.kmEdit || null;
+    var last = k.last;
+    var form = '<div class="km-form">' +
+      '<label class="lbl" for="km-val">' + (edit && edit.id ? (en ? "Edit reading" : "Stand bearbeiten") : (en ? "Odometer reading" : "Kilometerstand")) + "</label>" +
+      '<div class="km-input"><input id="km-val" type="text" inputmode="numeric" autocomplete="off" placeholder="' + (last ? Math.round(last.km + (k.perDay || 0)) : "123456") + '" value="' + (edit && edit.km ? edit.km : "") + '" /><span>km</span></div>' +
+      '<p class="hint" id="km-diff" style="margin:4px 2px 10px">' + (last ? (en ? "Last: " : "Zuletzt: ") + kmFmt(last.km) + " · " + dDE(last.date, true) : (en ? "Type the number on your dashboard." : "Die Zahl vom Tacho eintippen.")) + "</p>" +
+      '<div class="field-row"><div class="field"><label for="km-date">' + (en ? "Date" : "Datum") + '</label><input id="km-date" type="date" value="' + esc((edit && edit.date) || R.todayISO()) + '" /></div>' +
+      '<div class="field"><label for="km-note">' + (en ? "Note" : "Notiz") + '</label><input id="km-note" type="text" maxlength="60" placeholder="' + (en ? "e.g. Picton" : "z. B. Picton") + '" value="' + esc((edit && edit.note) || "") + '" /></div></div>' +
+      '<div class="btn-row"><button class="btn" data-a="km-save">' + icon("check", 18) + " " + (en ? "Save" : "Speichern") + "</button>" +
+      (edit && edit.id ? '<button class="btn danger sm" data-a="km-del" data-v="' + esc(edit.id) + '">' + icon("trash", 16) + " " + (en ? "Delete" : "Löschen") + "</button>" : "") + "</div></div>";
+    var stats = "";
+    if (k.list.length > 1) {
+      var wk = 0, mo = 0, ws = weekStartISO(R.todayISO()), ms = R.todayISO().slice(0, 7);
+      k.days.forEach(function (d) { if (d.date >= ws) wk += d.km; if (d.date.slice(0, 7) === ms) mo += d.km; });
+      var best = k.days.slice().sort(function (a, b) { return b.km - a.km; })[0];
+      stats = '<div class="km-kpis">' +
+        '<div><span>' + (en ? "Driven" : "Gefahren") + "</span><b>" + kmFmt(k.total) + "</b><small>" + (en ? "since " : "seit ") + dDE(k.first.date, true) + "</small></div>" +
+        '<div><span>Ø ' + (en ? "per day" : "pro Tag") + "</span><b>" + kmFmt(k.perDay) + "</b><small>" + (en ? "this week " : "diese Woche ") + kmFmt(wk) + "</small></div>" +
+        '<div><span>' + (en ? "Fuel per km" : "Sprit pro km") + "</span><b>" + (k.costKm ? money(k.costKm, base) : "—") + "</b><small>" + (k.costKm ? money(k.costKm * 100, base) + " / 100 km" : (en ? "log fuel as Transport → Fuel" : "Tanken als Transport → Sprit eintragen")) + "</small></div>" +
+        '<div><span>' + (en ? "Longest day" : "Längster Tag") + "</span><b>" + kmFmt(best ? best.km : 0) + "</b><small>" + (best ? dDE(best.date, true) : "") + "</small></div></div>";
+      // Diagramm: km pro Tag (letzte 60 Tage), Lücken schraffiert
+      var lastReal = k.days.length; while (lastReal > 0 && !k.days[lastReal - 1].km) lastReal--;
+      var dshow = k.days.slice(Math.max(0, lastReal - 60), lastReal), maxKm = Math.max.apply(null, dshow.map(function (d) { return d.km; }).concat([1]));
+      stats += '<div class="nt-sec">' + (en ? "Km per day" : "Km pro Tag") + "</div>" +
+        '<div class="pd-chart km-chart' + (dshow.length > 10 ? " dense" : "") + '">' + dshow.map(function (d) {
+          return '<div class="pd-day" data-tip="' + esc(dDE(d.date, true)) + '" data-tip2="' + esc(kmFmt(d.km) + (d.est ? (en ? " (estimated)" : " (geschätzt)") : "")) + '"><span class="pd-bar' + (d.est ? " est" : "") + '" style="height:' + (d.km ? Math.max(3, d.km / maxKm * 100) : 0) + '%"><i style="flex:1 0 0"></i></span><small>' + Number(d.date.slice(8, 10)) + "</small></div>";
+        }).join("") + "</div>" +
+        '<p class="hint" style="margin:2px 2px 0">' + (en ? "Striped = no reading that day, km spread evenly." : "Gestreift = an dem Tag kein Stand, km gleichmäßig verteilt.") + "</p>";
+    }
+    var rows = k.list.slice().reverse().slice(0, 60);
+    var prevKm = {};
+    k.list.forEach(function (o, i) { if (i) prevKm[o.id] = k.list[i - 1].km; });
+    var listHtml = rows.length ? '<div class="nt-sec">' + (en ? "Readings" : "Einträge") + " · " + k.list.length + "</div>" + '<div class="group">' + rows.map(function (o) {
+      var diff = prevKm[o.id] != null ? o.km - prevKm[o.id] : null;
+      return '<button class="item" data-a="km-edit" data-v="' + esc(o.id) + '"><span class="grow">' + esc(dDE(o.date, true)) + (o.note ? '<small translate="no">' + esc(o.note) + "</small>" : "") + "</span>" +
+        '<span class="km-row"><b>' + kmFmt(o.km) + "</b>" + (diff != null ? '<small class="' + (diff < 0 || k.warn[o.id] ? "bad" : "") + '">' + (diff >= 0 ? "+" : "") + kmFmt(diff) + (diff < 0 ? " ⚠" : "") + "</small>" : "") + "</span></button>";
+    }).join("") + "</div>" : "";
+    var imp = '<div class="nt-sec">' + (en ? "From your notes" : "Aus deinen Notizen") + "</div>" +
+      '<p class="hint" style="margin:0 2px 8px">' + (en ? "Copy your list from Samsung Notes and paste it here — date line, reading below (or both in one line)." : "Deine Liste aus Samsung Notes kopieren und hier einfügen — Datumszeile, darunter der Kilometerstand (oder beides in einer Zeile).") + "</p>" +
+      '<textarea id="km-paste" class="sv-in" rows="4" placeholder="4.2.&#10;123456&#10;5.2.&#10;123789"></textarea>' +
+      '<p class="hint" id="km-paste-info" style="margin:6px 2px 8px"></p><button class="btn ghost sm" data-a="km-import">' + icon("upload", 16) + " " + (en ? "Import list" : "Liste übernehmen") + "</button>";
+    return sheet(en ? "Kilometres" : "Kilometer", '<div translate="no">' + form + stats + listHtml + imp + "</div>");
+  }
+  function weekStartISO(iso) { var d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return window.tcISO(d); }
+  function kmHint() {
+    var v = document.getElementById("km-val"), h = document.getElementById("km-diff");
+    if (!v || !h) return;
+    var k = kmStats(R.getState()), n = parseInt(v.value.replace(/\D/g, ""), 10), en = isEn();
+    if (!(n > 0) || !k.last) return;
+    var d = n - k.last.km;
+    h.innerHTML = d >= 0 ? (en ? "That's " : "Das sind ") + "<b>+" + esc(kmFmt(d)) + "</b> " + (en ? "since " : "seit ") + esc(dDE(k.last.date, true)) + (d > 1500 ? ' <span style="color:var(--bad)">' + (en ? "— quite a lot, typo?" : "— ganz schön viel, Tippfehler?") + "</span>" : "")
+      : '<span style="color:var(--bad)">' + (en ? "Lower than last reading (" : "Kleiner als der letzte Stand (") + esc(kmFmt(k.last.km)) + ")" + (en ? " — typo?" : " — Tippfehler?") + "</span>";
+  }
+
   /* ----- Als App installieren ----- */
   var installEvt = null;
   window.addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); installEvt = e; if (ui.tab === "overview" && !ui.sheet) render(); });
@@ -1535,7 +1676,7 @@
   /* ----- Mitteilungen: Hinweise aus den eigenen Daten + Nachrichten (news.json) ----- */
   var NOTIF_TYPES = [
     ["limit", "Tageslimit überschritten"], ["budget", "Budget-Stand (50 / 80 / 100 %)"], ["gap", "Tag ohne Eintrag"],
-    ["week", "Wochenrückblick"], ["best", "Erfolge (günstigste Woche)"], ["rates", "Alte Wechselkurse"], ["backup", "Sicherung fällig"], ["news", "Nachrichten & Tipps"]
+    ["week", "Wochenrückblick"], ["best", "Erfolge (günstigste Woche)"], ["rates", "Alte Wechselkurse"], ["backup", "Sicherung fällig"], ["km", "Kilometerstand fehlt"], ["news", "Nachrichten & Tipps"]
   ];
   var NEWS_KEY = "tripcash:news";
   var newsFeed = (function () { try { return JSON.parse(localStorage.getItem(NEWS_KEY) || "[]") || []; } catch (e) { return []; } })();
@@ -1606,6 +1747,9 @@
     var age = R.ratesAgeDays();
     if (foreign && age != null && age > 7) add("rates", "rates-" + code + "-" + weekStart(today), "💱", "", en ? "Exchange rates are " + age + " days old" : "Wechselkurse sind " + age + " Tage alt",
       en ? "Open the app with internet, or update them under More → Rates." : "Mit Internet aktualisiert die App sie selbst, sonst unter Mehr → Kurse.", "rates");
+    // Kilometerstand von heute fehlt (nur wenn das Extra an ist und schon Stände existieren)
+    if (kmOn() && R.odoList().length && !R.odoList().some(function (o) { return o.date === today; }))
+      add("km", "km-" + code + "-" + today, "🚗", "", en ? "Today's odometer reading is missing" : "Kilometerstand von heute fehlt", en ? "Tap to add it — takes 5 seconds." : "Antippen und eintragen — dauert 5 Sekunden.", "km-add");
     // Sicherung
     if (backupDue()) add("backup", "backup-" + (R.lastBackupAt() || 0) + "-" + weekStart(today), "🛡️", "bad", en ? "Time for a backup" : "Zeit für eine Sicherung", tr(backupAgeText()) + (en ? ". Your entries only live on this phone." : ". Deine Einträge liegen nur auf diesem Handy."), "backup");
     // Nachrichten
@@ -1759,6 +1903,10 @@
   /* ----- Was ist neu? (einmal nach jedem Update) ----- */
   // Neueste Version oben. Texte direkt zweisprachig, "todo" = was der Nutzer selbst tun sollte.
   var NEWS = [
+    { v: "55", date: "2026-12-02", items: [
+      { ic: "🚗", de: ["Neu: Kilometerstand", "Unter Mehr → Extras einschalten. Dann trägst du täglich den Tacho ein, TripCash rechnet gefahrene km, Ø pro Tag und was dich der Sprit pro km kostet. Deine Liste aus Samsung Notes kannst du einfach einfügen."],
+                 en: ["New: odometer", "Switch it on under More → Extras. Log your odometer daily and TripCash works out km driven, Ø per day and what fuel costs you per km. You can paste your list from Samsung Notes."] }
+    ] },
     { v: "54", date: "2026-12-02", items: [
       { ic: "📶", de: ["Laden-Pin auch nach Funkloch", "Scannst du ohne Internet, merkt sich TripCash den Laden und sucht ihn automatisch, sobald du wieder Netz hast. Danach sitzt der Pin auf der Karte genau beim Geschäft."],
                  en: ["Shop pin even after a dead zone", "If you scan without internet, TripCash remembers the shop and looks it up automatically once you're back online. The map pin then sits right at the shop."] },
@@ -1816,6 +1964,58 @@
                  en: ["Excel import in NZ$", "If the sheet is from one country, the import suggests its currency, even if the cells are formatted as €."] },
       { ic: "📊", de: ["Statistik für lange Reisen", "Die Tageskurve lässt sich wischen, Ausreißer werden gekappt, dazu kommt „Pro Monat“."],
                  en: ["Stats for long trips", "The daily chart scrolls, outliers are capped, plus a new “Per month” view."] }
+    ] }
+    ,
+    { v: "46", date: "2026-11-30", items: [
+      { ic: "🧾", de: ["Excel: nur die aktuelle Reise", "Bei mehreren Blättern ist nur das mit den neuesten Daten vorausgewählt. Die Reise beginnt am ersten Tag mit Tagesausgaben, Käufe davor zählen als Vorab-Kosten."],
+                 en: ["Excel: only the current trip", "With several sheets, only the newest one is preselected. The trip starts on the first day with daily expenses; purchases before count as prepaid."] }
+    ] },
+    { v: "45", date: "2026-11-30", items: [
+      { ic: "📊", de: ["Excel-Import für Tages-Tabellen", "Eine Zeile pro Tag mit Spalten je Kategorie wird verstanden, dazu Flüge, besondere Anschaffungen, Länder und Rückerstattungen. Der Scanner erkennt Datum und Geschäft besser."],
+                 en: ["Excel import for daily sheets", "One row per day with a column per category is understood, plus flights, special purchases, countries and refunds. The scanner reads date and shop better."] }
+    ] },
+    { v: "44", date: "2026-11-30", items: [
+      { ic: "⚡", de: ["Updates sofort", "Neue Versionen sind beim nächsten Öffnen da, nicht erst nach mehrmaligem Neustarten."],
+                 en: ["Instant updates", "New versions show up the next time you open the app, not after several restarts."] }
+    ] },
+    { v: "43", date: "2026-11-30", items: [
+      { ic: "🗺️", de: ["Karte mit Zahlungen", "Ortsnamen sind lesbar, die Ansicht bleibt beim Zoomen stehen, und jede Ausgabe sitzt mit Betrag auf der Karte."],
+                 en: ["Map with payments", "Place names are readable, the view stays put when zooming, and every expense sits on the map with its amount."] }
+    ] },
+    { v: "42", date: "2026-11-30", items: [
+      { ic: "🇬🇧", de: ["Englisch", "Die ganze App gibt es auf Deutsch und Englisch, umschaltbar unter Mehr."],
+                 en: ["English", "The whole app is available in German and English, switch under More."] }
+    ] },
+    { v: "41", date: "2026-11-30", items: [
+      { ic: "📍", de: ["Karte immer erreichbar", "Die Karte lässt sich auch ohne Einträge öffnen, z. B. zum Vorladen für offline."],
+                 en: ["Map always available", "The map opens even without entries, e.g. to preload it for offline use."] }
+    ] },
+    { v: "40", date: "2026-11-30", items: [
+      { ic: "✨", de: ["Aus Reisekasse wird TripCash", "Neuer Name überall in der App."], en: ["Reisekasse becomes TripCash", "New name everywhere in the app."] }
+    ] },
+    { v: "39", date: "2026-11-30", items: [
+      { ic: "🧭", de: ["Zoombare Karte und Wegweiser-Design", "Interaktive Neuseeland-Karte bis auf Straßenebene, offline-fähig. Einheitliches Design in Nachtblau und Signalgelb."],
+                 en: ["Zoomable map and signpost design", "Interactive New Zealand map down to street level, works offline. One consistent look in night blue and signal yellow."] }
+    ] },
+    { v: "38", date: "2026-11-30", items: [
+      { ic: "⭐", de: ["Viele Extras", "Favoriten, Unterkategorien, Ausgaben verteilen und teilen, Vorab-Fixkosten, Kartengebühr, Bankbetrag, Tageslimit-Ampel, Wochenrückblick, Reisevergleich, Teilen-Bild, optionale PIN-Sperre und Sicherung."],
+                 en: ["Lots of extras", "Favourites, subcategories, spreading and sharing costs, prepaid costs, card fee, bank amount, daily-limit traffic light, weekly review, trip comparison, share image, optional PIN lock and backup."] }
+    ] },
+    { v: "37", date: "2026-11-30", items: [
+      { ic: "🇳🇿", de: ["Scanner für Neuseeland", "Der Bon-Scanner ist auf englische Kassenbons aus Neuseeland spezialisiert (GST, NZ-Ketten, $)."],
+                 en: ["Scanner for New Zealand", "The receipt scanner specialises in English receipts from New Zealand (GST, NZ chains, $)."] }
+    ] },
+    { v: "36", date: "2026-11-29", items: [
+      { ic: "🎨", de: ["Neues Design, Schnell-Eintrag, Scanner, Statistik", "Ausgaben mit Ziffernblock in Sekunden, Kassenbon-Scanner ohne Internet und viele Statistiken."],
+                 en: ["New design, quick entry, scanner, stats", "Expenses in seconds with a number pad, an offline receipt scanner and lots of stats."] }
+    ] },
+    { v: "35", date: "2026-11-29", items: [
+      { ic: "✈️", de: ["TripCash für dich allein — offline", "Die Reisekasse wird zur Solo-App ohne Server: alles bleibt auf dem Handy. Dazu Excel-Import und -Export und Datensicherung."],
+                 en: ["TripCash just for you — offline", "The travel kitty becomes a solo app without a server: everything stays on your phone. Plus Excel import/export and backup."] }
+    ] },
+    { v: "1–34", date: "2026-07", items: [
+      { ic: "🌱", de: ["Die Anfänge: Reisekasse", "Gemeinsame Reisekasse für Gruppen mit Online-Abgleich: Ausgaben teilen, wer schuldet wem, Wechselkurse."],
+                 en: ["The beginnings: Reisekasse", "Shared travel kitty for groups with online sync: split costs, who owes whom, exchange rates."] }
     ] }
   ];
   function newsItemsHtml(rel) {
@@ -2602,6 +2802,23 @@
       }
       case "day-step": ui.dayView = addDays(ui.dayView, +el.getAttribute("data-v")); render(); return;
       case "day-add": { var dd = ui.dayView; openAdd("expense"); qa.date = dd; qa.details = true; render(); return; }
+      case "km": ui.kmEdit = null; ui.sheet = "km"; render(); return;
+      case "km-add": ui.kmEdit = null; ui.sheet = "km"; render(); setTimeout(function () { var i = document.getElementById("km-val"); if (i) i.focus(); }, 80); return;
+      case "km-edit": { var ko = R.odoList().filter(function (o) { return o.id === el.getAttribute("data-v"); })[0]; ui.kmEdit = ko || null; pendingSheetScroll = 0; render(); return; }
+      case "km-del": R.deleteOdo(el.getAttribute("data-v")); ui.kmEdit = null; showToast(isEn() ? "Reading deleted" : "Stand gelöscht"); render(); return;
+      case "km-save": {
+        var kv = parseInt((document.getElementById("km-val").value || "").replace(/\D/g, ""), 10);
+        if (!(kv > 0)) { var ki = document.getElementById("km-val"); ki.classList.remove("shake"); void ki.offsetWidth; ki.classList.add("shake"); return; }
+        R.setOdo({ id: ui.kmEdit && ui.kmEdit.id, date: document.getElementById("km-date").value || R.todayISO(), km: kv, note: document.getElementById("km-note").value.trim() });
+        ui.kmEdit = null; showToast((isEn() ? "Saved: " : "Gespeichert: ") + kmFmt(kv)); render(); return;
+      }
+      case "km-import": {
+        var rows = parseOdoText((document.getElementById("km-paste") || {}).value);
+        if (!rows.length) { var pi = document.getElementById("km-paste-info"); if (pi) pi.textContent = isEn() ? "No readings found — date line, then the reading below." : "Nichts erkannt — Datumszeile, darunter der Kilometerstand."; return; }
+        var na = R.importOdo(rows);
+        showToast((isEn() ? "Imported: " : "Übernommen: ") + na + (isEn() ? " readings" : " Stände")); render(); return;
+      }
+      case "toggle-km": R.setSetting("extraKm", !kmOn()); render(); return;
       case "install-later": R.setSetting("installLater", Date.now()); render(); return;
       case "backup-snooze": R.setSetting("backupLater", Date.now()); render(); return;
       case "sv-pick": {
@@ -2633,6 +2850,7 @@
         else if (v === "rates") { ui.sheet = "rates"; }
         else if (v === "backup") { render(); doBackup(); return; }
         else if (v === "survey") { ui.sheet = "survey"; }
+        else if (v === "km-add") { ui.kmEdit = null; ui.sheet = "km"; }
         else if (v === "add-yesterday") { openAdd("expense"); qa.date = addDays(R.todayISO(), -1); qa.details = true; }
         render(); return;
       }
@@ -2743,6 +2961,11 @@
       ui.search = t.value;
       var lb = document.getElementById("list-body");
       if (lb) lb.innerHTML = renderListBody(R.getState());
+    } else if (t.id === "km-val") {
+      kmHint();
+    } else if (t.id === "km-paste") {
+      var pr = parseOdoText(t.value), inf = document.getElementById("km-paste-info");
+      if (inf) inf.textContent = pr.length ? (isEn() ? pr.length + " readings found · " : pr.length + " Stände erkannt · ") + dDE(pr[0].date, true) + " – " + dDE(pr[pr.length - 1].date, true) + " · " + kmFmt(pr[0].km) + " → " + kmFmt(pr[pr.length - 1].km) : "";
     } else if (t.getAttribute("data-sv")) {
       svSet(t.getAttribute("data-sv"), t.value);
       var c2 = svCount(), ce2 = document.getElementById("sv-count"), pi2 = document.querySelector(".sv-prog i");
@@ -2919,7 +3142,7 @@
 
   // Für die Statistik-Seite
   window.TripCashKit = { own: own, tr: tr, isEn: isEn, esc: esc, money: money, icon: icon, pict: pict, flagFor: flagFor, dDE: dDE, weekday: weekday, WD: WD, WD_LONG: WD_LONG,
-    daysBetween: daysBetween, monthName: monthName, isExpense: isExpense, entryRow: entryRow, tripDays: tripDays };
+    daysBetween: daysBetween, monthName: monthName, kmStats: kmStats, kmOn: kmOn, kmFmt: kmFmt, isExpense: isExpense, entryRow: entryRow, tripDays: tripDays };
 
   if (window.TripCashStats) window.TripCashStats.scope = function (v) { ui.scope = v; render(); };
 
