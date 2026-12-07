@@ -8,7 +8,7 @@
   "use strict";
   var R = window.Reisekasse;
   var appEl = document.getElementById("app");
-  var APP_VERSION = "70";
+  var APP_VERSION = "71";
 
   var ui = {
     view: "home",        // "home" | "trip"
@@ -731,9 +731,16 @@
     if (favs.length) html += '<div class="wg-favs"><span class="wg-l">' + (en ? "One tap" : "Ein Tipp") + "</span>" + favs.map(function (f) {
       return '<button class="chip fav" data-a="fav-use" data-id="' + esc(f.id) + '"><i style="background:' + R.catColor(f.cat) + '"></i>' + esc(f.note || f.sub || R.catFor(f.cat).label) + " · " + money(f.amount, f.cur) + "</button>";
     }).join("") + "</div>";
-    html += '<details class="wg-help"><summary>' + (en ? "Put it on your home screen" : "Auf den Startbildschirm legen") + "</summary><p>" +
-      (en ? "Long-press the TripCash icon on your home screen → shortcuts appear: <b>Today</b>, <b>+ Expense</b>, <b>Fuel</b>, <b>Odometer</b>. Hold one and drag it onto the home screen — it gets its own icon and opens right here in under a second. (Works when TripCash is installed as an app via Chrome. Real Android widgets aren't possible for web apps.)"
-        : "Lange aufs TripCash-Icon drücken → es erscheinen Verknüpfungen: <b>Heute</b>, <b>+ Ausgabe</b>, <b>Tanken</b>, <b>Kilometer</b>. Eine davon festhalten und auf den Startbildschirm ziehen — sie bekommt ein eigenes Icon und öffnet direkt hier, in unter einer Sekunde. (Klappt, wenn TripCash über Chrome als App installiert ist. Echte Android-Widgets gehen bei Web-Apps leider nicht.)") + "</p></details>";
+    html += '<details class="wg-help"' + (R.getSettings().wgHelpSeen ? "" : " open") + "><summary>" + (en ? "Shortcuts on your home screen — how it works" : "Verknüpfungen auf dem Startbildschirm — so geht's") + "</summary><ol>" +
+      (en ? "<li><b>Install TripCash with Chrome</b> (not Samsung Internet): open the app in Chrome → ⋮ menu → <b>“Install app”</b>. Only then do the shortcuts exist.</li>" +
+        "<li><b>Long-press</b> the TripCash icon on your home screen (hold about 1 second). A small menu pops up with <b>Today</b>, <b>+ Expense</b>, <b>Odometer</b> (Chrome shows at most 3 — Fuel may be missing).</li>" +
+        "<li>Tap one to jump straight there. Or <b>hold it and drag it</b> onto a free spot on the home screen — it becomes its own icon.</li>" +
+        "<li><b>Menu doesn't show the shortcuts?</b> Chrome updates installed apps only about once a day, on Wi-Fi while charging. Faster: type <b>about://webapks</b> in Chrome's address bar → TripCash → <b>“Update”</b>. Or remove TripCash from the home screen and install it again via Chrome (your data stays).</li>"
+        : "<li><b>TripCash mit Chrome installieren</b> (nicht mit Samsung Internet): App in Chrome öffnen → Menü ⋮ → <b>„App installieren“</b>. Nur dann gibt es die Verknüpfungen.</li>" +
+        "<li>Auf dem Startbildschirm <b>lange aufs TripCash-Icon drücken</b> (ca. 1 Sekunde halten). Es klappt ein kleines Menü auf mit <b>Heute</b>, <b>+ Ausgabe</b>, <b>Kilometer</b> (Chrome zeigt höchstens 3 — Tanken kann fehlen).</li>" +
+        "<li>Antippen = direkt dorthin. Oder <b>festhalten und auf einen freien Platz ziehen</b> — dann ist es ein eigenes Icon auf dem Startbildschirm.</li>" +
+        "<li><b>Menü zeigt keine Verknüpfungen?</b> Chrome aktualisiert installierte Apps nur etwa einmal am Tag, im WLAN beim Laden. Schneller: in Chromes Adresszeile <b>about://webapks</b> eingeben → bei TripCash auf <b>„Update“</b>. Oder TripCash vom Startbildschirm entfernen und über Chrome neu installieren (deine Daten bleiben).</li>") +
+      "</ol></details>";
     return html + "</div>";
   }
   function openFuel() { openAdd("expense"); qa.cat = "transport"; qa.sub = "Sprit"; }
@@ -2838,6 +2845,12 @@
   /* ----- Was ist neu? (einmal nach jedem Update) ----- */
   // Neueste Version oben. Texte direkt zweisprachig, "todo" = was der Nutzer selbst tun sollte.
   var NEWS = [
+    { v: "71", date: "2026-12-08", items: [
+      { ic: "📲", de: ["Verknüpfungen: so geht's", "In „Heute ⚡“ steht jetzt Schritt für Schritt, wie die Verknüpfungen aufs Handy kommen: TripCash über Chrome installieren, lange aufs Icon drücken, Verknüpfung auf den Startbildschirm ziehen. Fehlt das Menü noch: in Chrome about://webapks öffnen und bei TripCash auf „Update“ tippen."],
+                 en: ["Shortcuts: how it works", "“Today ⚡” now explains step by step how to get the shortcuts: install TripCash via Chrome, long-press the icon, drag a shortcut onto your home screen. Menu still missing? Open about://webapks in Chrome and tap “Update” next to TripCash."] },
+      { ic: "🧭", de: ["Polarsteps-Export genauer erklärt", "Wo es den Export gibt: polarsteps.com → Einstellungen → Privacy → „Download my data“ → „Start my archive“. Polarsteps schickt dir einen Link per Mail — die ZIP dann unter Mehr → „Polarsteps importieren“ wählen."],
+                 en: ["Polarsteps export explained", "Where to get the export: polarsteps.com → Settings → Privacy → “Download my data” → “Start my archive”. Polarsteps emails you a link — then pick the ZIP under More → “Import Polarsteps”."] }
+    ] },
     { v: "70", date: "2026-12-08", items: [
       { ic: "🧭", de: ["Polarsteps importieren", "Unter Mehr → „Polarsteps importieren“ deinen Polarsteps-Export (ZIP oder trip.json + locations.json) wählen. Deine echte Route erscheint auf der Karte, dazu Kosten pro Ort (z. B. Queenstown: 4 Tage, Ø 95 $/Tag) und die GPS-Kilometer."],
                  en: ["Import Polarsteps", "Under More → “Import Polarsteps” pick your Polarsteps export (ZIP or trip.json + locations.json). Your real route shows up on the map, plus cost per place (e.g. Queenstown: 4 days, Ø $95/day) and your GPS kilometres."] },
@@ -4056,7 +4069,7 @@
       case "add": openAdd("expense"); render(); return;
       case "polar-open": if (!window.TripCashPolar) return; ui.sheet = "polar"; window.TripCashPolar.open(); render(); return;
       case "ps-map": ui.sheet = null; ui.mapView = "view"; ui.mapCat = null; ui.mapFresh = true; render(); return;
-      case "wg-open": ui.widget = true; ui.sheet = null; render(); return;
+      case "wg-open": ui.widget = true; ui.sheet = null; render(); if (!R.getSettings().wgHelpSeen) R.setSetting("wgHelpSeen", true); return;
       case "wg-close": ui.widget = false; ui.view = "trip"; ui.tab = "overview"; render(); return;
       case "wg-add": openAdd("expense"); render(); return;
       case "wg-fuel": openFuel(); render(); return;

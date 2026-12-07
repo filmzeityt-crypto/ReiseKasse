@@ -54,24 +54,24 @@
       ]
     },
     {
-      "name": "Tanken eintragen",
-      "short_name": "Tanken",
-      "url": "./index.html?go=fuel",
-      "icons": [
-        {
-          "src": "icons/sc-fuel.png",
-          "sizes": "192x192",
-          "type": "image/png"
-        }
-      ]
-    },
-    {
       "name": "Kilometerstand eintragen",
       "short_name": "Kilometer",
       "url": "./index.html?go=km",
       "icons": [
         {
           "src": "icons/sc-km.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Tanken eintragen",
+      "short_name": "Tanken",
+      "url": "./index.html?go=fuel",
+      "icons": [
+        {
+          "src": "icons/sc-fuel.png",
           "sizes": "192x192",
           "type": "image/png"
         }
