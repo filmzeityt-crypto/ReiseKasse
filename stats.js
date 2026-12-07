@@ -202,8 +202,10 @@
     var en = k.isEn();
     html += '<button class="notice pay-card share-card" data-a="share-trip" translate="no"><span class="inst-ic">🖼️</span><div class="grow"><b>' + (en ? "Trip poster & PDF" : "Reise-Poster & PDF") + '</b><span class="hint">' +
       (en ? "Your trip as a picture or PDF report — to share." : "Deine Reise als Bild oder PDF-Bericht — zum Teilen.") + "</span></div>" + k.icon("chev", 18) + "</button>";
-    html += '<button class="notice pay-card share-card wr-card" data-a="wrapped-open" translate="no"><span class="inst-ic">✨</span><div class="grow"><b>' + (window.Reisekasse.getSettings().nzMode ? "YourTripNZ" : "TripCash") + ' Wrapped</b><span class="hint">' +
-      (en ? "Your trip recap as stories: priciest day, favourite shop, km, pay …" : "Dein Reise-Rückblick als Storys: teuerster Tag, Lieblingsladen, km, Lohn …") + "</span></div>" + k.icon("chev", 18) + "</button>";
+    var wrOk = window.TripCashShare && window.TripCashShare.wrappedReady && window.TripCashShare.wrappedReady();
+    html += '<button class="notice pay-card share-card wr-card' + (wrOk ? "" : " locked") + '" data-a="wrapped-open" translate="no"><span class="inst-ic">' + (wrOk ? "✨" : "🔒") + '</span><div class="grow"><b>' + (window.Reisekasse.getSettings().nzMode ? "YourTripNZ" : "TripCash") + ' Wrapped</b><span class="hint">' +
+      (wrOk ? (en ? "Your trip recap as stories: priciest day, favourite shop, km, pay …" : "Dein Reise-Rückblick als Storys: teuerster Tag, Lieblingsladen, km, Lohn …")
+        : (en ? "Unlocks once you've imported your Polarsteps route — tap to import." : "Wird freigeschaltet, sobald deine Polarsteps-Route importiert ist — antippen zum Importieren.")) + "</span></div>" + k.icon("chev", 18) + "</button>";
 
     if (hasRefund) {
       html += '<div class="seg" style="margin-bottom:16px"><button class="' + (!scopeAll ? "on" : "") + '" data-a="stat-scope" data-v="own">Mein Geld</button>' +

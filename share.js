@@ -86,7 +86,7 @@
         if (!stops.length || stops[stops.length - 1].key !== key) stops.push({ key: key, name: seen[key].name, lat: pos[0], lng: pos[1] });
       });
     // Polarsteps: echte Orte + GPS-Spur ersetzen die Orte aus den Ausgaben
-    var trk = R.getTrack ? R.getTrack() : null, routePts = null, gps = 0;
+    var trk = window.TripCashPolar ? window.TripCashPolar.track() : (R.getTrack ? R.getTrack() : null), routePts = null, gps = 0;
     if (trk && trk.steps && trk.steps.length) {
       var inR = trk.steps.filter(function (x) { return x.d >= start && x.d <= end; });
       var use = inR.length ? inR : trk.steps;
@@ -700,7 +700,7 @@
     if (k.kmOn() && R.odoList().length > 1) parts.push(e ? "kilometres" : "Kilometer");
     parts.push(e ? "every expense" : "alle Ausgaben");
     return '<div class="tp-wrap" translate="no">' +
-      '<button class="btn dark tp-wr" data-a="wrapped-open">✨ ' + brandName() + " Wrapped " + (e ? "— your trip recap" : "— dein Reise-Rückblick") + "</button>" +
+      '<button class="btn dark tp-wr" data-a="wrapped-open">' + (wrappedReady() ? "✨ " : "🔒 ") + brandName() + " Wrapped " + (wrappedReady() ? (e ? "— your trip recap" : "— dein Reise-Rückblick") : (e ? "— import Polarsteps first" : "— erst Polarsteps importieren")) + "</button>" +
       '<div class="seg tp-seg"><button class="' + (style === "dark" ? "on" : "") + '" data-a="tp-style" data-v="dark">🌙 ' + (e ? "Dark" : "Dunkel") + '</button><button class="' + (style === "light" ? "on" : "") + '" data-a="tp-style" data-v="light">☀️ ' + (e ? "Light" : "Hell") + "</button></div>" +
       '<div class="tp-prev">' + prev + "</div>" +
       '<button class="btn" data-a="tp-poster"' + (st.url && !st.busy ? "" : " disabled") + ">📤 " + (e ? "Share poster" : "Poster teilen") + "</button>" +
@@ -1083,9 +1083,14 @@
     }).catch(function () { wrPhotos = {}; });
     return wrPhotosP;
   }
+  // Wrapped wird erst freigeschaltet, wenn eine Polarsteps-Route importiert ist
+  function wrappedReady() { var t = window.TripCashPolar ? window.TripCashPolar.track() : null; return !!(t && t.steps && t.steps.length); }
   function wrappedOpen() {
-    Promise.all([prep(), loadPhotos()]).then(function (res) { wr = { slides: wrappedSlides(res[0]), i: 0 }; wrappedPaint(); });
+    if (!wrappedReady()) { var b = document.createElement("button"); b.setAttribute("data-a", "polar-open"); b.style.display = "none"; document.getElementById("app").appendChild(b); b.click(); b.remove(); K().toast(L("🔒 Erst Polarsteps importieren — dann gibt's dein Wrapped!", "🔒 Import Polarsteps first — then your Wrapped unlocks!")); return; }
+    Promise.all([prep(), loadPhotos()]).then(function (res) { wr = { slides: wrappedSlides(res[0]), i: 0 }; wrappedPaint(); if (K().syncBack) K().syncBack(); });
   }
+  // Zurück-Taste vom Handy schließt das Wrapped (ui.js fragt TripCashBack ab)
+  window.TripCashBack = { open: function () { return !!wr; }, close: function () { wr = null; wrappedPaint(); } };
   document.addEventListener("click", function (evt) {
     var el = evt.target.closest && evt.target.closest("[data-a]");
     if (!el) return;
@@ -1107,7 +1112,7 @@
     // Fenster öffnen: Poster frisch zeichnen, altes PDF verwerfen
     wrapped: wrappedOpen,
     open: function () { st.pdf = null; st.pdfErr = false; st.busy = true; makePoster(); },
-    sheetBody: function () { return inner(); },
+    sheetBody: function () { return inner(); }, wrappedReady: function () { return wrappedReady(); },
     // Für Tests / Konsole
     _collect: collect, _poster: function (style) { return prep().then(function (r) { return drawPoster(collect(), r, style || "dark"); }); },
     _pdf: function () { return prep().then(function (r) { var p = buildReport(collect(), r); return renderPages(p, "Test").then(function (b) { return { blob: b, pages: p.length }; }); }); }
