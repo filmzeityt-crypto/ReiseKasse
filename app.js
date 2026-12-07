@@ -127,6 +127,7 @@
         expenses: parsed.expenses || [],
         odo: Array.isArray(parsed.odo) ? parsed.odo : [],
         pay: Array.isArray(parsed.pay) ? parsed.pay : [],
+        track: parsed.track && parsed.track.steps ? parsed.track : null, // Polarsteps-Route (fehlte bis v75 → war nach Neustart weg)
         sync: Object.assign(base.sync, parsed.sync || {}),
         pendingOps: parsed.pendingOps || [],
         syncedIds: parsed.syncedIds || {},
