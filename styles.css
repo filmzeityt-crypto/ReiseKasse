@@ -1011,3 +1011,59 @@ button.wg-t:active { transform: scale(0.98); }
 .wg-sw { display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 14px; padding: 14px; border: 2px solid var(--signal); border-radius: 18px; background: var(--card); color: var(--ink); font: inherit; text-align: left; cursor: pointer; box-shadow: var(--shadow); }
 .wg-sw b { display: block; font-size: 15px; }
 .wg-sw small { display: block; color: var(--muted); font-size: 13px; margin-top: 3px; line-height: 1.35; }
+
+/* v74 Anleitungen mit Bildern */
+.wg-guide { margin-top: 12px; }
+.ag { padding-bottom: 10px; }
+.ag-info { padding: 12px 14px; border-radius: 14px; background: color-mix(in srgb, var(--signal) 18%, var(--card)); font-size: 14px; line-height: 1.45; margin-bottom: 14px; }
+.ag-h { margin: 18px 0 6px; padding-top: 14px; border-top: 3px solid var(--ink); }
+.ag-h:first-child, .ag-info + .ag-h { border-top: 0; padding-top: 0; margin-top: 4px; }
+.ag-h b { display: block; font-family: var(--f-display, "Bricolage Grotesque", system-ui, sans-serif); font-size: 21px; }
+.ag-h span { font-size: 13px; color: var(--muted); }
+.ag-step { display: grid; grid-template-columns: 36px 1fr; gap: 6px 12px; padding: 14px 0; border-bottom: 1px dashed var(--line); }
+.ag-num { width: 34px; height: 34px; border-radius: 17px; background: var(--signal); color: var(--signal-ink); border: 2px solid var(--ink); display: grid; place-items: center; font-weight: 800; font-size: 17px; }
+.ag-txt { font-size: 15px; line-height: 1.45; align-self: center; overflow-wrap: anywhere; }
+.ag-txt small { display: block; color: var(--muted); font-size: 13px; margin-top: 4px; }
+.ag-pic { grid-column: 2; display: flex; justify-content: center; padding-top: 6px; }
+.ag-cta { margin: 12px 0 4px; }
+.ag-warn { margin: 16px 0 6px; padding: 12px 14px; border-radius: 14px; background: color-mix(in srgb, var(--bad) 12%, var(--card)); border: 2px solid color-mix(in srgb, var(--bad) 55%, transparent); font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+.ag-note { color: var(--muted); font-size: 12px; margin-top: 12px; }
+/* gezeichnetes Handy */
+.ag-ph { width: 168px; height: 262px; border-radius: 24px; background: #111; padding: 8px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25); }
+.ag-scr { position: relative; width: 100%; height: 100%; border-radius: 17px; overflow: hidden; background: #F3F5F9; color: #222; font-size: 10px; }
+.ag-home { position: absolute; inset: 0; background: linear-gradient(160deg, #4b6cb7, #182848); }
+.ag-home.dim { filter: brightness(0.55); }
+.ag-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px 2px; padding: 22px 8px; }
+.ag-app { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; color: #fff; font-size: 8px; }
+.ag-app i, .ag-app img { width: 28px; height: 28px; border-radius: 8px; display: block; }
+.ag-ring { position: absolute; left: 50%; top: -4px; width: 36px; height: 36px; margin-left: -18px; border-radius: 50%; border: 3px solid #ff3d00; box-shadow: 0 0 0 5px rgba(255, 61, 0, 0.25); }
+.ag-finger { position: absolute; font-size: 26px; }
+.ag-bar { height: 26px; background: #fff; display: flex; align-items: center; padding: 0 6px; border-bottom: 1px solid #ddd; }
+.ag-url { flex: 1; min-width: 0; background: #eee; border-radius: 10px; padding: 3px 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 8px; }
+.ag-page { padding: 10px 8px; }
+.ag-page > b { display: block; font-size: 12px; margin-bottom: 6px; }
+.ag-row { display: flex; justify-content: space-between; gap: 4px; background: #fff; border-radius: 7px; padding: 7px; margin-top: 5px; border: 1px solid #e3e3e3; font-size: 9px; }
+.ag-row.hi, .ag-menu .hi, .ag-pop .hi, .ag-stats .hi, .ag-sw.hi, .ag-sbar .hi { outline: 2.5px solid #ff3d00; background: #fff3c4; font-weight: 800; }
+.ag-menu { position: absolute; right: 6px; top: 28px; width: 110px; background: #fff; border-radius: 8px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35); overflow: hidden; }
+.ag-menu div { padding: 7px 8px; border-bottom: 1px solid #eee; font-size: 9px; }
+.ag-pop { position: absolute; left: 10px; right: 10px; top: 70px; background: #fff; border-radius: 12px; padding: 4px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45); }
+.ag-pop div { display: flex; align-items: center; gap: 7px; padding: 6px; border-radius: 7px; font-size: 10px; }
+.ag-pop img { width: 20px; height: 20px; border-radius: 5px; }
+.ag-drag { position: absolute; left: 10px; top: 140px; display: flex; gap: 14px; }
+.ag-drag div { display: flex; flex-direction: column; align-items: center; gap: 2px; color: #fff; font-size: 8px; }
+.ag-drag img { width: 28px; height: 28px; border-radius: 8px; outline: 2.5px solid #ff3d00; }
+.ag-ov { background: #0E2240; color: #fff; padding: 12px 8px 10px; }
+.ag-ov small { opacity: 0.7; } .ag-ov > b { display: block; font-size: 20px; margin: 2px 0 8px; }
+.ag-stats { display: flex; gap: 4px; } .ag-stats div { flex: 1; padding: 4px; border-radius: 6px; font-weight: 800; font-size: 10px; } .ag-stats .hi { color: #222; }
+.ag-stats em { display: block; font-style: normal; font-weight: 600; font-size: 8px; opacity: 0.8; }
+.ag-wg { padding: 8px; }
+.ag-wt { background: #0E2240; color: #fff; border-radius: 10px; padding: 8px; } .ag-wt b { display: block; font-size: 17px; }
+.ag-acts { display: flex; gap: 4px; margin-top: 6px; } .ag-acts div { flex: 1; background: #fff; border-radius: 8px; padding: 6px 0; text-align: center; font-size: 13px; }
+.ag-sw { display: flex; align-items: center; gap: 6px; margin-top: 8px; background: #fff; border: 2px solid #FFC629; border-radius: 9px; padding: 7px; font-size: 9px; }
+.ag-sw i { flex: none; margin-left: auto; width: 24px; height: 14px; border-radius: 7px; background: #16804F; position: relative; }
+.ag-sw i:after { content: ""; position: absolute; right: 2px; top: 2px; width: 10px; height: 10px; border-radius: 5px; background: #fff; }
+.ag-sbar { position: absolute; left: 0; right: 0; bottom: 0; height: 28px; background: #fff; border-top: 1px solid #ddd; display: flex; justify-content: space-around; align-items: center; font-size: 13px; }
+.ag-sbar span { padding: 1px 6px; border-radius: 6px; }
+.ag-mapph { height: 150px; border-radius: 8px; background: linear-gradient(160deg, #cfe8ff, #e9f7e9); }
+.ag-mailbtn { margin-top: 10px; background: #fff3c4; outline: 2.5px solid #ff3d00; border-radius: 8px; padding: 9px; text-align: center; font-weight: 800; font-size: 11px; }
+.ag-sm { display: block; margin-top: 10px; color: #666; }

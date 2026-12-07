@@ -8,7 +8,7 @@
   "use strict";
   var R = window.Reisekasse;
   var appEl = document.getElementById("app");
-  var APP_VERSION = "73";
+  var APP_VERSION = "74";
 
   var ui = {
     view: "home",        // "home" | "trip"
@@ -464,7 +464,7 @@
       return '<a class="item" href="' + esc(gmapsUrl(e)) + '" target="_blank" rel="noopener"><span class="ic">' + icon("pin", 18) + '</span><span class="grow" translate="no">' + esc(e.place || e.note || "") + "<small>" + esc(dDE(e.date, true)) + (e.note && e.place ? " · " + esc(e.note) : "") + '</small></span><span class="nz-go">Google Maps ↗</span></a>';
     }).join("") + "</div></div>";
     html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">' + (en ? "Coming next" : "Kommt als Nächstes") + '</h2></div><div class="group">' +
-      [["✨", en ? "Trip poster, PDF & Wrapped" : "Reise-Poster, PDF & Wrapped", "v74"]].map(function (x) {
+      [["✨", en ? "Trip poster, PDF & Wrapped" : "Reise-Poster, PDF & Wrapped", "v75"]].map(function (x) {
         return '<div class="item"><span class="ic">' + x[0] + '</span><span class="grow">' + esc(x[1]) + '</span><span class="nz-soon">' + x[2] + "</span></div>";
       }).join("") + "</div></div>";
     // Schnellstart (optional, eingeklappt) — die Apps hat er meist schon auf dem Startbildschirm
@@ -772,16 +772,7 @@
     html += '<button class="wg-sw" data-a="toggle-start-today"><span class="grow"><b>⚡ ' + (en ? "Open TripCash straight to “Today”" : "Beim Öffnen direkt „Heute“ zeigen") + "</b><small>" +
       (en ? "Then the normal TripCash icon is your widget: tap it and you're right here. Works in every browser, Samsung Internet too." : "Dann ist das normale TripCash-Icon dein Widget: antippen und du bist direkt hier. Klappt in jedem Browser, auch in Samsung Internet.") +
       '</small></span><span class="switch' + (startToday() ? " on" : "") + '" role="switch" aria-checked="' + startToday() + '"></span></button>';
-    html += '<details class="wg-help"><summary>' + (en ? "Pro tip: extra icons via long-press (Chrome only)" : "Profi-Tipp: Extra-Icons per langem Drücken (nur Chrome)") + "</summary><ol>" +
-      (en ? "<li><b>Install TripCash with Chrome</b> (not Samsung Internet): open the app in Chrome → ⋮ menu → <b>“Install app”</b>. Only then do the shortcuts exist.</li>" +
-        "<li><b>Long-press</b> the TripCash icon on your home screen (hold about 1 second). A small menu pops up with <b>Today</b>, <b>+ Expense</b>, <b>Odometer</b> (Chrome shows at most 3 — Fuel may be missing).</li>" +
-        "<li>Tap one to jump straight there. Or <b>hold it and drag it</b> onto a free spot on the home screen — it becomes its own icon.</li>" +
-        "<li><b>Menu doesn't show the shortcuts?</b> Chrome updates installed apps only about once a day, on Wi-Fi while charging. Faster: type <b>about://webapks</b> in Chrome's address bar → TripCash → <b>“Update”</b>. Or remove TripCash from the home screen and install it again via Chrome (your data stays).</li>"
-        : "<li><b>TripCash mit Chrome installieren</b> (nicht mit Samsung Internet): App in Chrome öffnen → Menü ⋮ → <b>„App installieren“</b>. Nur dann gibt es die Verknüpfungen.</li>" +
-        "<li>Auf dem Startbildschirm <b>lange aufs TripCash-Icon drücken</b> (ca. 1 Sekunde halten). Es klappt ein kleines Menü auf mit <b>Heute</b>, <b>+ Ausgabe</b>, <b>Kilometer</b> (Chrome zeigt höchstens 3 — Tanken kann fehlen).</li>" +
-        "<li>Antippen = direkt dorthin. Oder <b>festhalten und auf einen freien Platz ziehen</b> — dann ist es ein eigenes Icon auf dem Startbildschirm.</li>" +
-        "<li><b>Menü zeigt keine Verknüpfungen?</b> Chrome aktualisiert installierte Apps nur etwa einmal am Tag, im WLAN beim Laden. Schneller: in Chromes Adresszeile <b>about://webapks</b> eingeben → bei TripCash auf <b>„Update“</b>. Oder TripCash vom Startbildschirm entfernen und über Chrome neu installieren (deine Daten bleiben).</li>") +
-      "</ol></details>";
+    html += '<button class="btn ghost wg-guide" data-a="guide" data-v="widget">📖 ' + (en ? "Picture guide: widget & extra icons" : "Bild-Anleitung: Widget & Extra-Icons") + "</button>";
     return html + "</div>";
   }
   function startToday() { return !!R.getSettings().startToday; }
@@ -983,6 +974,7 @@
     html += backupGroup();
     html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">App</h2></div>' + themeSeg() + '<div style="margin-top:8px">' + langSeg() + "</div>" + '<div class="group" style="margin-top:10px">' +
       item("profile", "user", "Profil", s.sync.person ? esc(s.sync.person) : "Name festlegen") +
+      item("guide", "rate", isEn() ? "Guides with pictures" : "Anleitungen mit Bildern", isEn() ? "Widget & extra icons, Polarsteps export" : "Widget & Extra-Icons, Polarsteps-Export") +
       item("pin", "shield", "PIN-Sperre", R.getSettings().pinHash ? "An — App fragt beim Öffnen nach der PIN" : "Aus") +
       (isStandalone() ? "" : item("install", "download", "Als App installieren", "Eigenes Icon, Vollbild, Daten sicherer")) +
       scannerItem() + item("survey3", "pin", isEn() ? "NZ apps survey" : "NZ-Apps-Umfrage", R.getSettings().survey3Sent ? (isEn() ? "Thanks! You can send it again any time" : "Danke! Jederzeit nochmal schickbar") : (isEn() ? "Which apps should go into TripCash?" : "Welche Apps sollen in TripCash?")) + item("survey2", "plus", "Ideen-Umfrage", R.getSettings().survey2Sent ? (isEn() ? "Thanks! You can send it again any time" : "Danke! Jederzeit nochmal schickbar") : (isEn() ? "44 ideas — what should come next?" : "44 Ideen — was soll als Nächstes kommen?")) + item("survey", "pen", "Umfrage", R.getSettings().surveySent ? "Danke! Du kannst sie jederzeit nochmal schicken" : "3 Minuten — hilft, TripCash besser zu machen") + item("news", "rate", "Was ist neu?", (isEn() ? "Version " + APP_VERSION + " — all changes" : "Version " + APP_VERSION + " — alle Neuerungen")) + item("home", "plane", "Alle Reisen", R.listTrips().length + " Reise" + (R.listTrips().length === 1 ? "" : "n")) + "</div></div>";
@@ -1050,6 +1042,7 @@
       case "pin": return renderPinSheet();
       case "favorites": return renderFavorites();
       case "news": return renderNews();
+      case "guide": if (!window.TripCashGuides) return ""; var gd = window.TripCashGuides.render(ui.guide); return sheet(gd.title, gd.body, { full: true });
       case "polar": return window.TripCashPolar ? sheet("Polarsteps", window.TripCashPolar.sheetBody(), { full: true }) : "";
       case "nzguide": return renderNZGuide();
       case "pay": return renderPay(s);
@@ -2888,6 +2881,10 @@
   /* ----- Was ist neu? (einmal nach jedem Update) ----- */
   // Neueste Version oben. Texte direkt zweisprachig, "todo" = was der Nutzer selbst tun sollte.
   var NEWS = [
+    { v: "74", date: "2026-12-09", items: [
+      { ic: "📖", de: ["Anleitungen mit Bildern", "Schritt für Schritt mit gezeichneten Handy-Bildern: „Heute“ als Widget (Schalter, Extra-Icons, Umzug zu Chrome) und wo es den Polarsteps-Export gibt. TripCash erkennt, ob du Samsung Internet oder Chrome nutzt, und zeigt den passenden Weg zuerst. Unter Mehr → „Anleitungen mit Bildern“, in „Heute ⚡“ und beim Polarsteps-Import."],
+                 en: ["Guides with pictures", "Step by step with drawn phone pictures: “Today” as a widget (switch, extra icons, moving to Chrome) and where to get your Polarsteps export. TripCash detects whether you use Samsung Internet or Chrome and shows the right way first. Under More → “Guides with pictures”, in “Today ⚡” and in the Polarsteps import."] }
+    ] },
     { v: "73", date: "2026-12-09", items: [
       { ic: "↩️", de: ["Zurück-Taste vom Handy", "Die Zurück-Taste (bzw. Zurück-Wischen) schließt jetzt erst das offene Fenster, die Karte oder „Heute“ und springt zur Übersicht — statt TripCash gleich zu beenden. Erst auf der Übersicht geht die App zu."],
                  en: ["Phone back button", "The back button (or back swipe) now first closes the open window, the map or “Today” and jumps to the overview — instead of closing TripCash right away. Only on the overview does the app close."] }
@@ -4126,6 +4123,7 @@
         R.setSetting("startToday", !startToday());
         showToast(startToday() ? (isEn() ? "⚡ TripCash now opens with “Today”" : "⚡ TripCash öffnet jetzt direkt mit „Heute“") : (isEn() ? "TripCash opens normally again" : "TripCash öffnet wieder normal"));
         render(); return;
+      case "guide": if (!window.TripCashGuides) return; ui.guide = el.getAttribute("data-v") || ""; ui.sheet = "guide"; render(); var sb = appEl.querySelector(".sheet-body"); if (sb) sb.scrollTop = 0; return;
       case "wg-open": ui.widget = true; ui.sheet = null; render(); if (!R.getSettings().wgHelpSeen) R.setSetting("wgHelpSeen", true); return;
       case "wg-close": ui.widget = false; ui.view = "trip"; ui.tab = "overview"; render(); return;
       case "wg-add": openAdd("expense"); render(); return;
