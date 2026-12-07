@@ -698,55 +698,232 @@
     else if (a === "tp-pdf-save" && st.pdf) k.download(st.pdf.blob, fileBase() + (en() ? " trip report.pdf" : " Reisebericht.pdf"));
   });
 
-  /* ---------- TripCash Wrapped: Story-Folien zum Durchtippen ---------- */
-  var wr = null; // { slides, i }
+  /* ---------- TripCash Wrapped: animierte Storys (wie Instagram) ----------
+     Jede Folie hat ihre eigene Grafik (SVG + CSS-Animation), läuft nach DUR ms
+     von selbst weiter. Tippen rechts = weiter, links = zurück, gedrückt halten = Pause. */
+  var wr = null; // { slides, i, rings, poster }
+  var DUR = 7000;
   function wEsc(t) { return K().esc(t); }
-  function wrappedSlides() {
-    var c = collect(), k = K(), sl = [], e = en(), name = c.s.trip.name || L("deine Reise", "your trip");
-    function S(bg, kick, big, sub, extra) { sl.push({ bg: bg, kick: kick, big: big, sub: sub || "", extra: extra || "" }); }
-    S("w-a", brandName() + " Wrapped", wEsc(name), rangeTxt(c) + " · " + dayCount(c) + " " + L("Tage", "days"), '<p class="w-tap">' + L("Tippen zum Weiterblättern →", "Tap to continue →") + "</p>");
-    if (!c.ex.length) { S("w-b", L("Noch leer", "Still empty"), "🧳", L("Trag ein paar Ausgaben ein — dann gibt's hier deinen Rückblick.", "Log a few expenses — then your recap shows up here.")); return sl; }
-    S("w-b", L("Insgesamt ausgegeben", "Spent in total"), m0(c.d.totalBase), L("Das sind ", "That's ") + m0(c.d.avgPerDay) + L(" pro Tag — bei ", " a day — across ") + num(c.ex.length) + L(" Einträgen.", " entries."));
-    if (c.cats.length) {
-      var t = c.cats[0], cat = R.catFor(t.id), tot = c.d.totalBase || 1;
-      S("w-c", L("Dein Geld ging vor allem für …", "Most of your money went on …"), cat.emoji + " " + wEsc(k.tr(cat.label)), Math.round(t.value / tot * 100) + L(" % von allem · ", " % of everything · ") + m0(t.value),
-        '<div class="w-bars">' + c.cats.slice(0, 5).map(function (ct, j) { var cc = R.catFor(ct.id); return '<div class="w-bar"><span>' + (j + 1) + ". " + cc.emoji + " " + wEsc(k.tr(cc.label)) + "</span><i style=\"width:" + Math.max(6, ct.value / c.cats[0].value * 100) + "%;background:" + cc.color + '"></i><b>' + Math.round(ct.value / tot * 100) + " %</b></div>"; }).join("") + "</div>");
+  function cnt(v, fmt, d) { return '<span class="w-cnt" data-count="' + v + '" data-fmt="' + fmt + '" data-delay="' + (d || 0) + '">' + fmtCnt(0, fmt) + "</span>"; }
+  function fmtCnt(v, fmt) { return fmt === "money" ? m0(v) : fmt === "km" ? K().kmFmt(v) : num(v); }
+  function inn(html, d, cls) { return '<div class="w-in' + (cls ? " " + cls : "") + '" style="--d:' + (d || 0) + 's">' + html + "</div>"; }
+  function rnd(a, b) { return a + Math.random() * (b - a); }
+  // fallende Emojis / Konfetti
+  function particles(list, n, cls) {
+    var h = '<div class="w-parts">';
+    for (var i = 0; i < n; i++) {
+      var e = list[i % list.length];
+      h += '<i class="' + (cls || "w-p") + '" style="left:' + rnd(-4, 96).toFixed(1) + "%;--t:" + rnd(4, 9).toFixed(2) + "s;--d:" + rnd(-8, 0).toFixed(2) + "s;--s:" + rnd(0.7, 1.5).toFixed(2) + ";--r:" + Math.round(rnd(-200, 200)) + "deg" + (cls === "w-conf" ? ";background:" + e : "") + '">' + (cls === "w-conf" ? "" : e) + "</i>";
     }
-    if (c.top) S("w-d", L("Dein teuerster Tag", "Your priciest day"), m0(c.top.v), k.dDE(c.top.date, true) + " — " + L("größter Posten: ", "biggest item: ") + wEsc(c.top.e.note || c.top.e.sub || catLabel(c.top.e.category)) + " (" + m0(R.convertExpense(c.top.e)) + ")");
-    if (c.cheap) S("w-e", L("Deine sparsamste Woche", "Your thriftiest week"), m0(c.cheap.v), L("ab ", "from ") + k.dDE(c.cheap.from, true) + " — " + L("nur ", "just ") + m0(c.cheap.v / 7) + L(" am Tag. Respekt! 🌿", " a day. Respect! 🌿"));
-    if (c.fav) S("w-f", L("Dein Lieblingsladen", "Your favourite shop"), "🛒 " + wEsc(c.fav.name), c.fav.n + L("-mal warst du da und hast ", " visits, ") + m0(c.fav.v) + L(" gelassen.", " spent there."));
+    return h + "</div>";
+  }
+  // NZ-Karte als SVG mit sich zeichnender Route und fahrendem Camper
+  function nzSvg(c, rings, W, H, van) {
+    var lon0 = 166.3, lon1 = 178.7, lat0 = -47.4, lat1 = -34.3, kx = Math.cos(41 * Math.PI / 180);
+    var gw = (lon1 - lon0) * kx, gh = lat1 - lat0, sc = Math.min(W / gw, H / gh), ox = (W - gw * sc) / 2, oy = (H - gh * sc) / 2;
+    function px(lng, lat) { return [ox + (lng - lon0) * kx * sc, oy + (lat1 - lat) * sc]; }
+    var land = rings.map(function (ring) {
+      var d = "", lx = -99, ly = -99;
+      ring.forEach(function (pt, i) { var q = px(pt[0], pt[1]); if (i && Math.abs(q[0] - lx) + Math.abs(q[1] - ly) < 1.2) return; d += (d ? "L" : "M") + q[0].toFixed(1) + " " + q[1].toFixed(1); lx = q[0]; ly = q[1]; });
+      return d + "Z";
+    }).join("");
+    var pts = c.stops.filter(inNZ), route = pts.map(function (p, i) { var q = px(p.lng, p.lat); return (i ? "L" : "M") + q[0].toFixed(1) + " " + q[1].toFixed(1); }).join("");
+    var keys = Object.keys(c.places).filter(function (k2) { return inNZ(c.places[k2]); });
+    var dots = keys.map(function (k2, i) { var p = c.places[k2], q = px(p.lng, p.lat); return '<circle class="w-dot" cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="4" style="--d:' + (0.6 + i * 2.4 / Math.max(1, keys.length)).toFixed(2) + 's"/>'; }).join("");
+    var last = pts.length ? px(pts[pts.length - 1].lng, pts[pts.length - 1].lat) : null;
+    return '<svg class="w-map" viewBox="0 0 ' + W + " " + H + '"><defs><filter id="wglow"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>' +
+      '<path class="w-land" d="' + land + '"/>' +
+      (pts.length > 1 ? '<path id="wroute" class="w-route" pathLength="1" d="' + route + '" filter="url(#wglow)"/>' : "") + dots +
+      (last ? '<circle class="w-ping" cx="' + last[0].toFixed(1) + '" cy="' + last[1].toFixed(1) + '" r="9"/>' : "") +
+      (van && pts.length > 1 ? '<text class="w-van" font-size="22" text-anchor="middle" dy="7">🚐<animateMotion dur="3.4s" begin="0.3s" fill="freeze" calcMode="paced"><mpath href="#wroute"/></animateMotion></text>' : "") +
+      "</svg>";
+  }
+  function donut(cats, tot) {
+    var acc = 0;
+    var segs = cats.map(function (ct) {
+      var f = ct.value / tot * 100, s = '<circle r="70" cx="90" cy="90" pathLength="100" stroke="' + R.catFor(ct.id).color + '" stroke-dasharray="' + Math.max(0, f - 0.6).toFixed(2) + ' 100" stroke-dashoffset="' + (-acc).toFixed(2) + '"/>';
+      acc += f; return s;
+    }).join("");
+    return '<svg class="w-donut" viewBox="0 0 180 180"><defs><mask id="wdm"><circle class="w-dmask" r="70" cx="90" cy="90" pathLength="100"/></mask></defs><g mask="url(#wdm)" transform="rotate(-90 90 90)">' + segs + "</g></svg>";
+  }
+  function flatWhite() {
+    var st = R.getState(), b = st.trip.baseCurrency;
+    if (b === "NZD") return 5.5;
+    var r = st.rates.NZD; return r > 0 ? 5.5 * r : 0;
+  }
+
+  function wrappedSlides(rings) {
+    var c = collect(), k = K(), sl = [], name = c.s.trip.name || L("deine Reise", "your trip"), tot = c.d.totalBase || 1;
+    var map = mapUsable(c, rings);
+    function S(bg, html, fx) { sl.push({ bg: bg, html: html, fx: fx || "" }); }
+    // 1 Intro
+    S("w-a", (map ? '<div class="w-mapbox w-in" style="--d:.1s">' + nzSvg(c, rings, 260, 330, false) + "</div>" : inn('<div class="w-hero-ic">🌏</div>', 0.1)) +
+      inn('<div class="w-kick">' + brandName() + " Wrapped ✨</div>", 0.5) +
+      inn('<div class="w-big w-title">' + wEsc(name) + "</div>", 0.8) +
+      inn('<div class="w-sub">' + rangeTxt(c) + " · " + cnt(dayCount(c), "num", 1.2) + " " + L("Tage", "days") + "</div>", 1.1) +
+      inn('<div class="w-tap">' + L("Tippen = weiter · halten = Pause", "Tap = next · hold = pause") + "</div>", 1.8));
+    if (!c.ex.length) { S("w-b", inn('<div class="w-hero-ic">🧳</div>', 0.1) + inn('<div class="w-big">' + L("Noch leer", "Still empty") + "</div>", 0.3) + inn('<div class="w-sub">' + L("Trag ein paar Ausgaben ein — dann gibt's hier deinen Rückblick.", "Log a few expenses — then your recap shows up here.") + "</div>", 0.5)); return sl; }
+    // 2 Gesamt + Flat Whites
+    var fw = flatWhite(), cups = fw > 0 ? Math.round(c.d.totalBase / fw) : 0, per = cups > 60 ? Math.ceil(cups / 60) : 1, shown = Math.min(60, Math.ceil(cups / per));
+    var cupGrid = cups > 0 ? '<div class="w-cups">' + Array.apply(null, Array(shown)).map(function (_, i) { return '<i style="--d:' + (1.6 + i * 0.035).toFixed(2) + 's">☕</i>'; }).join("") + "</div>" +
+      inn('<div class="w-note">' + L("Das wären ", "That's ") + "<b>" + cnt(cups, "num", 1.6) + "</b>" + L(" Flat Whites", " flat whites") + (per > 1 ? L(" (1 Tasse = " + per + ")", " (1 cup = " + per + ")") : "") + " 🤯</div>", 1.5) : "";
+    S("w-b", inn('<div class="w-kick">' + L("Insgesamt ausgegeben", "Spent in total") + "</div>", 0.1) +
+      inn('<div class="w-big w-huge">' + cnt(c.d.totalBase, "money", 0.3) + "</div>", 0.2, "w-pop") +
+      inn('<div class="w-sub">Ø ' + cnt(c.d.avgPerDay, "money", 0.8) + L(" pro Tag · ", " a day · ") + cnt(c.ex.length, "num", 0.8) + L(" Einträge", " entries") + "</div>", 0.7) + cupGrid,
+      particles(["💸", "🪙", "💵", "💶"], 16));
+    // 3 Kategorien
+    if (c.cats.length) {
+      var t = c.cats[0], cat = R.catFor(t.id);
+      S("w-c", inn('<div class="w-kick">' + L("Dein Geld ging vor allem für …", "Most of your money went on …") + "</div>", 0.1) +
+        '<div class="w-donutbox w-in" style="--d:.3s">' + donut(c.cats, tot) + '<div class="w-dc"><span class="w-pop" style="--d:1.6s">' + cat.emoji + "</span><b>" + cnt(Math.round(t.value / tot * 100), "num", 1.4) + " %</b></div></div>" +
+        inn('<div class="w-big w-mid">' + wEsc(k.tr(cat.label)) + "</div>", 1.7) +
+        '<div class="w-bars">' + c.cats.slice(0, 5).map(function (ct, j) {
+          var cc = R.catFor(ct.id);
+          return '<div class="w-bar w-in" style="--d:' + (2 + j * 0.18).toFixed(2) + 's"><span>' + cc.emoji + " " + wEsc(k.tr(cc.label)) + '</span><i><u style="width:' + Math.max(4, ct.value / c.cats[0].value * 100).toFixed(1) + "%;background:" + cc.color + ";--d:" + (2.1 + j * 0.18).toFixed(2) + 's"></u></i><b>' + m0(ct.value) + "</b></div>";
+        }).join("") + "</div>");
+    }
+    // 4 Teuerster Tag + Heatmap
+    if (c.top) {
+      var dts = [], d0 = c.start; while (K().weekday(d0) !== 1) d0 = addD(d0, -1);
+      for (var dd = d0, g = 0; dd <= c.end && g < 420; dd = addD(dd, 1), g++) dts.push(dd);
+      var vals = dts.map(function (x) { return c.byDay[x] || 0; }).filter(function (v) { return v > 0; }).sort(function (a, b) { return a - b; });
+      var q = [0.25, 0.5, 0.75, 0.92].map(function (f) { return vals[Math.min(vals.length - 1, Math.floor(vals.length * f))] || 0; });
+      var cols = Math.ceil(dts.length / 7), cell = Math.max(5, Math.min(16, Math.floor(300 / cols) - 2));
+      var heat = '<div class="w-heat" style="--c:' + cols + ";--cs:" + cell + 'px">' + dts.map(function (x, i) {
+        var v = c.byDay[x] || 0, l = v > 0 ? 1 + q.filter(function (t2) { return v > t2; }).length : 0;
+        return '<i class="l' + l + (x === c.top.date ? " top" : "") + (x < c.start || x > c.end ? " out" : "") + '" style="--d:' + (0.3 + Math.min(i, 400) * 0.004).toFixed(3) + 's"></i>';
+      }).join("") + "</div>";
+      S("w-d", inn('<div class="w-kick">' + L("Dein teuerster Tag", "Your priciest day") + " 🔥</div>", 0.1) + '<div class="w-in" style="--d:.2s">' + heat + "</div>" +
+        inn('<div class="w-big">' + cnt(c.top.v, "money", 2.2) + "</div>", 2.1, "w-pop") +
+        inn('<div class="w-sub">' + K().WD_LONG[K().weekday(c.top.date)].replace(/^./, function (x) { return x; }) + ", " + k.dDE(c.top.date, true) + "</div>", 2.4) +
+        inn('<div class="w-chip">' + L("Größter Posten: ", "Biggest item: ") + "<b>" + wEsc(c.top.e.note || c.top.e.sub || catLabel(c.top.e.category)) + "</b> · " + m0(R.convertExpense(c.top.e)) + "</div>", 2.7),
+        particles(["🔥"], 10));
+    }
+    // 5 Sparsamste Woche
+    if (c.cheap) {
+      var wk = [0, 1, 2, 3, 4, 5, 6].map(function (i) { return { d: addD(c.cheap.from, i), v: c.byDay[addD(c.cheap.from, i)] || 0 }; });
+      var hi = Math.max(c.d.avgPerDay * 1.4, Math.max.apply(null, wk.map(function (x) { return x.v; })), 1);
+      var wdS = en() ? ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"] : k.WD;
+      S("w-e", inn('<div class="w-kick">' + L("Deine sparsamste Woche", "Your thriftiest week") + " 🌿</div>", 0.1) +
+        '<div class="w-week w-in" style="--d:.3s"><div class="w-avg" style="bottom:' + (c.d.avgPerDay / hi * 100).toFixed(1) + '%"><span>Ø ' + m0(c.d.avgPerDay) + "</span></div>" +
+        wk.map(function (x, i) { return '<div class="w-col"><i style="height:' + Math.max(2, x.v / hi * 100).toFixed(1) + "%;--d:" + (0.6 + i * 0.12).toFixed(2) + 's"></i><span>' + wdS[k.weekday(x.d)] + "</span></div>"; }).join("") + "</div>" +
+        inn('<div class="w-big">' + cnt(c.cheap.v, "money", 1.6) + "</div>", 1.5, "w-pop") +
+        inn('<div class="w-sub">' + L("ab ", "from ") + k.dDE(c.cheap.from, true) + " — " + L("nur ", "just ") + m0(c.cheap.v / 7) + L(" am Tag. Respekt!", " a day. Respect!") + "</div>", 1.9),
+        particles(["🍃", "🌿", "🍀"], 12));
+    }
+    // 6 Lieblingsladen
+    if (c.fav) {
+      var rc = Math.min(8, c.fav.n);
+      S("w-f", inn('<div class="w-kick">' + L("Dein Lieblingsladen", "Your favourite shop") + "</div>", 0.1) +
+        '<div class="w-receipts">' + Array.apply(null, Array(rc)).map(function (_, i) { return '<i style="--i:' + (i - (rc - 1) / 2) + ";--d:" + (0.3 + i * 0.12).toFixed(2) + 's"><b>' + wEsc(c.fav.name) + "</b><u></u><u></u><u></u></i>"; }).join("") + "</div>" +
+        '<div class="w-cart">🛒</div>' +
+        inn('<div class="w-big w-mid">' + wEsc(c.fav.name) + "</div>", 1.4, "w-pop") +
+        inn('<div class="w-sub"><b class="w-xl">' + cnt(c.fav.n, "num", 1.7) + "×</b> " + L("warst du da", "visits") + " · " + cnt(c.fav.v, "money", 1.7) + "</div>", 1.7));
+    }
+    // 7 Monate
     var mos = Object.keys(c.months).sort();
     if (mos.length > 1) {
-      var hi = mos.slice().sort(function (a, b) { return c.months[b] - c.months[a]; })[0], lo = mos.slice().sort(function (a, b) { return c.months[a] - c.months[b]; })[0];
-      S("w-g", L("Dein teuerster Monat", "Your priciest month"), wEsc(k.monthName(hi)), m0(c.months[hi]) + " · " + L("am günstigsten: ", "cheapest: ") + wEsc(k.monthName(lo)) + " (" + m0(c.months[lo]) + ")");
+      var mx = Math.max.apply(null, mos.map(function (m) { return c.months[m]; })), top = mos.filter(function (m) { return c.months[m] === mx; })[0];
+      var shownM = mos.slice(-10);
+      S("w-g", inn('<div class="w-kick">' + L("Dein teuerster Monat", "Your priciest month") + "</div>", 0.1) +
+        '<div class="w-months w-in" style="--d:.2s">' + shownM.map(function (m, i) {
+          var nm = k.monthName(m).split(" ")[0].slice(0, 3);
+          return '<div class="w-col' + (m === top ? " top" : "") + '">' + (m === top ? '<em style="--d:' + (0.5 + i * 0.12 + 0.8).toFixed(2) + 's">👑</em>' : "") + '<i style="height:' + Math.max(3, c.months[m] / mx * 80).toFixed(1) + "%;--d:" + (0.5 + i * 0.12).toFixed(2) + 's"></i><span>' + nm + "</span></div>";
+        }).join("") + "</div>" +
+        inn('<div class="w-big w-mid">' + wEsc(k.monthName(top)) + "</div>", 1.8, "w-pop") +
+        inn('<div class="w-sub">' + cnt(mx, "money", 2) + "</div>", 2));
     }
+    // 8 Unterwegs
     if (c.placeN > 1 || c.km) {
-      var sub = [];
-      if (c.placeN > 1) sub.push(num(c.placeN) + L(" Orte, von ", " places, from ") + wEsc(c.stops[0].name) + L(" bis ", " to ") + wEsc(c.stops[c.stops.length - 1].name));
-      if (c.km) sub.push("Ø " + k.kmFmt(c.km.perDay) + L(" am Tag", " a day") + (c.km.costKm > 0 ? " · " + m2(c.km.costKm) + L(" Sprit pro km", " fuel per km") : ""));
-      S("w-h", L("Unterwegs", "On the road"), c.km ? "🚐 " + k.kmFmt(c.km.total) : "📍 " + num(c.placeN) + L(" Orte", " places"), sub.join(" · "));
+      var subs = [];
+      if (c.placeN > 1) subs.push(cnt(c.placeN, "num", 1.2) + L(" Orte · ", " places · ") + wEsc(c.stops[0].name) + " → " + wEsc(c.stops[c.stops.length - 1].name));
+      if (c.km && c.km.costKm > 0) subs.push("⛽ " + m2(c.km.costKm) + L(" pro km", " per km"));
+      S("w-h", inn('<div class="w-kick">' + L("Unterwegs", "On the road") + "</div>", 0.1) +
+        (map ? '<div class="w-mapbox w-in" style="--d:.15s">' + nzSvg(c, rings, 260, 300, true) + "</div>" : inn('<div class="w-hero-ic w-drive">🚐</div>', 0.2)) +
+        inn('<div class="w-big">' + (c.km ? cnt(c.km.total, "km", 0.6) : cnt(c.placeN, "num", 0.6) + L(" Orte", " places")) + "</div>", 0.5, "w-pop") +
+        inn('<div class="w-sub">' + subs.join("<br>") + "</div>", 1) +
+        (c.km ? inn('<div class="w-chip">' + L("Das ist ", "That's ") + (c.km.total / 40075 * 100).toFixed(1).replace(".", en() ? "." : ",") + L(" % einmal um die Erde 🌍", " % of the way around the earth 🌍") + "</div>", 1.4) : ""));
     }
+    // 9 Arbeit
     if (c.earned > 0) {
-      var best = c.emps[0];
-      S("w-i", L("Verdient", "Earned"), m0(c.earned), L("Bilanz: ", "Balance: ") + (c.balance >= 0 ? "+" : "−") + m0(Math.abs(c.balance)) + (best ? " · " + L("Top-Job: ", "Top job: ") + wEsc(best.name) + " (" + m0(best.v) + ")" : "") + (c.balance >= 0 ? " 💪" : ""));
+      var best = c.emps[0], mxE = Math.max(c.earned, c.d.totalBase, 1);
+      S("w-i", inn('<div class="w-kick">' + L("Verdient vs. ausgegeben", "Earned vs. spent") + "</div>", 0.1) +
+        '<div class="w-vs w-in" style="--d:.2s"><div class="w-col good"><i style="height:' + (c.earned / mxE * 72).toFixed(1) + '%;--d:.4s"><b>' + cnt(c.earned, "money", 0.6) + '</b></i><span>💼 ' + L("Verdient", "Earned") + '</span></div><div class="w-col bad"><i style="height:' + (c.d.totalBase / mxE * 72).toFixed(1) + '%;--d:.7s"><b>' + cnt(c.d.totalBase, "money", 0.9) + '</b></i><span>💸 ' + L("Ausgegeben", "Spent") + "</span></div></div>" +
+        inn('<div class="w-big">' + (c.balance >= 0 ? "+" : "−") + cnt(Math.abs(c.balance), "money", 1.8) + "</div>", 1.7, "w-pop") +
+        inn('<div class="w-sub">' + L("Bilanz", "Balance") + (c.balance >= 0 ? " 💪" : "") + (best ? " · " + L("Top-Job: ", "Top job: ") + "<b>" + wEsc(best.name) + "</b>" : "") + "</div>", 2),
+        c.balance >= 0 ? particles(["💰", "🤑", "💵"], 12) : "");
     }
-    S("w-a", L("Das war's — fürs Erste!", "That's it — for now!"), "✨", L("Mach ein Poster draus und schick's an Familie & Freunde.", "Turn it into a poster and send it to family & friends."),
-      '<button class="btn w-btn" data-a="wrapped-poster">🖼️ ' + L("Poster & PDF", "Poster & PDF") + '</button><button class="btn ghost w-btn2" data-a="wrapped-again">↺ ' + L("Nochmal ansehen", "Watch again") + "</button>");
+    // 10 Outro mit Poster
+    S("w-z", inn('<div class="w-kick">' + L("Das war's — fürs Erste!", "That's it — for now!") + "</div>", 0.1) +
+      '<div class="w-poster w-in" style="--d:.3s"><img id="w-poster-img" alt="" /></div>' +
+      inn('<div class="w-sub">' + L("Mach ein Poster draus und schick's an Familie & Freunde.", "Turn it into a poster and send it to family & friends.") + "</div>", 0.8) +
+      inn('<button class="btn w-btn" data-a="wrapped-poster">🖼️ ' + L("Poster & PDF teilen", "Share poster & PDF") + '</button><button class="btn w-btn2" data-a="wrapped-again">↺ ' + L("Nochmal ansehen", "Watch again") + "</button>", 1),
+      particles(["#FFC629", "#f46036", "#00b894", "#6a4ce2", "#ee7fac", "#257de0", "#ffffff"], 40, "w-conf"));
     return sl;
+  }
+
+  var countRaf = 0;
+  function runCounts(root) {
+    cancelAnimationFrame(countRaf);
+    var els = Array.prototype.slice.call(root.querySelectorAll("[data-count]")), t0 = performance.now();
+    function step(now) {
+      var busy = false;
+      els.forEach(function (el) {
+        var to = +el.getAttribute("data-count"), dl = +el.getAttribute("data-delay") * 1000, f = Math.min(1, Math.max(0, (now - t0 - dl) / 1500));
+        if (f < 1) busy = true;
+        var e2 = 1 - Math.pow(1 - f, 3);
+        el.textContent = fmtCnt(to * e2, el.getAttribute("data-fmt"));
+      });
+      if (busy && wr) countRaf = requestAnimationFrame(step);
+    }
+    countRaf = requestAnimationFrame(step);
   }
   function wrappedPaint() {
     var el = document.getElementById("wrapped");
-    if (!wr) { if (el) el.remove(); return; }
-    if (!el) { el = document.createElement("div"); el.id = "wrapped"; el.setAttribute("translate", "no"); el.setAttribute("role", "dialog"); document.body.appendChild(el); }
-    var x = wr.slides[wr.i];
+    if (!wr) { if (el) el.remove(); cancelAnimationFrame(countRaf); return; }
+    if (!el) {
+      el = document.createElement("div"); el.id = "wrapped"; el.setAttribute("translate", "no"); el.setAttribute("role", "dialog");
+      document.body.appendChild(el); bindWrapped(el);
+    }
+    var x = wr.slides[wr.i], last = wr.i === wr.slides.length - 1;
     el.className = "wrapped " + x.bg;
-    el.innerHTML = '<div class="w-prog">' + wr.slides.map(function (_, j) { return "<i" + (j < wr.i ? ' class="done"' : j === wr.i ? ' class="on"' : "") + "></i>"; }).join("") + "</div>" +
+    el.innerHTML = '<div class="w-bg"><i class="b1"></i><i class="b2"></i><i class="b3"></i></div>' + x.fx +
+      '<div class="w-frame"><div class="w-prog">' + wr.slides.map(function (_, j) { return "<i" + (j < wr.i ? ' class="done"' : j === wr.i ? ' class="on"' : "") + ">" + (j === wr.i ? '<b style="--dur:' + DUR + 'ms"' + (last ? ' class="full"' : "") + "></b>" : "") + "</i>"; }).join("") + "</div>" +
       '<button class="w-x" data-a="wrapped-close" aria-label="' + L("Schließen", "Close") + '">✕</button>' +
-      '<div class="w-slide" data-a="wrapped-tap"><div class="w-kick">' + x.kick + '</div><div class="w-big">' + x.big + '</div><div class="w-sub">' + x.sub + "</div>" + x.extra + "</div>";
+      '<div class="w-slide">' + x.html + "</div></div>";
+    runCounts(el);
+    var img = el.querySelector("#w-poster-img");
+    if (img) { if (wr.poster) img.src = wr.poster; else drawPosterUrl().then(function (u) { wr && (wr.poster = u); var i2 = document.getElementById("w-poster-img"); if (i2 && u) i2.src = u; }); }
+    var bar = el.querySelector(".w-prog b");
+    if (bar && !last) bar.addEventListener("animationend", function () { if (wr && !last) { wr.i++; wrappedPaint(); } });
+  }
+  function drawPosterUrl() {
+    return prep().then(function (r) { return drawPoster(collect(), r, "dark").toDataURL("image/jpeg", 0.85); }).catch(function () { return ""; });
+  }
+  // Tippen links/rechts, halten = Pause
+  function bindWrapped(el) {
+    var downAt = 0, holdT = 0, held = false;
+    el.addEventListener("pointerdown", function (evt) {
+      if (evt.target.closest("button")) return;
+      downAt = Date.now(); held = false;
+      holdT = setTimeout(function () { held = true; el.classList.add("hold"); }, 220);
+    });
+    el.addEventListener("pointerup", function (evt) {
+      clearTimeout(holdT);
+      if (!downAt || evt.target.closest("button")) return;
+      downAt = 0;
+      if (held) { held = false; el.classList.remove("hold"); return; }
+      if (!wr) return;
+      var r = el.getBoundingClientRect();
+      if (evt.clientX < r.left + r.width * 0.3) wr.i = Math.max(0, wr.i - 1);
+      else if (wr.i < wr.slides.length - 1) wr.i++;
+      else return;
+      wrappedPaint();
+    });
+    el.addEventListener("pointercancel", function () { clearTimeout(holdT); held = false; el.classList.remove("hold"); });
   }
   function wrappedOpen() {
-    var M = window.TripCashMap;
-    (M && M.loadPlaces ? M.loadPlaces().catch(function () {}) : Promise.resolve()).then(function () { wr = { slides: wrappedSlides(), i: 0 }; wrappedPaint(); });
+    prep().then(function (rings) { wr = { slides: wrappedSlides(rings), i: 0, rings: rings }; wrappedPaint(); });
   }
   document.addEventListener("click", function (evt) {
     var el = evt.target.closest && evt.target.closest("[data-a]");
@@ -757,11 +934,6 @@
     else if (a === "wrapped-close") { wr = null; wrappedPaint(); }
     else if (a === "wrapped-again") { wr.i = 0; wrappedPaint(); }
     else if (a === "wrapped-poster") { wr = null; wrappedPaint(); var b = document.createElement("button"); b.setAttribute("data-a", "share-trip"); b.style.display = "none"; document.getElementById("app").appendChild(b); b.click(); b.remove(); }
-    else if (a === "wrapped-tap") {
-      var r = el.getBoundingClientRect(), back = evt.clientX < r.left + r.width * 0.3;
-      if (back) wr.i = Math.max(0, wr.i - 1); else if (wr.i < wr.slides.length - 1) wr.i++;
-      wrappedPaint();
-    }
   });
   document.addEventListener("keydown", function (evt) {
     if (!wr) return;
