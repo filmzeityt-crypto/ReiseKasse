@@ -672,6 +672,7 @@
     if (k.kmOn() && R.odoList().length > 1) parts.push(e ? "kilometres" : "Kilometer");
     parts.push(e ? "every expense" : "alle Ausgaben");
     return '<div class="tp-wrap" translate="no">' +
+      '<button class="btn dark tp-wr" data-a="wrapped-open">✨ ' + brandName() + " Wrapped " + (e ? "— your trip recap" : "— dein Reise-Rückblick") + "</button>" +
       '<div class="seg tp-seg"><button class="' + (style === "dark" ? "on" : "") + '" data-a="tp-style" data-v="dark">🌙 ' + (e ? "Dark" : "Dunkel") + '</button><button class="' + (style === "light" ? "on" : "") + '" data-a="tp-style" data-v="light">☀️ ' + (e ? "Light" : "Hell") + "</button></div>" +
       '<div class="tp-prev">' + prev + "</div>" +
       '<button class="btn" data-a="tp-poster"' + (st.url && !st.busy ? "" : " disabled") + ">📤 " + (e ? "Share poster" : "Poster teilen") + "</button>" +
@@ -697,8 +698,81 @@
     else if (a === "tp-pdf-save" && st.pdf) k.download(st.pdf.blob, fileBase() + (en() ? " trip report.pdf" : " Reisebericht.pdf"));
   });
 
+  /* ---------- TripCash Wrapped: Story-Folien zum Durchtippen ---------- */
+  var wr = null; // { slides, i }
+  function wEsc(t) { return K().esc(t); }
+  function wrappedSlides() {
+    var c = collect(), k = K(), sl = [], e = en(), name = c.s.trip.name || L("deine Reise", "your trip");
+    function S(bg, kick, big, sub, extra) { sl.push({ bg: bg, kick: kick, big: big, sub: sub || "", extra: extra || "" }); }
+    S("w-a", brandName() + " Wrapped", wEsc(name), rangeTxt(c) + " · " + dayCount(c) + " " + L("Tage", "days"), '<p class="w-tap">' + L("Tippen zum Weiterblättern →", "Tap to continue →") + "</p>");
+    if (!c.ex.length) { S("w-b", L("Noch leer", "Still empty"), "🧳", L("Trag ein paar Ausgaben ein — dann gibt's hier deinen Rückblick.", "Log a few expenses — then your recap shows up here.")); return sl; }
+    S("w-b", L("Insgesamt ausgegeben", "Spent in total"), m0(c.d.totalBase), L("Das sind ", "That's ") + m0(c.d.avgPerDay) + L(" pro Tag — bei ", " a day — across ") + num(c.ex.length) + L(" Einträgen.", " entries."));
+    if (c.cats.length) {
+      var t = c.cats[0], cat = R.catFor(t.id), tot = c.d.totalBase || 1;
+      S("w-c", L("Dein Geld ging vor allem für …", "Most of your money went on …"), cat.emoji + " " + wEsc(k.tr(cat.label)), Math.round(t.value / tot * 100) + L(" % von allem · ", " % of everything · ") + m0(t.value),
+        '<div class="w-bars">' + c.cats.slice(0, 5).map(function (ct, j) { var cc = R.catFor(ct.id); return '<div class="w-bar"><span>' + (j + 1) + ". " + cc.emoji + " " + wEsc(k.tr(cc.label)) + "</span><i style=\"width:" + Math.max(6, ct.value / c.cats[0].value * 100) + "%;background:" + cc.color + '"></i><b>' + Math.round(ct.value / tot * 100) + " %</b></div>"; }).join("") + "</div>");
+    }
+    if (c.top) S("w-d", L("Dein teuerster Tag", "Your priciest day"), m0(c.top.v), k.dDE(c.top.date, true) + " — " + L("größter Posten: ", "biggest item: ") + wEsc(c.top.e.note || c.top.e.sub || catLabel(c.top.e.category)) + " (" + m0(R.convertExpense(c.top.e)) + ")");
+    if (c.cheap) S("w-e", L("Deine sparsamste Woche", "Your thriftiest week"), m0(c.cheap.v), L("ab ", "from ") + k.dDE(c.cheap.from, true) + " — " + L("nur ", "just ") + m0(c.cheap.v / 7) + L(" am Tag. Respekt! 🌿", " a day. Respect! 🌿"));
+    if (c.fav) S("w-f", L("Dein Lieblingsladen", "Your favourite shop"), "🛒 " + wEsc(c.fav.name), c.fav.n + L("-mal warst du da und hast ", " visits, ") + m0(c.fav.v) + L(" gelassen.", " spent there."));
+    var mos = Object.keys(c.months).sort();
+    if (mos.length > 1) {
+      var hi = mos.slice().sort(function (a, b) { return c.months[b] - c.months[a]; })[0], lo = mos.slice().sort(function (a, b) { return c.months[a] - c.months[b]; })[0];
+      S("w-g", L("Dein teuerster Monat", "Your priciest month"), wEsc(k.monthName(hi)), m0(c.months[hi]) + " · " + L("am günstigsten: ", "cheapest: ") + wEsc(k.monthName(lo)) + " (" + m0(c.months[lo]) + ")");
+    }
+    if (c.placeN > 1 || c.km) {
+      var sub = [];
+      if (c.placeN > 1) sub.push(num(c.placeN) + L(" Orte, von ", " places, from ") + wEsc(c.stops[0].name) + L(" bis ", " to ") + wEsc(c.stops[c.stops.length - 1].name));
+      if (c.km) sub.push("Ø " + k.kmFmt(c.km.perDay) + L(" am Tag", " a day") + (c.km.costKm > 0 ? " · " + m2(c.km.costKm) + L(" Sprit pro km", " fuel per km") : ""));
+      S("w-h", L("Unterwegs", "On the road"), c.km ? "🚐 " + k.kmFmt(c.km.total) : "📍 " + num(c.placeN) + L(" Orte", " places"), sub.join(" · "));
+    }
+    if (c.earned > 0) {
+      var best = c.emps[0];
+      S("w-i", L("Verdient", "Earned"), m0(c.earned), L("Bilanz: ", "Balance: ") + (c.balance >= 0 ? "+" : "−") + m0(Math.abs(c.balance)) + (best ? " · " + L("Top-Job: ", "Top job: ") + wEsc(best.name) + " (" + m0(best.v) + ")" : "") + (c.balance >= 0 ? " 💪" : ""));
+    }
+    S("w-a", L("Das war's — fürs Erste!", "That's it — for now!"), "✨", L("Mach ein Poster draus und schick's an Familie & Freunde.", "Turn it into a poster and send it to family & friends."),
+      '<button class="btn w-btn" data-a="wrapped-poster">🖼️ ' + L("Poster & PDF", "Poster & PDF") + '</button><button class="btn ghost w-btn2" data-a="wrapped-again">↺ ' + L("Nochmal ansehen", "Watch again") + "</button>");
+    return sl;
+  }
+  function wrappedPaint() {
+    var el = document.getElementById("wrapped");
+    if (!wr) { if (el) el.remove(); return; }
+    if (!el) { el = document.createElement("div"); el.id = "wrapped"; el.setAttribute("translate", "no"); el.setAttribute("role", "dialog"); document.body.appendChild(el); }
+    var x = wr.slides[wr.i];
+    el.className = "wrapped " + x.bg;
+    el.innerHTML = '<div class="w-prog">' + wr.slides.map(function (_, j) { return "<i" + (j < wr.i ? ' class="done"' : j === wr.i ? ' class="on"' : "") + "></i>"; }).join("") + "</div>" +
+      '<button class="w-x" data-a="wrapped-close" aria-label="' + L("Schließen", "Close") + '">✕</button>' +
+      '<div class="w-slide" data-a="wrapped-tap"><div class="w-kick">' + x.kick + '</div><div class="w-big">' + x.big + '</div><div class="w-sub">' + x.sub + "</div>" + x.extra + "</div>";
+  }
+  function wrappedOpen() {
+    var M = window.TripCashMap;
+    (M && M.loadPlaces ? M.loadPlaces().catch(function () {}) : Promise.resolve()).then(function () { wr = { slides: wrappedSlides(), i: 0 }; wrappedPaint(); });
+  }
+  document.addEventListener("click", function (evt) {
+    var el = evt.target.closest && evt.target.closest("[data-a]");
+    if (!el) return;
+    var a = el.getAttribute("data-a");
+    if (a === "wrapped-open") wrappedOpen();
+    else if (!wr) return;
+    else if (a === "wrapped-close") { wr = null; wrappedPaint(); }
+    else if (a === "wrapped-again") { wr.i = 0; wrappedPaint(); }
+    else if (a === "wrapped-poster") { wr = null; wrappedPaint(); var b = document.createElement("button"); b.setAttribute("data-a", "share-trip"); b.style.display = "none"; document.getElementById("app").appendChild(b); b.click(); b.remove(); }
+    else if (a === "wrapped-tap") {
+      var r = el.getBoundingClientRect(), back = evt.clientX < r.left + r.width * 0.3;
+      if (back) wr.i = Math.max(0, wr.i - 1); else if (wr.i < wr.slides.length - 1) wr.i++;
+      wrappedPaint();
+    }
+  });
+  document.addEventListener("keydown", function (evt) {
+    if (!wr) return;
+    if (evt.key === "Escape") { wr = null; wrappedPaint(); }
+    else if (evt.key === "ArrowRight" && wr.i < wr.slides.length - 1) { wr.i++; wrappedPaint(); }
+    else if (evt.key === "ArrowLeft" && wr.i > 0) { wr.i--; wrappedPaint(); }
+  });
+
   window.TripCashShare = {
     // Fenster öffnen: Poster frisch zeichnen, altes PDF verwerfen
+    wrapped: wrappedOpen,
     open: function () { st.pdf = null; st.pdfErr = false; st.busy = true; makePoster(); },
     sheetBody: function () { return inner(); },
     // Für Tests / Konsole

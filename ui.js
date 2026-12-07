@@ -866,7 +866,8 @@
       item("pay-open", "wallet", isEn() ? "Work & pay" : "Arbeit & Lohn", R.payList().length ? R.payList().length + (isEn() ? " payments" : " Zahlungen") : (isEn() ? "Pay, timesheet, tax refund" : "Lohn, Stunden, Steuer-Rückerstattung")) +
       item("converter", "swap", "Währungsrechner", esc(R.rateStatusText())) + "</div></div>";
     html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">Teilen</h2></div><div class="group">' +
-      item("share-trip", "image", isEn() ? "Trip poster & PDF" : "Reise-Poster & PDF", isEn() ? "For WhatsApp, Instagram or the family" : "Für WhatsApp, Instagram oder die Familie") + "</div></div>";
+      item("share-trip", "image", isEn() ? "Trip poster & PDF" : "Reise-Poster & PDF", isEn() ? "For WhatsApp, Instagram or the family" : "Für WhatsApp, Instagram oder die Familie") +
+      item("wrapped-open", "rate", brand() + " Wrapped", isEn() ? "Your trip recap as stories" : "Dein Reise-Rückblick als Storys") + "</div></div>";
     html += backupGroup();
     html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">App</h2></div>' + themeSeg() + '<div style="margin-top:8px">' + langSeg() + "</div>" + '<div class="group" style="margin-top:10px">' +
       item("profile", "user", "Profil", s.sync.person ? esc(s.sync.person) : "Name festlegen") +
@@ -2779,7 +2780,9 @@
       { ic: "🖼️", de: ["Reise-Poster zum Teilen", "Deine Reise als Bild im Story-Format (1080 × 1920): Neuseeland-Karte mit deiner Route, Ausgaben, Ø pro Tag, Top-Kategorien, gefahrene km, Verdient gegen Ausgegeben, teuerster Tag, günstigste Woche, Lieblingsladen. Dunkel oder hell — direkt per WhatsApp oder Instagram teilen."],
                  en: ["Trip poster to share", "Your trip as a story-format picture (1080 × 1920): NZ map with your route, spending, Ø a day, top categories, km driven, earned vs. spent, priciest day, cheapest week, favourite shop. Dark or light — share straight to WhatsApp or Instagram."] },
       { ic: "📄", de: ["PDF-Reisebericht", "Mehrere A4-Seiten: Übersicht mit Karte, Kategorien, Monate, Arbeit & Lohn, Kilometer und die Liste aller Ausgaben. Wird komplett auf dem Handy erstellt, auch offline — dann teilen oder speichern. Zu finden in der Statistik, unter Mehr → Teilen und im NZ-Tab."],
-                 en: ["PDF trip report", "Several A4 pages: overview with map, categories, months, work & pay, kilometres and a list of every expense. Made entirely on your phone, offline too — then share or save. Find it in Stats, under More → Share and in the NZ tab."] }
+                 en: ["PDF trip report", "Several A4 pages: overview with map, categories, months, work & pay, kilometres and a list of every expense. Made entirely on your phone, offline too — then share or save. Find it in Stats, under More → Share and in the NZ tab."] },
+      { ic: "✨", de: ["TripCash Wrapped", "Dein Reise-Rückblick als Storys zum Durchtippen: Gesamtausgaben, Top-Kategorie, teuerster Tag, sparsamste Woche, Lieblingsladen, teuerster Monat, km & Orte, Verdient & Bilanz — am Ende geht's direkt zum Poster. In der Statistik und unter Mehr → Teilen."],
+                 en: ["TripCash Wrapped", "Your trip recap as tap-through stories: total spent, top category, priciest day, thriftiest week, favourite shop, priciest month, km & places, earned & balance — ending with your poster. In Stats and under More → Share."] }
     ] },
     { v: "68", date: "2026-12-05", items: [
       { ic: "🏦", de: ["ASB-Kontoauszug einlesen", "In der ASB-App bzw. im Internet-Banking die Umsätze als CSV exportieren und unter Mehr → „Aus Excel importieren“ wählen. TripCash sortiert: Neu (Tage ohne Einträge, angehakt), Lohn & Steuer zurück → Arbeit & Lohn, schon Eingetragenes und Überweisungen bleiben draußen."],
@@ -3173,6 +3176,7 @@
       ["💼", "Work & pay", ["Every pay slip per job: earned vs. spent (your balance), pay per week, best week, Ø per week and per hour.", "Add gross and tax (PAYE) from your payslips and TripCash estimates your tax refund per NZ tax year. Your Excel column “Einnahmen” is imported too."]],
       ["🏦", "ASB statement", ["Export your transactions as CSV in ASB internet banking, then More → “Import from Excel”. New days get ticked, pay goes to Work & pay, things you already logged and transfers stay out — with a bank-vs-app comparison per day."]],
       ["🖼️", "Trip poster & PDF", ["Under <b>Stats</b>, <b>More → Share</b> or the card in the NZ tab: a poster in story format (1080 × 1920) with your NZ map and route, spending, top categories, km, earned vs. spent and highlights — dark or light.", "Plus a <b>PDF trip report</b> with several A4 pages: overview, categories, months, work & pay, kilometres and every expense. Made on your phone, then share via WhatsApp or save."]],
+      ["✨", "Wrapped", ["Your trip recap as tap-through stories — in Stats or More → Share. At the end you go straight to the poster."]],
       ["🔜", "Coming next", ["💡 Wish #3 from your survey"]],
       ["🔒", "Good to know", ["Everything stays on your phone — no account, no login.", "Only weather, campsites and place lookup need internet. Everything else works offline."]]
     ] : [
@@ -3188,6 +3192,7 @@
       ["💼", "Arbeit & Lohn", ["Jede Lohnzahlung pro Job: verdient gegen ausgegeben (deine Bilanz), Lohn pro Woche, beste Woche, Ø pro Woche und pro Stunde.", "Trag Brutto und Steuer (PAYE) vom Payslip ein, dann schätzt TripCash deine Steuer-Rückerstattung pro NZ-Steuerjahr. Deine Excel-Spalte „Einnahmen“ wird mit importiert."]],
       ["🏦", "ASB-Kontoauszug", ["Im ASB-Internet-Banking die Umsätze als CSV exportieren, dann Mehr → „Aus Excel importieren“. Neue Tage werden angehakt, Lohn landet bei Arbeit & Lohn, schon Eingetragenes und Überweisungen bleiben draußen — mit Bank-gegen-App-Vergleich pro Tag."]],
       ["🖼️", "Reise-Poster & PDF", ["Unter <b>Statistik</b>, <b>Mehr → Teilen</b> oder über das Kärtchen im NZ-Tab: ein Poster im Story-Format (1080 × 1920) mit deiner NZ-Karte samt Route, Ausgaben, Top-Kategorien, km, Verdient gegen Ausgegeben und Highlights — dunkel oder hell.", "Dazu ein <b>PDF-Reisebericht</b> mit mehreren A4-Seiten: Übersicht, Kategorien, Monate, Arbeit & Lohn, Kilometer und alle Ausgaben. Wird auf dem Handy erstellt, dann per WhatsApp teilen oder speichern."]],
+      ["✨", "Wrapped", ["Dein Reise-Rückblick als Storys zum Durchtippen — in der Statistik oder unter Mehr → Teilen. Am Ende geht's direkt zum Poster."]],
       ["🔜", "Kommt als Nächstes", ["💡 Wunsch #3 aus deiner Umfrage"]],
       ["🔒", "Gut zu wissen", ["Alles bleibt auf deinem Handy — kein Konto, keine Anmeldung.", "Internet brauchen nur Wetter, Campingplätze und die Ortssuche. Alles andere geht offline."]]
     ];
