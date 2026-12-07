@@ -34,30 +34,111 @@
     });
   }
   function text(u8) { return new TextDecoder("utf-8").decode(u8); }
-  function isZip(u8) { return u8.length > 4 && u8[0] === 0x50 && u8[1] === 0x4b; }
+  function isZip(u8) { return u8.length >= 4 && u8[0] === 0x50 && u8[1] === 0x4b; }
+
+  // Bereich einer Datei lesen, ohne die ganze Datei in den Speicher zu holen
+  function readSlice(file, start, end) { return readBuf(file.slice(start, end)); }
+  function u16(b, o) { return b[o] | (b[o + 1] << 8); }
+  function u32(b, o) { return (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16)) + b[o + 3] * 16777216; }
+  function u64(b, o) { return u32(b, o) + u32(b, o + 4) * 4294967296; }
+  function inflateRaw(u8) {
+    if (typeof DecompressionStream === "undefined") return Promise.reject(new Error("no-inflate"));
+    var ds = new DecompressionStream("deflate-raw");
+    var out = new Blob([u8]).stream().pipeThrough(ds);
+    return new Response(out).arrayBuffer().then(function (b) { return new Uint8Array(b); });
+  }
+  // ZIP gezielt lesen: Inhaltsverzeichnis am Ende → nur trip.json / locations.json entpacken.
+  // So gehen auch Exporte mit vielen GB Fotos (inkl. ZIP64), ohne die Fotos anzufassen.
+  function zipJson(file) {
+    var size = file.size, tailLen = Math.min(size, 65557 + 20);
+    return readSlice(file, size - tailLen, size).then(function (t) {
+      var e = -1;
+      for (var i = t.length - 22; i >= 0; i--) if (t[i] === 0x50 && t[i + 1] === 0x4b && t[i + 2] === 0x05 && t[i + 3] === 0x06) { e = i; break; }
+      if (e < 0) throw new Error("zip-eocd");
+      var cdSize = u32(t, e + 12), cdOff = u32(t, e + 16);
+      var z64 = cdOff === 0xffffffff || cdSize === 0xffffffff || u16(t, e + 10) === 0xffff;
+      var p = Promise.resolve();
+      if (z64) {
+        var loc = e - 20;
+        if (loc < 0 || u32(t, loc) !== 0x07064b50) throw new Error("zip64-locator");
+        var recOff = u64(t, loc + 8);
+        p = readSlice(file, recOff, recOff + 56).then(function (r) {
+          if (u32(r, 0) !== 0x06064b50) throw new Error("zip64-eocd");
+          cdSize = u64(r, 40); cdOff = u64(r, 48);
+        });
+      }
+      return p.then(function () { return readSlice(file, cdOff, cdOff + cdSize); });
+    }).then(function (cd) {
+      var want = [], o = 0;
+      while (o + 46 <= cd.length && u32(cd, o) === 0x02014b50) {
+        var method = u16(cd, o + 10), csz = u32(cd, o + 20), usz = u32(cd, o + 24);
+        var nl = u16(cd, o + 28), xl = u16(cd, o + 30), cl = u16(cd, o + 32), lho = u32(cd, o + 42);
+        var name = text(cd.subarray(o + 46, o + 46 + nl));
+        // ZIP64-Zusatzfeld: echte Größen/Position, wo 0xFFFFFFFF steht
+        var x = o + 46 + nl, xe = x + xl;
+        while (x + 4 <= xe) {
+          var id = u16(cd, x), len = u16(cd, x + 2), q = x + 4;
+          if (id === 1) {
+            if (usz === 0xffffffff) { usz = u64(cd, q); q += 8; }
+            if (csz === 0xffffffff) { csz = u64(cd, q); q += 8; }
+            if (lho === 0xffffffff) { lho = u64(cd, q); }
+          }
+          x += 4 + len;
+        }
+        var m = /(?:^|\/)(trip|locations)\.json$/i.exec(name);
+        if (m && csz < 300 * 1048576) want.push({ name: name, kind: m[1].toLowerCase(), method: method, csz: csz, lho: lho });
+        o += 46 + nl + xl + cl;
+      }
+      if (!want.length) return [];
+      var out = [];
+      return want.reduce(function (pp, w) {
+        return pp.then(function () {
+          return readSlice(file, w.lho, w.lho + 30).then(function (h) {
+            if (u32(h, 0) !== 0x04034b50) return;
+            var start = w.lho + 30 + u16(h, 26) + u16(h, 28);
+            return readSlice(file, start, start + w.csz).then(function (raw) {
+              return w.method === 0 ? raw : w.method === 8 ? inflateRaw(raw) : null;
+            }).then(function (u8) {
+              if (!u8) return;
+              try { out.push({ folder: w.name.replace(/\/?[^\/]+$/, ""), kind: w.kind, json: JSON.parse(text(u8)) }); } catch (e) {}
+            });
+          });
+        });
+      }, Promise.resolve()).then(function () { return out; });
+    });
+  }
 
   // Alle Dateien → [{ folder, kind: "trip"|"locations", json }]
   function collectJson(files) {
     var out = [];
     return Array.prototype.reduce.call(files, function (p, f) {
       return p.then(function () {
-        return readBuf(f).then(function (u8) {
-          if (isZip(u8)) {
-            return loadXLSX().then(function (X) {
-              var z = X.CFB.read(u8, { type: "array" });
-              z.FullPaths.forEach(function (path, i) {
-                var m = /(?:^|\/)([^\/]*)\/?(trip|locations)\.json$/i.exec(path);
-                var fi = z.FileIndex[i];
-                if (!m || !fi || !fi.content || !fi.content.length) return;
-                try { out.push({ folder: path.replace(/\/?[^\/]+$/, ""), kind: m[2].toLowerCase(), json: JSON.parse(text(fi.content)) }); } catch (e) {}
+        return readSlice(f, 0, 4).then(function (head) {
+          if (isZip(head)) {
+            // Erst gezielt lesen (schnell, auch bei vielen GB); klappt das nicht, kleine ZIPs komplett lesen
+            return zipJson(f).catch(function () { return null; }).then(function (items) {
+              if (items && items.length) { out.push.apply(out, items); return; }
+              if (f.size > 400 * 1048576) throw new Error("zip-too-big");
+              return readBuf(f).then(function (u8) {
+                return loadXLSX().then(function (X) {
+                  var z = X.CFB.read(u8, { type: "array" });
+                  z.FullPaths.forEach(function (path, i) {
+                    var m = /(?:^|\/)([^\/]*)\/?(trip|locations)\.json$/i.exec(path);
+                    var fi = z.FileIndex[i];
+                    if (!m || !fi || !fi.content || !fi.content.length) return;
+                    try { out.push({ folder: path.replace(/\/?[^\/]+$/, ""), kind: m[2].toLowerCase(), json: JSON.parse(text(fi.content)) }); } catch (e) {}
+                  });
+                });
               });
             });
           }
-          try {
-            var j = JSON.parse(text(u8));
-            var kind = j && (j.all_steps || j.steps) ? "trip" : j && (j.locations || Array.isArray(j)) ? "locations" : null;
-            if (kind) out.push({ folder: "", kind: kind, json: j, file: f.name });
-          } catch (e) {}
+          return readBuf(f).then(function (u8) {
+            try {
+              var j = JSON.parse(text(u8));
+              var kind = j && (j.all_steps || j.steps) ? "trip" : j && (j.locations || Array.isArray(j)) ? "locations" : null;
+              if (kind) out.push({ folder: "", kind: kind, json: j, file: f.name });
+            } catch (e) {}
+          });
         });
       });
     }, Promise.resolve()).then(function () { return out; });
@@ -95,14 +176,60 @@
     }).filter(Boolean).sort(function (a, b) { return a[2] - b[2]; });
   }
   // GPS-Punkte ausdünnen: neuer Punkt erst ab 300 m oder 2 h Abstand, höchstens ~4000
-  function thin(pts) {
-    var out = [], last = null;
-    pts.forEach(function (p) {
-      if (!last || hav(last, p) > 0.3 || p[2] - last[2] > 7200) { out.push([+p[0].toFixed(5), +p[1].toFixed(5), Math.round(p[2])]); last = p; }
-    });
-    if (out.length > 4000) { var step = out.length / 4000, o2 = []; for (var i = 0; i < out.length; i += step) o2.push(out[Math.floor(i)]); o2.push(out[out.length - 1]); out = o2; }
+  // GPS-Spur detailliert behalten: Douglas-Peucker mit ~12 m Toleranz (Kurven/Serpentinen bleiben,
+  // gerade Stücke werden ausgedünnt). Nur wenn es extrem viel ist, Toleranz schrittweise erhöhen.
+  function simplify(pts, epsKm) {
+    var n = pts.length; if (n < 3) return pts.slice();
+    var lat0 = pts[0][0] * Math.PI / 180, kx = 111.32 * Math.cos(lat0), ky = 110.57;
+    var keep = new Uint8Array(n); keep[0] = keep[n - 1] = 1;
+    var stack = [[0, n - 1]], e2 = epsKm * epsKm;
+    while (stack.length) {
+      var seg = stack.pop(), i0 = seg[0], i1 = seg[1];
+      var ax = pts[i0][1] * kx, ay = pts[i0][0] * ky, bx = pts[i1][1] * kx, by = pts[i1][0] * ky;
+      var dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy, best = -1, bd = 0;
+      for (var i = i0 + 1; i < i1; i++) {
+        var px = pts[i][1] * kx - ax, py = pts[i][0] * ky - ay, d;
+        if (L2 === 0) d = px * px + py * py;
+        else { var t = Math.max(0, Math.min(1, (px * dx + py * dy) / L2)), qx = px - t * dx, qy = py - t * dy; d = qx * qx + qy * qy; }
+        if (d > bd) { bd = d; best = i; }
+      }
+      if (best > 0 && bd > e2) { keep[best] = 1; stack.push([i0, best], [best, i1]); }
+    }
+    var out = []; for (var j = 0; j < n; j++) if (keep[j]) out.push(pts[j]);
     return out;
   }
+  function thin(pts) {
+    // erst Stillstand weg (Punkte unter 15 m Abstand), dann Kurven-genau vereinfachen
+    var dense = [], last = null;
+    pts.forEach(function (p) { if (!last || hav(last, p) > 0.015 || p[2] - last[2] > 3 * 3600) { dense.push(p); last = p; } });
+    var eps = 0.012, out = simplify(dense, eps);
+    while (out.length > 25000 && eps < 1) { eps *= 1.6; out = simplify(dense, eps); }
+    if (out.length > 25000) { var st2 = out.length / 25000, o2 = []; for (var i = 0; i < out.length; i += st2) o2.push(out[Math.floor(i)]); o2.push(out[out.length - 1]); out = o2; }
+    return out.map(function (p) { return [+p[0].toFixed(5), +p[1].toFixed(5), Math.round(p[2])]; });
+  }
+  // Kompakt speichern (wie Google-Polyline): Breite, Länge (1e-5°) und Zeit (Minuten) als Differenzen
+  function encNum(v, out) { v = v < 0 ? ~(v << 1) : v << 1; while (v >= 0x20) { out.push(String.fromCharCode((0x20 | (v & 0x1f)) + 63)); v >>= 5; } out.push(String.fromCharCode(v + 63)); }
+  function encode(pts) {
+    var out = [], pl = 0, pg = 0, pt = 0;
+    pts.forEach(function (p) {
+      var la = Math.round(p[0] * 1e5), lg = Math.round(p[1] * 1e5), tm = Math.round(p[2] / 60);
+      encNum(la - pl, out); encNum(lg - pg, out); encNum(tm - pt, out); pl = la; pg = lg; pt = tm;
+    });
+    return out.join("");
+  }
+  function decode(str) {
+    var pts = [], i = 0, v = [0, 0, 0];
+    while (i < str.length) {
+      for (var k = 0; k < 3; k++) {
+        var b, sh = 0, r = 0;
+        do { b = str.charCodeAt(i++) - 63; r |= (b & 0x1f) << sh; sh += 5; } while (b >= 0x20);
+        v[k] += (r & 1) ? ~(r >> 1) : (r >> 1);
+      }
+      pts.push([v[0] / 1e5, v[1] / 1e5, v[2] * 60]);
+    }
+    return pts;
+  }
+
 
   // Reisen aus den Dateien zusammensetzen (trip.json + locations.json aus demselben Ordner)
   function buildTrips(items) {
@@ -138,7 +265,8 @@
   }
 
   function save(t) {
-    R.setTrack({ source: "polarsteps", name: t.name, importedAt: Date.now(), steps: t.steps, pts: t.pts });
+    R.setTrack({ source: "polarsteps", name: t.name, importedAt: Date.now(), steps: t.steps, enc: encode(t.pts), n: t.pts.length });
+    cache = null;
   }
 
   function handleFiles(files) {
@@ -165,7 +293,17 @@
   }
 
   /* ---------- Auswerten ---------- */
-  function track() { return R.getTrack ? R.getTrack() : null; }
+  // Gespeicherte Route mit entpackten GPS-Punkten (einmal pro Import entpackt, dann gemerkt)
+  var cache = null;
+  function track() {
+    var t = R.getTrack ? R.getTrack() : null;
+    if (!t) return null;
+    if (t.pts) return t; // altes Format (v70–v74)
+    if (cache && cache.src === t) return cache.val;
+    var val = Object.assign({}, t, { pts: t.enc ? decode(t.enc) : [] });
+    cache = { src: t, val: val };
+    return val;
+  }
   // Step, an dem man an einem Tag „war“: letzter Step mit Datum ≤ Tag (nicht länger als 14 Tage her)
   function stepAt(date) {
     var t = track(); if (!t || !t.steps.length) return null;
@@ -263,7 +401,7 @@
   document.addEventListener("change", function (evt) {
     var t = evt.target;
     if (!t.classList || !t.classList.contains("polar-input")) return;
-    var files = t.files; handleFiles(files); t.value = "";
+    var files = Array.prototype.slice.call(t.files || []); handleFiles(files); t.value = "";
   });
   document.addEventListener("click", function (evt) {
     var el = evt.target.closest && evt.target.closest("[data-a]");
@@ -276,7 +414,7 @@
 
   window.TripCashPolar = {
     open: function () { st.err = ""; st.choose = null; st.done = null; },
-    sheetBody: sheetBody, stays: stays, gpsKm: gpsKm, stepAt: stepAt, track: track,
+    sheetBody: sheetBody, stays: stays, gpsKm: gpsKm, stepAt: stepAt, track: track, _enc: encode, _dec: decode, _thin: thin,
     _parse: function (items) { return buildTrips(items); }
   };
 })();

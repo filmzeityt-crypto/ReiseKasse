@@ -8,7 +8,7 @@
   "use strict";
   var R = window.Reisekasse;
   var appEl = document.getElementById("app");
-  var APP_VERSION = "74";
+  var APP_VERSION = "75";
 
   var ui = {
     view: "home",        // "home" | "trip"
@@ -464,7 +464,7 @@
       return '<a class="item" href="' + esc(gmapsUrl(e)) + '" target="_blank" rel="noopener"><span class="ic">' + icon("pin", 18) + '</span><span class="grow" translate="no">' + esc(e.place || e.note || "") + "<small>" + esc(dDE(e.date, true)) + (e.note && e.place ? " · " + esc(e.note) : "") + '</small></span><span class="nz-go">Google Maps ↗</span></a>';
     }).join("") + "</div></div>";
     html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">' + (en ? "Coming next" : "Kommt als Nächstes") + '</h2></div><div class="group">' +
-      [["✨", en ? "Trip poster, PDF & Wrapped" : "Reise-Poster, PDF & Wrapped", "v75"]].map(function (x) {
+      [["✨", en ? "Trip poster, PDF & Wrapped" : "Reise-Poster, PDF & Wrapped", "v76"]].map(function (x) {
         return '<div class="item"><span class="ic">' + x[0] + '</span><span class="grow">' + esc(x[1]) + '</span><span class="nz-soon">' + x[2] + "</span></div>";
       }).join("") + "</div></div>";
     // Schnellstart (optional, eingeklappt) — die Apps hat er meist schon auf dem Startbildschirm
@@ -2881,6 +2881,12 @@
   /* ----- Was ist neu? (einmal nach jedem Update) ----- */
   // Neueste Version oben. Texte direkt zweisprachig, "todo" = was der Nutzer selbst tun sollte.
   var NEWS = [
+    { v: "75", date: "2026-12-09", items: [
+      { ic: "🧭", de: ["Polarsteps: auch riesige Exporte", "Der Polarsteps-Export darf jetzt mehrere GB groß sein (alle Fotos von 300+ Tagen). TripCash holt sich nur die Route und die Orte aus der ZIP und lässt die Fotos liegen — kein Entpacken mehr nötig, dauert nur Sekunden."],
+                 en: ["Polarsteps: even huge exports", "Your Polarsteps export can now be several GB (all photos from 300+ days). TripCash only takes the route and places from the ZIP and leaves the photos alone — no more unzipping, takes just seconds."] },
+      { ic: "🗺️", de: ["GPS-Spur in voller Detailtiefe", "Die Route bleibt jetzt kurvengenau (auf ~12 m) — jede Serpentine, jeder Abstecher. Sie wird platzsparend gespeichert. Wer schon importiert hat: einfach nochmal importieren."],
+                 en: ["GPS track in full detail", "The route now keeps every curve (to ~12 m) — every switchback, every detour. It's stored compactly. Already imported? Just import again."], todo: true }
+    ] },
     { v: "74", date: "2026-12-09", items: [
       { ic: "📖", de: ["Anleitungen mit Bildern", "Schritt für Schritt mit gezeichneten Handy-Bildern: „Heute“ als Widget (Schalter, Extra-Icons, Umzug zu Chrome) und wo es den Polarsteps-Export gibt. TripCash erkennt, ob du Samsung Internet oder Chrome nutzt, und zeigt den passenden Weg zuerst. Unter Mehr → „Anleitungen mit Bildern“, in „Heute ⚡“ und beim Polarsteps-Import."],
                  en: ["Guides with pictures", "Step by step with drawn phone pictures: “Today” as a widget (switch, extra icons, moving to Chrome) and where to get your Polarsteps export. TripCash detects whether you use Samsung Internet or Chrome and shows the right way first. Under More → “Guides with pictures”, in “Today ⚡” and in the Polarsteps import."] }
@@ -3555,7 +3561,7 @@
     var nz = s.trip.baseCurrency === "NZD" || /neuseeland|new\s*zealand|\bnz\b|aotearoa/i.test(s.trip.name || "") ||
       s.expenses.some(function (e) { return e.currency === "NZD"; });
     var prev = document.getElementById("map-preview");
-    if (prev && !ui.mapView) window.TripCashMap.mount("preview", prev, { entries: mapEntries(s), interactive: false, fitTo: nz ? "nz" : null, track: R.getTrack() }).catch(function () {});
+    if (prev && !ui.mapView) window.TripCashMap.mount("preview", prev, { entries: mapEntries(s), interactive: false, fitTo: nz ? "nz" : null, track: window.TripCashPolar ? window.TripCashPolar.track() : R.getTrack() }).catch(function () {});
     var full = document.getElementById("map-full");
     if (!full) return;
     if (ui.mapView === "pick" || ui.mapView === "pickplace") {
@@ -3563,7 +3569,7 @@
       window.TripCashMap.mount("full", full, { entries: [], interactive: true, fitTo: nz ? "nz" : null,
         picker: { lat: g ? g[0] : null, lng: g ? g[1] : null, onPick: function (lat, lng) { mapPickTmp = [Math.round(lat * 1e4) / 1e4, Math.round(lng * 1e4) / 1e4]; } } }).catch(function () {});
     } else {
-      window.TripCashMap.mount("full", full, { entries: mapEntries(s, ui.mapCat), interactive: true, fitTo: nz ? "nz" : null, keepView: !ui.mapFresh, heat: !!ui.mapHeat, track: R.getTrack() }).catch(function () {});
+      window.TripCashMap.mount("full", full, { entries: mapEntries(s, ui.mapCat), interactive: true, fitTo: nz ? "nz" : null, keepView: !ui.mapFresh, heat: !!ui.mapHeat, track: window.TripCashPolar ? window.TripCashPolar.track() : R.getTrack() }).catch(function () {});
     }
   }
 
