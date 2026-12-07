@@ -2,6 +2,19 @@
   "_hinweis": "Nachrichten für die Glocke in TripCash. Neueste oben. id nie ändern (sonst erscheint sie als neu). until = ab diesem Tag nicht mehr zeigen (optional). link nur https.",
   "items": [
     {
+      "id": "2026-12-08-wrapped-bald",
+      "date": "2026-12-08",
+      "ic": "✨",
+      "de": {
+        "title": "Bald: dein TripCash Wrapped 🥝",
+        "text": "Dein Reise-Rückblick als Kiwi-Roadtrip-Comic ist fast fertig: dein Estima fährt durch Neuseeland, ein frecher Kiwi kommentiert deinen teuersten Tag, deinen Lieblingsladen, deine Kilometer und deinen Lohn. Dazu kommen ein Reise-Poster für WhatsApp und Insta und ein PDF-Reisebericht. Kommt in einem der nächsten Updates!"
+      },
+      "en": {
+        "title": "Coming soon: your TripCash Wrapped 🥝",
+        "text": "Your trip recap as a Kiwi road-trip comic is almost done: your Estima drives through New Zealand while a cheeky kiwi comments on your priciest day, favourite shop, kilometres and pay. Plus a trip poster for WhatsApp and Insta and a PDF trip report. Coming in one of the next updates!"
+      }
+    },
+    {
       "id": "2026-12-02-nz-apps",
       "date": "2026-12-02",
       "ic": "📱",
