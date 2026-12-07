@@ -698,27 +698,139 @@
     else if (a === "tp-pdf-save" && st.pdf) k.download(st.pdf.blob, fileBase() + (en() ? " trip report.pdf" : " Reisebericht.pdf"));
   });
 
-  /* ---------- TripCash Wrapped: animierte Storys (wie Instagram) ----------
-     Jede Folie hat ihre eigene Grafik (SVG + CSS-Animation), läuft nach DUR ms
-     von selbst weiter. Tippen rechts = weiter, links = zurück, gedrückt halten = Pause. */
-  var wr = null; // { slides, i, rings, poster }
-  var DUR = 7000;
+  /* ---------- TripCash Wrapped: Kiwi-Roadtrip-Comic ----------
+     Jede Folie ist eine gezeichnete NZ-Szene (SVG, Ebenen mit Parallaxe), sein Estima
+     fährt durchs Bild, ein Kiwi kommentiert frech. Die Zahlen stehen in Comic-Kästen.
+     Läuft nach DUR ms von selbst weiter; Tippen rechts = weiter, links = zurück, halten = Pause. */
+  var wr = null; // { slides, i, poster }
+  var DUR = 8000;
   function wEsc(t) { return K().esc(t); }
   function cnt(v, fmt, d) { return '<span class="w-cnt" data-count="' + v + '" data-fmt="' + fmt + '" data-delay="' + (d || 0) + '">' + fmtCnt(0, fmt) + "</span>"; }
   function fmtCnt(v, fmt) { return fmt === "money" ? m0(v) : fmt === "km" ? K().kmFmt(v) : num(v); }
-  function inn(html, d, cls) { return '<div class="w-in' + (cls ? " " + cls : "") + '" style="--d:' + (d || 0) + 's">' + html + "</div>"; }
-  function rnd(a, b) { return a + Math.random() * (b - a); }
-  // fallende Emojis / Konfetti
-  function particles(list, n, cls) {
-    var h = '<div class="w-parts">';
-    for (var i = 0; i < n; i++) {
-      var e = list[i % list.length];
-      h += '<i class="' + (cls || "w-p") + '" style="left:' + rnd(-4, 96).toFixed(1) + "%;--t:" + rnd(4, 9).toFixed(2) + "s;--d:" + rnd(-8, 0).toFixed(2) + "s;--s:" + rnd(0.7, 1.5).toFixed(2) + ";--r:" + Math.round(rnd(-200, 200)) + "deg" + (cls === "w-conf" ? ";background:" + e : "") + '">' + (cls === "w-conf" ? "" : e) + "</i>";
+  function rng(seed) { var s = seed % 2147483647 || 7; return function () { s = s * 16807 % 2147483647; return (s - 1) / 2147483646; }; }
+
+  /* --- Szenen-Bausteine (viewBox 0 0 400 800, unten bündig) --- */
+  var SKY = {
+    dawn: ["#ff9a8b", "#ffc9a0", "#fff0c9"], day: ["#3fa9f5", "#9fd6ff", "#e6f6ff"], storm: ["#232a36", "#3e4758", "#6b7486"],
+    dusk: ["#35286e", "#e8657a", "#ffc070"], night: ["#070b24", "#16225a", "#33468a"], autumn: ["#5fb4f2", "#bfe2ff", "#fff1d6"]
+  };
+  function mountains(y, h, n, col, snow, seed) {
+    var r = rng(seed), step = 440 / n, pts = [];
+    for (var i = 0; i <= n * 2; i++) {
+      var x = -20 + i * step / 2, yy = i % 2 ? y - h * (0.55 + 0.45 * r()) : y - h * 0.18 * r();
+      pts.push([x, yy]);
     }
-    return h + "</div>";
+    var d = "M-20 800 L" + pts.map(function (p) { return p[0].toFixed(1) + " " + p[1].toFixed(1); }).join(" L") + " L420 800 Z";
+    var caps = "";
+    if (snow) for (var j = 1; j < pts.length - 1; j += 2) {
+      var p = pts[j], a = pts[j - 1], b = pts[j + 1], f = 0.3;
+      var l = [p[0] + (a[0] - p[0]) * f, p[1] + (a[1] - p[1]) * f], rr = [p[0] + (b[0] - p[0]) * f, p[1] + (b[1] - p[1]) * f];
+      caps += "M" + p[0].toFixed(1) + " " + p[1].toFixed(1) + " L" + rr[0].toFixed(1) + " " + rr[1].toFixed(1) + " L" + ((p[0] + rr[0]) / 2 + 4).toFixed(1) + " " + (rr[1] - 6).toFixed(1) +
+        " L" + p[0].toFixed(1) + " " + (rr[1] + 3).toFixed(1) + " L" + ((p[0] + l[0]) / 2 - 3).toFixed(1) + " " + (l[1] - 5).toFixed(1) + " L" + l[0].toFixed(1) + " " + l[1].toFixed(1) + " Z";
+    }
+    return '<path d="' + d + '" fill="' + col + '" stroke="#1b1b1b" stroke-width="2.5" stroke-linejoin="round"/>' + (caps ? '<path d="' + caps + '" fill="#fff" stroke="#1b1b1b" stroke-width="2" stroke-linejoin="round"/>' : "");
   }
-  // NZ-Karte als SVG mit sich zeichnender Route und fahrendem Camper
-  function nzSvg(c, rings, W, H, van) {
+  function hills(y, amp, col, seed) {
+    var r = rng(seed), d = "M-30 800 L-30 " + y, x = -30, step = 90;
+    while (x < 430) { d += " Q" + (x + step / 2) + " " + (y - amp * (0.3 + 0.7 * r())).toFixed(1) + " " + (x + step) + " " + (y + (r() - 0.5) * amp * 0.3).toFixed(1); x += step; }
+    return '<path d="' + d + ' L430 800 Z" fill="' + col + '" stroke="#1b1b1b" stroke-width="2.5"/>';
+  }
+  function cloud(x, y, s, t, d) {
+    return '<g transform="translate(' + x + " " + y + ") scale(" + s + ')"><g class="sc-cl" style="--t:' + t + "s;--d:" + d + 's"><path d="M0 30 Q-4 12 14 12 Q18 -4 38 2 Q50 -10 64 6 Q84 4 82 22 Q92 30 80 36 L6 36 Q-6 36 0 30 Z" fill="#fff" stroke="#1b1b1b" stroke-width="2.5"/></g></g>';
+  }
+  function fern(x, y, s, flip) {
+    var leaves = "";
+    for (var i = 0; i < 7; i++) { var ly = -8 - i * 9, w = 16 - i * 1.8; leaves += '<path d="M0 ' + ly + " q" + (-w) + " -2 " + (-w - 4) + " -10 M0 " + ly + " q" + w + " -2 " + (w + 4) + ' -10"/>'; }
+    return '<g transform="translate(' + x + " " + y + ") scale(" + (flip ? -s : s) + " " + s + ')" stroke="#1f5d2a" stroke-width="3" fill="none" stroke-linecap="round"><path d="M0 0 Q-2 -40 6 -70 Q10 -80 4 -84" stroke-width="3.5"/>' + leaves + "</g>";
+  }
+  function sheep(x, y, s, d) {
+    return '<g transform="translate(' + x + " " + y + ") scale(" + s + ')"><g class="sc-bob" style="--d:' + d + 's"><path d="M-10 0 v12 M10 0 v12 M-4 0 v12 M4 0 v12" stroke="#1b1b1b" stroke-width="3"/>' +
+      '<path d="M-22 -4 q-6 -12 4 -16 q2 -12 14 -8 q8 -10 18 -2 q12 -4 12 8 q10 6 2 16 q-4 8 -14 4 q-8 6 -18 0 q-12 4 -18 -2 z" fill="#fff" stroke="#1b1b1b" stroke-width="2.5"/>' +
+      '<ellipse cx="26" cy="-10" rx="8" ry="10" fill="#1b1b1b"/><circle cx="29" cy="-12" r="1.6" fill="#fff"/></g></g>';
+  }
+  function tree(x, y, s, col, fruit, fr) {
+    var dots = "";
+    if (fruit) { var r = rng(Math.round(x * 7 + y)); for (var i = 0; i < 7; i++) dots += '<circle cx="' + (-16 + r() * 32).toFixed(1) + '" cy="' + (-58 + r() * 30).toFixed(1) + '" r="' + fr + '" fill="' + fruit + '" stroke="#1b1b1b" stroke-width="1.2"/>'; }
+    return '<g transform="translate(' + x + " " + y + ") scale(" + s + ')"><rect x="-4" y="-30" width="8" height="30" fill="#7a4e2d" stroke="#1b1b1b" stroke-width="2"/><ellipse cx="0" cy="-46" rx="26" ry="22" fill="' + col + '" stroke="#1b1b1b" stroke-width="2.5"/>' + dots + "</g>";
+  }
+  function poplar(x, y, s, col) {
+    return '<g transform="translate(' + x + " " + y + ") scale(" + s + ')"><rect x="-3" y="-20" width="6" height="20" fill="#6b4226" stroke="#1b1b1b" stroke-width="2"/><ellipse cx="0" cy="-62" rx="15" ry="46" fill="' + col + '" stroke="#1b1b1b" stroke-width="2.5"/></g>';
+  }
+  // Toyota Estima (Ei-Form) mit Surfbrett — fährt nach rechts
+  function van(mode) {
+    var wheel = function (cx) { return '<g transform="translate(' + cx + ' 46)"><g class="sc-wh"><circle r="10" fill="#222" stroke="#1b1b1b" stroke-width="2"/><circle r="4.5" fill="#c9d1da"/><path d="M-4 0 H4 M0 -4 V4" stroke="#555" stroke-width="1.6"/></g></g>'; };
+    return '<g transform="translate(' + (mode === "park" ? 206 : 140) + ' 646) scale(1.25)"><g class="sc-v ' + mode + '"><g class="sc-vb">' +
+      '<path d="M40 2 L36 -4 M90 2 L94 -4" stroke="#1b1b1b" stroke-width="2.5"/><rect x="24" y="-9" width="84" height="7" rx="3.5" fill="#ffc629" stroke="#1b1b1b" stroke-width="2.2"/>' +
+      '<path d="M6 38 L6 26 Q8 10 30 6 L84 3 Q104 3 116 16 L126 28 Q131 32 131 38 L131 42 Q131 46 125 46 L10 46 Q6 46 6 42 Z" fill="#e4eaf1" stroke="#1b1b1b" stroke-width="2.8" stroke-linejoin="round"/>' +
+      '<path d="M7 35 H130" stroke="#20a39e" stroke-width="5"/>' +
+      '<path d="M18 24 Q20 13 34 11 L82 9 Q98 9 106 18 L113 25 Z" fill="#2c3e57" stroke="#1b1b1b" stroke-width="2.2" stroke-linejoin="round"/><path d="M50 10 V25 M80 9 V25" stroke="#1b1b1b" stroke-width="2"/><path d="M26 15 L36 13" stroke="#fff" stroke-width="2" opacity=".6"/>' +
+      '<ellipse cx="125" cy="31" rx="4" ry="3" fill="#ffe066" stroke="#1b1b1b" stroke-width="1.5"/><rect x="5" y="28" width="4" height="6" fill="#e63946"/>' +
+      (mode !== "park" ? '<path class="sc-puff" d="M0 42 q-8 -6 -14 0 q-6 -8 -12 0" fill="#fff" stroke="#1b1b1b" stroke-width="1.8"/>' : "") +
+      wheel(34) + wheel(104) + "</g></g></g>";
+  }
+  function stars(n, seed) {
+    var r = rng(seed), h = "";
+    for (var i = 0; i < n; i++) h += '<circle class="sc-tw" cx="' + (r() * 400).toFixed(1) + '" cy="' + (r() * 420).toFixed(1) + '" r="' + (0.8 + r() * 1.8).toFixed(1) + '" fill="#fff" style="--d:' + (-r() * 3).toFixed(2) + 's"/>';
+    return h;
+  }
+  function scene(o) {
+    var sk = SKY[o.sky] || SKY.day, drive = o.van === "drive" || o.van === "in", h = "";
+    h += '<defs><linearGradient id="wsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + sk[0] + '"/><stop offset=".55" stop-color="' + sk[1] + '"/><stop offset="1" stop-color="' + sk[2] + '"/></linearGradient>' +
+      '<radialGradient id="wglow"><stop offset="0" stop-color="#ffd27a" stop-opacity=".9"/><stop offset="1" stop-color="#ffd27a" stop-opacity="0"/></radialGradient></defs>';
+    h += '<rect width="400" height="800" fill="url(#wsky)"/>';
+    if (o.sky === "night") h += stars(70, 11) + '<circle cx="315" cy="120" r="30" fill="#fdf6d8" stroke="#1b1b1b" stroke-width="2.5"/><circle cx="305" cy="112" r="5" fill="#e9dfb4"/><circle cx="324" cy="130" r="7" fill="#e9dfb4"/>';
+    else if (o.sky === "dusk") h += '<circle cx="270" cy="440" r="90" fill="url(#wglow)"/><circle cx="270" cy="440" r="44" fill="#ffb347" stroke="#1b1b1b" stroke-width="2.5"/>';
+    else if (o.sky !== "storm") h += '<circle cx="318" cy="130" r="80" fill="url(#wglow)"/><g class="sc-sun"><circle cx="318" cy="130" r="36" fill="#ffd84d" stroke="#1b1b1b" stroke-width="2.5"/></g>';
+    if (o.sky !== "night") {
+      var cc = o.sky === "storm" ? 6 : 3;
+      for (var c = 0; c < cc; c++) h += cloud(-60 + c * 130, 70 + (c % 3) * 70, o.sky === "storm" ? 1.6 : 1.1, 40 + c * 9, -c * 13);
+    }
+    h += '<g class="' + (drive ? "sc-p1" : "") + '">' + mountains(o.mY || 540, o.mH || 170, o.mN || 4, o.mC || "#7d8fb3", o.snow !== false, (o.seed || 1) * 3) + "</g>";
+    if (o.lake) h += '<rect x="-10" y="575" width="420" height="80" fill="#3d8ed6" stroke="#1b1b1b" stroke-width="2.5"/><g class="sc-wave"><path d="M-40 598 q10 -6 20 0 t20 0 t20 0 M60 618 q10 -6 20 0 t20 0 t20 0 M200 602 q10 -6 20 0 t20 0 t20 0 M300 626 q10 -6 20 0 t20 0 t20 0" stroke="#bfe3ff" stroke-width="3" fill="none" stroke-linecap="round"/></g>';
+    else h += '<g class="' + (drive ? "sc-p2" : "") + '">' + hills(o.hY || 610, 50, o.hC || "#5aa95f", (o.seed || 1) * 5) + "</g>";
+    // Extras hinter der Straße
+    if (o.extra === "sheep") h += sheep(70, 640, 1, 0) + sheep(150, 625, 0.8, -0.6) + sheep(320, 638, 1.1, -1.1);
+    if (o.extra === "orchard") { for (var t = 0; t < 6; t++) h += tree(20 + t * 72, 622, 0.8, "#3e8e41", o.fruit || "#8d6e3f", 3.2); for (var t2 = 0; t2 < 5; t2++) h += tree(50 + t2 * 80, 668, 1.05, "#4caf50", o.fruit || "#8d6e3f", 3.6); }
+    if (o.extra === "poplar") { var pc = ["#f4a259", "#e9c46a", "#e76f51", "#f4a259", "#e9c46a"]; for (var pp = 0; pp < 5; pp++) h += poplar(30 + pp * 86, 662, 0.9 + (pp % 2) * 0.2, pc[pp]); }
+    if (o.extra === "shop") {
+      var nm = String(o.shop || "SHOP").toUpperCase().slice(0, 18);
+      h += '<g transform="translate(18 0)"><rect x="0" y="520" width="200" height="150" fill="#f7ead0" stroke="#1b1b1b" stroke-width="2.8"/><rect x="-8" y="508" width="216" height="16" fill="#c94f3d" stroke="#1b1b1b" stroke-width="2.5"/>' +
+        '<rect x="12" y="470" width="176" height="44" rx="6" fill="#ffd400" stroke="#1b1b1b" stroke-width="3"/><text x="100" y="501" text-anchor="middle" font-family="Bricolage Grotesque, system-ui, sans-serif" font-weight="800" font-size="24" fill="#1b1b1b"' + (nm.length > 10 ? ' textLength="160" lengthAdjust="spacingAndGlyphs"' : "") + ">" + wEsc(nm) + "</text>" +
+        '<g>' + [0, 1, 2, 3, 4, 5, 6, 7].map(function (i) { return '<rect x="' + (i * 25) + '" y="524" width="25" height="18" fill="' + (i % 2 ? "#fff" : "#e63946") + '" stroke="#1b1b1b" stroke-width="1.5"/>'; }).join("") + "</g>" +
+        '<rect x="80" y="590" width="40" height="80" fill="#8ecae6" stroke="#1b1b1b" stroke-width="2.5"/><rect x="16" y="560" width="50" height="40" fill="#bde0fe" stroke="#1b1b1b" stroke-width="2.5"/><rect x="134" y="560" width="50" height="40" fill="#bde0fe" stroke="#1b1b1b" stroke-width="2.5"/>' +
+        '<text x="140" y="585" font-size="18">🛒</text></g>';
+    }
+    if (o.extra === "fire") {
+      h += '<g transform="translate(64 0)"><circle cx="120" cy="655" r="70" fill="url(#wglow)" class="sc-glow"/><path d="M96 668 L144 656 M98 656 L142 670" stroke="#6b4226" stroke-width="9" stroke-linecap="round"/><path d="M96 668 L144 656 M98 656 L142 670" stroke="#1b1b1b" stroke-width="1.5" fill="none"/>' +
+        '<g class="sc-fl"><path d="M106 660 Q100 640 112 624 Q114 640 120 632 Q122 614 132 606 Q130 626 138 640 Q140 656 132 662 Z" fill="#ff7b00" stroke="#1b1b1b" stroke-width="2.2"/><path d="M114 660 Q112 648 120 640 Q122 650 128 646 Q130 656 126 662 Z" fill="#ffd400"/></g></g>';
+    }
+    // Straße + Gras + Farn
+    h += '<rect x="-10" y="660" width="420" height="34" fill="' + (o.gC || "#4f9d4a") + '" stroke="#1b1b1b" stroke-width="2.5"/>';
+    h += '<rect x="-10" y="692" width="420" height="120" fill="#3b3f46" stroke="#1b1b1b" stroke-width="2.5"/><line x1="-60" y1="748" x2="460" y2="748" stroke="#f2f2f2" stroke-width="6" stroke-dasharray="28 22" class="' + (drive ? "sc-dash" : "") + '"/>';
+    h += '<g class="' + (drive ? "sc-p3" : "") + '">' + fern(14, 694, 0.75) + fern(392, 694, 0.85, true) + "</g>";
+    if (o.van) h += van(o.van);
+    if (o.extra === "rain") {
+      var r = rng(5), rain = "";
+      for (var i = 0; i < 70; i++) { var rx = r() * 440, ry = r() * 700 - 60; rain += '<line class="sc-rd" x1="' + rx.toFixed(0) + '" y1="' + ry.toFixed(0) + '" x2="' + (rx - 5).toFixed(0) + '" y2="' + (ry + 18).toFixed(0) + '" style="--d:' + (-r() * 0.7).toFixed(2) + 's"/>'; }
+      h += '<g stroke="#cfe3ff" stroke-width="2.5" stroke-linecap="round" opacity=".75">' + rain + "</g>";
+      h += '<polygon class="sc-bolt" points="250,140 222,250 246,250 214,360 290,220 262,220 286,140" fill="#ffe14d" stroke="#1b1b1b" stroke-width="3"/><rect class="sc-flash" width="400" height="800" fill="#fff"/>';
+    }
+    return '<svg class="sc" viewBox="0 0 400 800" preserveAspectRatio="xMidYMax slice">' + h + "</svg>";
+  }
+  function kiwi(text, d) {
+    return '<div class="kw w-pop" style="--d:' + (d || 1.4) + 's"><svg class="kw-b" viewBox="0 0 104 84"><path d="M78 30 Q94 40 100 60" stroke="#e8c07a" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M78 30 Q94 40 100 60" stroke="#1b1b1b" stroke-width="1" fill="none"/>' +
+      '<path d="M38 64 L36 79 M30 79 H42 M54 64 L56 79 M50 79 H62" stroke="#e8a85a" stroke-width="3.5" stroke-linecap="round"/>' +
+      '<ellipse cx="44" cy="44" rx="32" ry="25" fill="#8a5a33" stroke="#1b1b1b" stroke-width="2.8"/><path d="M24 40 q4 4 8 0 M34 52 q4 4 8 0 M48 36 q4 4 8 0 M52 52 q4 4 8 0 M22 54 q4 4 8 0" stroke="#5c3a1f" stroke-width="2" fill="none"/>' +
+      '<circle cx="70" cy="30" r="13" fill="#8a5a33" stroke="#1b1b1b" stroke-width="2.8"/><circle cx="74" cy="27" r="3" fill="#1b1b1b"/><circle cx="75" cy="26" r="1" fill="#fff"/><ellipse cx="66" cy="35" rx="3" ry="1.8" fill="#ff8fa3" opacity=".7"/></svg>' +
+      '<div class="kw-t">' + text + "</div></div>";
+  }
+  function panel(cap, body, rot) {
+    return '<div class="cp w-slam" style="--rot:' + (rot || -1.2) + 'deg">' + (cap ? '<div class="cp-cap">' + cap + "</div>" : "") + body + "</div>";
+  }
+  function inn(html, d, cls) { return '<div class="w-in' + (cls ? " " + cls : "") + '" style="--d:' + (d || 0) + 's">' + html + "</div>"; }
+
+  // NZ-Karte (Comic-Stil) mit sich zeichnender Route und fahrendem Camper
+  function nzSvg(c, rings, W, H, van2) {
     var lon0 = 166.3, lon1 = 178.7, lat0 = -47.4, lat1 = -34.3, kx = Math.cos(41 * Math.PI / 180);
     var gw = (lon1 - lon0) * kx, gh = lat1 - lat0, sc = Math.min(W / gw, H / gh), ox = (W - gw * sc) / 2, oy = (H - gh * sc) / 2;
     function px(lng, lat) { return [ox + (lng - lon0) * kx * sc, oy + (lat1 - lat) * sc]; }
@@ -729,150 +841,140 @@
     }).join("");
     var pts = c.stops.filter(inNZ), route = pts.map(function (p, i) { var q = px(p.lng, p.lat); return (i ? "L" : "M") + q[0].toFixed(1) + " " + q[1].toFixed(1); }).join("");
     var keys = Object.keys(c.places).filter(function (k2) { return inNZ(c.places[k2]); });
-    var dots = keys.map(function (k2, i) { var p = c.places[k2], q = px(p.lng, p.lat); return '<circle class="w-dot" cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="4" style="--d:' + (0.6 + i * 2.4 / Math.max(1, keys.length)).toFixed(2) + 's"/>'; }).join("");
+    var dots = keys.map(function (k2, i) { var p = c.places[k2], q = px(p.lng, p.lat); return '<circle class="w-dot" cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="3.6" style="--d:' + (0.6 + i * 2.4 / Math.max(1, keys.length)).toFixed(2) + 's"/>'; }).join("");
     var last = pts.length ? px(pts[pts.length - 1].lng, pts[pts.length - 1].lat) : null;
-    return '<svg class="w-map" viewBox="0 0 ' + W + " " + H + '"><defs><filter id="wglow"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>' +
-      '<path class="w-land" d="' + land + '"/>' +
-      (pts.length > 1 ? '<path id="wroute" class="w-route" pathLength="1" d="' + route + '" filter="url(#wglow)"/>' : "") + dots +
-      (last ? '<circle class="w-ping" cx="' + last[0].toFixed(1) + '" cy="' + last[1].toFixed(1) + '" r="9"/>' : "") +
-      (van && pts.length > 1 ? '<text class="w-van" font-size="22" text-anchor="middle" dy="7">🚐<animateMotion dur="3.4s" begin="0.3s" fill="freeze" calcMode="paced"><mpath href="#wroute"/></animateMotion></text>' : "") +
-      "</svg>";
+    return '<svg class="w-map" viewBox="0 0 ' + W + " " + H + '"><path class="w-land" d="' + land + '"/>' +
+      (pts.length > 1 ? '<path id="wroute" class="w-route" pathLength="1" d="' + route + '"/>' : "") + dots +
+      (last ? '<circle class="w-ping" cx="' + last[0].toFixed(1) + '" cy="' + last[1].toFixed(1) + '" r="8"/>' : "") +
+      (van2 && pts.length > 1 ? '<text font-size="20" text-anchor="middle" dy="7">🚐<animateMotion dur="3.4s" begin="0.3s" fill="freeze" calcMode="paced"><mpath href="#wroute"/></animateMotion></text>' : "") + "</svg>";
   }
   function donut(cats, tot) {
     var acc = 0;
     var segs = cats.map(function (ct) {
-      var f = ct.value / tot * 100, s = '<circle r="70" cx="90" cy="90" pathLength="100" stroke="' + R.catFor(ct.id).color + '" stroke-dasharray="' + Math.max(0, f - 0.6).toFixed(2) + ' 100" stroke-dashoffset="' + (-acc).toFixed(2) + '"/>';
+      var f = ct.value / tot * 100, s = '<circle r="70" cx="90" cy="90" pathLength="100" stroke="' + R.catFor(ct.id).color + '" stroke-dasharray="' + Math.max(0, f - 0.8).toFixed(2) + ' 100" stroke-dashoffset="' + (-acc).toFixed(2) + '"/>';
       acc += f; return s;
     }).join("");
-    return '<svg class="w-donut" viewBox="0 0 180 180"><defs><mask id="wdm"><circle class="w-dmask" r="70" cx="90" cy="90" pathLength="100"/></mask></defs><g mask="url(#wdm)" transform="rotate(-90 90 90)">' + segs + "</g></svg>";
+    return '<svg class="w-donut" viewBox="0 0 180 180"><defs><mask id="wdm"><circle class="w-dmask" r="70" cx="90" cy="90" pathLength="100"/></mask></defs><circle r="86" cx="90" cy="90" fill="none" stroke="#1b1b1b" stroke-width="2.5"/><circle r="54" cx="90" cy="90" fill="#fffdf5" stroke="#1b1b1b" stroke-width="2.5"/><g mask="url(#wdm)" transform="rotate(-90 90 90)">' + segs + "</g></svg>";
   }
-  function flatWhite() {
-    var st = R.getState(), b = st.trip.baseCurrency;
-    if (b === "NZD") return 5.5;
-    var r = st.rates.NZD; return r > 0 ? 5.5 * r : 0;
-  }
+  function nzdRate() { var st = R.getState(); return st.trip.baseCurrency === "NZD" ? 1 : (st.rates.NZD > 0 ? st.rates.NZD : 0); }
 
   function wrappedSlides(rings) {
-    var c = collect(), k = K(), sl = [], name = c.s.trip.name || L("deine Reise", "your trip"), tot = c.d.totalBase || 1;
-    var map = mapUsable(c, rings);
-    function S(bg, html, fx) { sl.push({ bg: bg, html: html, fx: fx || "" }); }
+    var c = collect(), k = K(), sl = [], tripName = c.s.trip.name || L("deine Reise", "your trip"), tot = c.d.totalBase || 1;
+    var who = (c.s.sync.person || "").split(" ")[0], map = mapUsable(c, rings), rN = nzdRate();
+    function S(sc, html) { sl.push({ scene: sc, html: html }); }
+    var hiTxt = function (s2) { return '<mark class="hl">' + s2 + "</mark>"; };
     // 1 Intro
-    S("w-a", (map ? '<div class="w-mapbox w-in" style="--d:.1s">' + nzSvg(c, rings, 260, 330, false) + "</div>" : inn('<div class="w-hero-ic">🌏</div>', 0.1)) +
-      inn('<div class="w-kick">' + brandName() + " Wrapped ✨</div>", 0.5) +
-      inn('<div class="w-big w-title">' + wEsc(name) + "</div>", 0.8) +
-      inn('<div class="w-sub">' + rangeTxt(c) + " · " + cnt(dayCount(c), "num", 1.2) + " " + L("Tage", "days") + "</div>", 1.1) +
-      inn('<div class="w-tap">' + L("Tippen = weiter · halten = Pause", "Tap = next · hold = pause") + "</div>", 1.8));
-    if (!c.ex.length) { S("w-b", inn('<div class="w-hero-ic">🧳</div>', 0.1) + inn('<div class="w-big">' + L("Noch leer", "Still empty") + "</div>", 0.3) + inn('<div class="w-sub">' + L("Trag ein paar Ausgaben ein — dann gibt's hier deinen Rückblick.", "Log a few expenses — then your recap shows up here.") + "</div>", 0.5)); return sl; }
-    // 2 Gesamt + Flat Whites
-    var fw = flatWhite(), cups = fw > 0 ? Math.round(c.d.totalBase / fw) : 0, per = cups > 60 ? Math.ceil(cups / 60) : 1, shown = Math.min(60, Math.ceil(cups / per));
-    var cupGrid = cups > 0 ? '<div class="w-cups">' + Array.apply(null, Array(shown)).map(function (_, i) { return '<i style="--d:' + (1.6 + i * 0.035).toFixed(2) + 's">☕</i>'; }).join("") + "</div>" +
-      inn('<div class="w-note">' + L("Das wären ", "That's ") + "<b>" + cnt(cups, "num", 1.6) + "</b>" + L(" Flat Whites", " flat whites") + (per > 1 ? L(" (1 Tasse = " + per + ")", " (1 cup = " + per + ")") : "") + " 🤯</div>", 1.5) : "";
-    S("w-b", inn('<div class="w-kick">' + L("Insgesamt ausgegeben", "Spent in total") + "</div>", 0.1) +
-      inn('<div class="w-big w-huge">' + cnt(c.d.totalBase, "money", 0.3) + "</div>", 0.2, "w-pop") +
-      inn('<div class="w-sub">Ø ' + cnt(c.d.avgPerDay, "money", 0.8) + L(" pro Tag · ", " a day · ") + cnt(c.ex.length, "num", 0.8) + L(" Einträge", " entries") + "</div>", 0.7) + cupGrid,
-      particles(["💸", "🪙", "💵", "💶"], 16));
+    S(scene({ sky: "dawn", van: "in", mC: "#8a7bb8", hC: "#6cb36a", seed: 2 }),
+      panel(brandName() + " Wrapped", '<div class="cp-title">' + wEsc(tripName) + '</div><div class="cp-sub">' + rangeTxt(c) + " · " + cnt(dayCount(c), "num", 0.9) + " " + L("Tage", "days") + "</div>" +
+        (map ? '<div class="cp-map">' + nzSvg(c, rings, 170, 200, false) + "</div>" : ""), -2) +
+      kiwi(L("Kia ora", "Kia ora") + (who ? ", " + wEsc(who) : "") + L("! Steig ein — wir fahren deine Reise nochmal ab. 🚐", "! Hop in — let's drive your trip again. 🚐"), 1.6));
+    if (!c.ex.length) { S(scene({ sky: "day", van: "park", seed: 3 }), panel(L("Hmm …", "Hmm …"), '<div class="cp-title">' + L("Noch leer", "Still empty") + "</div>") + kiwi(L("Trag erst ein paar Ausgaben ein, dann erzähl ich dir deine Reise!", "Log a few expenses first, then I'll tell you your trip story!"), 0.8)); return sl; }
+    // 2 Gesamt
+    var avgN = rN ? c.d.avgPerDay / rN : 60;
+    var l2 = avgN < 55 ? L("Sparfuchs-Level: legendär. 🦊", "Budget level: legendary. 🦊") : avgN < 110 ? L("Solide! Nicht billig, nicht wild.", "Solid! Not cheap, not wild.") : L("Uff. Neuseeland ist halt nicht billig, oder? 😅", "Oof. New Zealand isn't cheap, eh? 😅");
+    var cups = rN ? Math.round(c.d.totalBase / (5.5 * rN)) : 0;
+    S(scene({ sky: "day", van: "drive", mC: "#7d8fb3", hC: "#5aa95f", seed: 4 }),
+      panel(L("Insgesamt ausgegeben", "Spent in total"), '<div class="cp-burst"><svg viewBox="0 0 200 200"><polygon points="' + (function () { var p = []; for (var i = 0; i < 28; i++) { var a = i / 28 * Math.PI * 2, r = i % 2 ? 70 : 98; p.push((100 + Math.cos(a) * r).toFixed(1) + "," + (100 + Math.sin(a) * r).toFixed(1)); } return p.join(" "); })() + '" fill="#ffd400" stroke="#1b1b1b" stroke-width="3"/></svg><b>' + cnt(c.d.totalBase, "money", 0.5) + "</b></div>" +
+        '<div class="cp-sub">Ø ' + cnt(c.d.avgPerDay, "money", 0.8) + L(" pro Tag · ", " a day · ") + num(c.ex.length) + L(" Einträge", " entries") + "</div>" +
+        (cups ? '<div class="cp-note">☕ = ' + hiTxt(cnt(cups, "num", 1.2) + L(" Flat Whites", " flat whites")) + "</div>" : ""), 1.5) +
+      kiwi(l2, 2));
     // 3 Kategorien
     if (c.cats.length) {
       var t = c.cats[0], cat = R.catFor(t.id);
-      S("w-c", inn('<div class="w-kick">' + L("Dein Geld ging vor allem für …", "Most of your money went on …") + "</div>", 0.1) +
-        '<div class="w-donutbox w-in" style="--d:.3s">' + donut(c.cats, tot) + '<div class="w-dc"><span class="w-pop" style="--d:1.6s">' + cat.emoji + "</span><b>" + cnt(Math.round(t.value / tot * 100), "num", 1.4) + " %</b></div></div>" +
-        inn('<div class="w-big w-mid">' + wEsc(k.tr(cat.label)) + "</div>", 1.7) +
-        '<div class="w-bars">' + c.cats.slice(0, 5).map(function (ct, j) {
-          var cc = R.catFor(ct.id);
-          return '<div class="w-bar w-in" style="--d:' + (2 + j * 0.18).toFixed(2) + 's"><span>' + cc.emoji + " " + wEsc(k.tr(cc.label)) + '</span><i><u style="width:' + Math.max(4, ct.value / c.cats[0].value * 100).toFixed(1) + "%;background:" + cc.color + ";--d:" + (2.1 + j * 0.18).toFixed(2) + 's"></u></i><b>' + m0(ct.value) + "</b></div>";
-        }).join("") + "</div>");
+      var catLine = { essen: L("Essen auf Platz 1 — ehrlich, versteh ich total. 🍜", "Food at number 1 — honestly, I get it. 🍜"), transport: L("Der Estima hat Durst. Viel Durst. ⛽", "The Estima is thirsty. Very thirsty. ⛽"),
+        unterkunft: L("Schlafen ist teuer. Mehr Freedom Camping? 🏕️", "Sleeping is pricey. More freedom camping? 🏕️"), freizeit: L("Abenteuer first! Genau so muss das. 🪂", "Adventure first! That's the spirit. 🪂"),
+        einkauf: L("Shopping-Alarm! 🛍️ Was hast du da alles gekauft?", "Shopping alert! 🛍️ What did you buy?"), sonstiges: L("„Sonstiges“ auf Platz 1? Sehr mysteriös … 🕵️", "“Other” at number 1? Very mysterious … 🕵️") }[t.id] || "";
+      S(scene({ sky: "day", lake: true, van: "park", mC: "#6f86a8", seed: 6 }),
+        panel(L("Wofür das Geld ging", "Where the money went"), '<div class="cp-donut">' + donut(c.cats, tot) + '<div class="cp-dc"><span class="w-pop" style="--d:1.4s">' + cat.emoji + "</span><b>" + cnt(Math.round(t.value / tot * 100), "num", 1.2) + "%</b></div></div>" +
+          '<div class="cp-bars">' + c.cats.slice(0, 5).map(function (ct, j) {
+            var cc = R.catFor(ct.id);
+            return '<div class="cp-bar w-in" style="--d:' + (1.2 + j * 0.15).toFixed(2) + 's"><span>' + cc.emoji + " " + wEsc(k.tr(cc.label)) + '</span><i><u style="width:' + Math.max(4, ct.value / c.cats[0].value * 100).toFixed(1) + "%;background:" + cc.color + ";--d:" + (1.3 + j * 0.15).toFixed(2) + 's"></u></i><b>' + m0(ct.value) + "</b></div>";
+          }).join("") + "</div>", -1) +
+        kiwi(catLine, 2.4));
     }
-    // 4 Teuerster Tag + Heatmap
+    // 4 Teuerster Tag — Gewitter
     if (c.top) {
-      var dts = [], d0 = c.start; while (K().weekday(d0) !== 1) d0 = addD(d0, -1);
+      var dts = [], d0 = c.start; while (k.weekday(d0) !== 1) d0 = addD(d0, -1);
       for (var dd = d0, g = 0; dd <= c.end && g < 420; dd = addD(dd, 1), g++) dts.push(dd);
       var vals = dts.map(function (x) { return c.byDay[x] || 0; }).filter(function (v) { return v > 0; }).sort(function (a, b) { return a - b; });
       var q = [0.25, 0.5, 0.75, 0.92].map(function (f) { return vals[Math.min(vals.length - 1, Math.floor(vals.length * f))] || 0; });
-      var cols = Math.ceil(dts.length / 7), cell = Math.max(5, Math.min(16, Math.floor(300 / cols) - 2));
-      var heat = '<div class="w-heat" style="--c:' + cols + ";--cs:" + cell + 'px">' + dts.map(function (x, i) {
+      var cols = Math.ceil(dts.length / 7), cell = Math.max(4, Math.min(14, Math.floor(270 / cols) - 2));
+      var heat = '<div class="cp-heat" style="--c:' + cols + ";--cs:" + cell + 'px">' + dts.map(function (x, i) {
         var v = c.byDay[x] || 0, l = v > 0 ? 1 + q.filter(function (t2) { return v > t2; }).length : 0;
         return '<i class="l' + l + (x === c.top.date ? " top" : "") + (x < c.start || x > c.end ? " out" : "") + '" style="--d:' + (0.3 + Math.min(i, 400) * 0.004).toFixed(3) + 's"></i>';
       }).join("") + "</div>";
-      S("w-d", inn('<div class="w-kick">' + L("Dein teuerster Tag", "Your priciest day") + " 🔥</div>", 0.1) + '<div class="w-in" style="--d:.2s">' + heat + "</div>" +
-        inn('<div class="w-big">' + cnt(c.top.v, "money", 2.2) + "</div>", 2.1, "w-pop") +
-        inn('<div class="w-sub">' + K().WD_LONG[K().weekday(c.top.date)].replace(/^./, function (x) { return x; }) + ", " + k.dDE(c.top.date, true) + "</div>", 2.4) +
-        inn('<div class="w-chip">' + L("Größter Posten: ", "Biggest item: ") + "<b>" + wEsc(c.top.e.note || c.top.e.sub || catLabel(c.top.e.category)) + "</b> · " + m0(R.convertExpense(c.top.e)) + "</div>", 2.7),
-        particles(["🔥"], 10));
+      var wdName = en() ? ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][k.weekday(c.top.date)] : k.WD_LONG[k.weekday(c.top.date)];
+      S(scene({ sky: "storm", extra: "rain", van: "park", mC: "#4b5568", hC: "#3f6b45", gC: "#3f7a3b", seed: 8, snow: false }),
+        panel(L("Dein teuerster Tag ⚡", "Your priciest day ⚡"), heat + '<div class="cp-big">' + cnt(c.top.v, "money", 1.6) + '</div><div class="cp-sub">' + wdName + ", " + k.dDE(c.top.date, true) + "</div>" +
+          '<div class="cp-note">' + L("Größter Posten: ", "Biggest item: ") + hiTxt(wEsc(c.top.e.note || c.top.e.sub || catLabel(c.top.e.category)) + " · " + m0(R.convertExpense(c.top.e))) + "</div>", 1.2) +
+        kiwi(L("An dem Tag hat's ordentlich im Portemonnaie geblitzt! ⚡💸", "Your wallet got struck by lightning that day! ⚡💸"), 2.4));
     }
-    // 5 Sparsamste Woche
+    // 5 Sparsamste Woche — Schafwiese
     if (c.cheap) {
       var wk = [0, 1, 2, 3, 4, 5, 6].map(function (i) { return { d: addD(c.cheap.from, i), v: c.byDay[addD(c.cheap.from, i)] || 0 }; });
-      var hi = Math.max(c.d.avgPerDay * 1.4, Math.max.apply(null, wk.map(function (x) { return x.v; })), 1);
+      var hiV = Math.max(c.d.avgPerDay * 1.3, Math.max.apply(null, wk.map(function (x) { return x.v; })), 1);
       var wdS = en() ? ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"] : k.WD;
-      S("w-e", inn('<div class="w-kick">' + L("Deine sparsamste Woche", "Your thriftiest week") + " 🌿</div>", 0.1) +
-        '<div class="w-week w-in" style="--d:.3s"><div class="w-avg" style="bottom:' + (c.d.avgPerDay / hi * 100).toFixed(1) + '%"><span>Ø ' + m0(c.d.avgPerDay) + "</span></div>" +
-        wk.map(function (x, i) { return '<div class="w-col"><i style="height:' + Math.max(2, x.v / hi * 100).toFixed(1) + "%;--d:" + (0.6 + i * 0.12).toFixed(2) + 's"></i><span>' + wdS[k.weekday(x.d)] + "</span></div>"; }).join("") + "</div>" +
-        inn('<div class="w-big">' + cnt(c.cheap.v, "money", 1.6) + "</div>", 1.5, "w-pop") +
-        inn('<div class="w-sub">' + L("ab ", "from ") + k.dDE(c.cheap.from, true) + " — " + L("nur ", "just ") + m0(c.cheap.v / 7) + L(" am Tag. Respekt!", " a day. Respect!") + "</div>", 1.9),
-        particles(["🍃", "🌿", "🍀"], 12));
+      S(scene({ sky: "day", extra: "sheep", mC: "#8fa6c9", hC: "#7cc26f", gC: "#6bbf59", seed: 9 }),
+        panel(L("Deine sparsamste Woche", "Your thriftiest week"), '<div class="cp-week"><div class="cp-avg" style="bottom:calc(' + (c.d.avgPerDay / hiV * 100).toFixed(1) + '% * .82 + 22px)"><span>Ø ' + m0(c.d.avgPerDay) + "</span></div>" +
+          wk.map(function (x, i) { return '<div class="cp-col"><i style="height:' + Math.max(2, x.v / hiV * 82).toFixed(1) + "%;--d:" + (0.5 + i * 0.12).toFixed(2) + 's"></i><span>' + wdS[k.weekday(x.d)] + "</span></div>"; }).join("") + "</div>" +
+          '<div class="cp-big">' + cnt(c.cheap.v, "money", 1.3) + '</div><div class="cp-sub">' + L("ab ", "from ") + k.dDE(c.cheap.from, true) + "</div>", -1.6) +
+        kiwi(L("Nur ", "Just ") + m0(c.cheap.v / 7) + L(" am Tag! Selbst die Schafe sind beeindruckt. 🐑", " a day! Even the sheep are impressed. 🐑"), 2));
     }
-    // 6 Lieblingsladen
+    // 6 Lieblingsladen — Van parkt vorm Laden
     if (c.fav) {
-      var rc = Math.min(8, c.fav.n);
-      S("w-f", inn('<div class="w-kick">' + L("Dein Lieblingsladen", "Your favourite shop") + "</div>", 0.1) +
-        '<div class="w-receipts">' + Array.apply(null, Array(rc)).map(function (_, i) { return '<i style="--i:' + (i - (rc - 1) / 2) + ";--d:" + (0.3 + i * 0.12).toFixed(2) + 's"><b>' + wEsc(c.fav.name) + "</b><u></u><u></u><u></u></i>"; }).join("") + "</div>" +
-        '<div class="w-cart">🛒</div>' +
-        inn('<div class="w-big w-mid">' + wEsc(c.fav.name) + "</div>", 1.4, "w-pop") +
-        inn('<div class="w-sub"><b class="w-xl">' + cnt(c.fav.n, "num", 1.7) + "×</b> " + L("warst du da", "visits") + " · " + cnt(c.fav.v, "money", 1.7) + "</div>", 1.7));
+      S(scene({ sky: "day", extra: "shop", shop: c.fav.name, van: "park", mC: "#9aaccc", hC: "#6cb36a", seed: 12 }),
+        panel(L("Dein Lieblingsladen", "Your favourite shop"), '<div class="cp-title">' + wEsc(c.fav.name) + '</div><div class="cp-row"><div><b class="cp-xl">' + cnt(c.fav.n, "num", 0.8) + "×</b><span>" + L("warst du da", "visits") + '</span></div><div><b class="cp-xl">' + cnt(c.fav.v, "money", 0.9) + "</b><span>" + L("gelassen", "spent") + "</span></div></div>", 1.4) +
+        kiwi(L("Du und ", "You and ") + wEsc(c.fav.name) + L(" — das ist was Ernstes. 💛", " — that's serious. 💛"), 1.8));
     }
-    // 7 Monate
+    // 7 Teuerster Monat — Herbst-Pappeln
     var mos = Object.keys(c.months).sort();
     if (mos.length > 1) {
       var mx = Math.max.apply(null, mos.map(function (m) { return c.months[m]; })), top = mos.filter(function (m) { return c.months[m] === mx; })[0];
-      var shownM = mos.slice(-10);
-      S("w-g", inn('<div class="w-kick">' + L("Dein teuerster Monat", "Your priciest month") + "</div>", 0.1) +
-        '<div class="w-months w-in" style="--d:.2s">' + shownM.map(function (m, i) {
+      S(scene({ sky: "autumn", extra: "poplar", van: "drive", mC: "#b08968", hC: "#d4a373", gC: "#a3b14b", seed: 14, snow: true }),
+        panel(L("Dein teuerster Monat", "Your priciest month"), '<div class="cp-months">' + mos.slice(-10).map(function (m, i) {
           var nm = k.monthName(m).split(" ")[0].slice(0, 3);
-          return '<div class="w-col' + (m === top ? " top" : "") + '">' + (m === top ? '<em style="--d:' + (0.5 + i * 0.12 + 0.8).toFixed(2) + 's">👑</em>' : "") + '<i style="height:' + Math.max(3, c.months[m] / mx * 80).toFixed(1) + "%;--d:" + (0.5 + i * 0.12).toFixed(2) + 's"></i><span>' + nm + "</span></div>";
-        }).join("") + "</div>" +
-        inn('<div class="w-big w-mid">' + wEsc(k.monthName(top)) + "</div>", 1.8, "w-pop") +
-        inn('<div class="w-sub">' + cnt(mx, "money", 2) + "</div>", 2));
+          return '<div class="cp-col' + (m === top ? " top" : "") + '">' + (m === top ? '<em style="--d:' + (1.4 + i * 0.1).toFixed(2) + 's">👑</em>' : "") + '<i style="height:' + Math.max(3, c.months[m] / mx * 78).toFixed(1) + "%;--d:" + (0.4 + i * 0.1).toFixed(2) + 's"></i><span>' + nm + "</span></div>";
+        }).join("") + "</div>" + '<div class="cp-big">' + wEsc(k.monthName(top)) + '</div><div class="cp-sub">' + cnt(mx, "money", 1.4) + "</div>", -1) +
+        kiwi(wEsc(k.monthName(top).split(" ")[0]) + L(" war dein Ausreißer. Was war da los? 👀", " was your wild one. What happened there? 👀"), 2.2));
     }
-    // 8 Unterwegs
+    // 8 Unterwegs — Südalpen
     if (c.placeN > 1 || c.km) {
-      var subs = [];
-      if (c.placeN > 1) subs.push(cnt(c.placeN, "num", 1.2) + L(" Orte · ", " places · ") + wEsc(c.stops[0].name) + " → " + wEsc(c.stops[c.stops.length - 1].name));
-      if (c.km && c.km.costKm > 0) subs.push("⛽ " + m2(c.km.costKm) + L(" pro km", " per km"));
-      S("w-h", inn('<div class="w-kick">' + L("Unterwegs", "On the road") + "</div>", 0.1) +
-        (map ? '<div class="w-mapbox w-in" style="--d:.15s">' + nzSvg(c, rings, 260, 300, true) + "</div>" : inn('<div class="w-hero-ic w-drive">🚐</div>', 0.2)) +
-        inn('<div class="w-big">' + (c.km ? cnt(c.km.total, "km", 0.6) : cnt(c.placeN, "num", 0.6) + L(" Orte", " places")) + "</div>", 0.5, "w-pop") +
-        inn('<div class="w-sub">' + subs.join("<br>") + "</div>", 1) +
-        (c.km ? inn('<div class="w-chip">' + L("Das ist ", "That's ") + (c.km.total / 40075 * 100).toFixed(1).replace(".", en() ? "." : ",") + L(" % einmal um die Erde 🌍", " % of the way around the earth 🌍") + "</div>", 1.4) : ""));
+      var kmLine = c.km ? L("Das ist ", "That's ") + (c.km.total / 2050).toFixed(1).replace(".", en() ? "." : ",") + L("-mal Cape Reinga bis Bluff! Der Estima hat sich einen Ölwechsel verdient. 🔧", " times Cape Reinga to Bluff! The Estima deserves an oil change. 🔧")
+        : L("So viele Orte! Du hast ja mehr gesehen als manche Kiwis. 🥝", "So many places! You've seen more than some Kiwis. 🥝");
+      S(scene({ sky: "day", van: "drive", mC: "#7d8fb3", mH: 260, mY: 560, mN: 3, hC: "#5aa95f", seed: 16 }),
+        panel(L("Unterwegs", "On the road"), (map ? '<div class="cp-map">' + nzSvg(c, rings, 170, 210, true) + "</div>" : "") +
+          '<div class="cp-big">' + (c.km ? cnt(c.km.total, "km", 0.4) : cnt(c.placeN, "num", 0.4) + L(" Orte", " places")) + "</div>" +
+          '<div class="cp-sub">' + (c.placeN > 1 ? num(c.placeN) + L(" Orte · ", " places · ") + wEsc(c.stops[0].name) + " → " + wEsc(c.stops[c.stops.length - 1].name) : "") + "</div>", 1.3) +
+        kiwi(kmLine, 2.6));
     }
-    // 9 Arbeit
+    // 9 Arbeit — Obstplantage
     if (c.earned > 0) {
       var best = c.emps[0], mxE = Math.max(c.earned, c.d.totalBase, 1);
-      S("w-i", inn('<div class="w-kick">' + L("Verdient vs. ausgegeben", "Earned vs. spent") + "</div>", 0.1) +
-        '<div class="w-vs w-in" style="--d:.2s"><div class="w-col good"><i style="height:' + (c.earned / mxE * 72).toFixed(1) + '%;--d:.4s"><b>' + cnt(c.earned, "money", 0.6) + '</b></i><span>💼 ' + L("Verdient", "Earned") + '</span></div><div class="w-col bad"><i style="height:' + (c.d.totalBase / mxE * 72).toFixed(1) + '%;--d:.7s"><b>' + cnt(c.d.totalBase, "money", 0.9) + '</b></i><span>💸 ' + L("Ausgegeben", "Spent") + "</span></div></div>" +
-        inn('<div class="w-big">' + (c.balance >= 0 ? "+" : "−") + cnt(Math.abs(c.balance), "money", 1.8) + "</div>", 1.7, "w-pop") +
-        inn('<div class="w-sub">' + L("Bilanz", "Balance") + (c.balance >= 0 ? " 💪" : "") + (best ? " · " + L("Top-Job: ", "Top job: ") + "<b>" + wEsc(best.name) + "</b>" : "") + "</div>", 2),
-        c.balance >= 0 ? particles(["💰", "🤑", "💵"], 12) : "");
+      S(scene({ sky: "day", extra: "orchard", fruit: /deep creek|dcf|cherr|kirsch/i.test(best ? best.name : "") ? "#d62839" : "#8d6e3f", mC: "#8fa6c9", hC: "#6cb36a", seed: 18 }),
+        panel(L("Verdient vs. ausgegeben", "Earned vs. spent"), '<div class="cp-vs"><div class="cp-col good"><i style="height:' + (c.earned / mxE * 72).toFixed(1) + '%;--d:.4s"><b>' + cnt(c.earned, "money", 0.5) + '</b></i><span>💼 ' + L("Verdient", "Earned") + '</span></div><div class="cp-col bad"><i style="height:' + (c.d.totalBase / mxE * 72).toFixed(1) + '%;--d:.7s"><b>' + cnt(c.d.totalBase, "money", 0.8) + '</b></i><span>💸 ' + L("Ausgegeben", "Spent") + "</span></div></div>" +
+          '<div class="cp-big ' + (c.balance >= 0 ? "pos" : "neg") + '">' + (c.balance >= 0 ? "+" : "−") + cnt(Math.abs(c.balance), "money", 1.4) + '</div><div class="cp-sub">' + L("Bilanz", "Balance") + "</div>", -1.4) +
+        kiwi(c.balance >= 0 ? L("Die Plackerei hat sich gelohnt! 💪", "All that hard work paid off! 💪") + (best ? L(" Bester Job: ", " Best job: ") + wEsc(best.name) + "." : "") : L("Mehr raus als rein — aber die Erinnerungen sind unbezahlbar. ✨", "More out than in — but the memories are priceless. ✨"), 2.2));
     }
-    // 10 Outro mit Poster
-    S("w-z", inn('<div class="w-kick">' + L("Das war's — fürs Erste!", "That's it — for now!") + "</div>", 0.1) +
-      '<div class="w-poster w-in" style="--d:.3s"><img id="w-poster-img" alt="" /></div>' +
-      inn('<div class="w-sub">' + L("Mach ein Poster draus und schick's an Familie & Freunde.", "Turn it into a poster and send it to family & friends.") + "</div>", 0.8) +
-      inn('<button class="btn w-btn" data-a="wrapped-poster">🖼️ ' + L("Poster & PDF teilen", "Share poster & PDF") + '</button><button class="btn w-btn2" data-a="wrapped-again">↺ ' + L("Nochmal ansehen", "Watch again") + "</button>", 1),
-      particles(["#FFC629", "#f46036", "#00b894", "#6a4ce2", "#ee7fac", "#257de0", "#ffffff"], 40, "w-conf"));
+    // 10 Abspann — Lagerfeuer unter Sternen
+    S(scene({ sky: "night", extra: "fire", van: "park", mC: "#2c3a63", hC: "#1f3d33", gC: "#22452c", seed: 20 }),
+      panel(L("Das war's — fürs Erste!", "That's it — for now!"), '<div class="cp-poster"><img id="w-poster-img" alt="" /></div>' +
+        '<button class="btn w-btn" data-a="wrapped-poster">🖼️ ' + L("Poster & PDF teilen", "Share poster & PDF") + '</button><button class="btn ghost w-btn2" data-a="wrapped-again">↺ ' + L("Nochmal ansehen", "Watch again") + "</button>", -1) +
+      kiwi(L("Ka kite anō", "Ka kite anō") + (who ? ", " + wEsc(who) : "") + L("! Schick das Poster an alle daheim. 🥝", "! Send the poster to everyone back home. 🥝"), 1.6));
     return sl;
   }
 
   var countRaf = 0;
   function runCounts(root) {
     cancelAnimationFrame(countRaf);
-    var els = Array.prototype.slice.call(root.querySelectorAll("[data-count]")), t0 = performance.now();
+    var els = Array.prototype.slice.call(root.querySelectorAll("[data-count]")), t0 = performance.now(), paused = 0, pAt = 0;
     function step(now) {
+      if (root.classList.contains("hold")) { if (!pAt) pAt = now; countRaf = requestAnimationFrame(step); return; }
+      if (pAt) { paused += now - pAt; pAt = 0; }
       var busy = false;
       els.forEach(function (el) {
-        var to = +el.getAttribute("data-count"), dl = +el.getAttribute("data-delay") * 1000, f = Math.min(1, Math.max(0, (now - t0 - dl) / 1500));
+        var to = +el.getAttribute("data-count"), dl = +el.getAttribute("data-delay") * 1000, f = Math.min(1, Math.max(0, (now - t0 - paused - dl) / 1400));
         if (f < 1) busy = true;
-        var e2 = 1 - Math.pow(1 - f, 3);
-        el.textContent = fmtCnt(to * e2, el.getAttribute("data-fmt"));
+        el.textContent = fmtCnt(to * (1 - Math.pow(1 - f, 3)), el.getAttribute("data-fmt"));
       });
       if (busy && wr) countRaf = requestAnimationFrame(step);
     }
@@ -886,21 +988,20 @@
       document.body.appendChild(el); bindWrapped(el);
     }
     var x = wr.slides[wr.i], last = wr.i === wr.slides.length - 1;
-    el.className = "wrapped " + x.bg;
-    el.innerHTML = '<div class="w-bg"><i class="b1"></i><i class="b2"></i><i class="b3"></i></div>' + x.fx +
-      '<div class="w-frame"><div class="w-prog">' + wr.slides.map(function (_, j) { return "<i" + (j < wr.i ? ' class="done"' : j === wr.i ? ' class="on"' : "") + ">" + (j === wr.i ? '<b style="--dur:' + DUR + 'ms"' + (last ? ' class="full"' : "") + "></b>" : "") + "</i>"; }).join("") + "</div>" +
+    el.className = "wrapped";
+    el.innerHTML = '<div class="w-frame">' + x.scene +
+      '<div class="w-prog">' + wr.slides.map(function (_, j) { return "<i" + (j < wr.i ? ' class="done"' : "") + ">" + (j === wr.i ? '<b style="--dur:' + DUR + 'ms"' + (last ? ' class="full"' : "") + "></b>" : "") + "</i>"; }).join("") + "</div>" +
       '<button class="w-x" data-a="wrapped-close" aria-label="' + L("Schließen", "Close") + '">✕</button>' +
       '<div class="w-slide">' + x.html + "</div></div>";
     runCounts(el);
     var img = el.querySelector("#w-poster-img");
-    if (img) { if (wr.poster) img.src = wr.poster; else drawPosterUrl().then(function (u) { wr && (wr.poster = u); var i2 = document.getElementById("w-poster-img"); if (i2 && u) i2.src = u; }); }
+    if (img) { if (wr.poster) img.src = wr.poster; else drawPosterUrl().then(function (u) { if (wr) wr.poster = u; var i2 = document.getElementById("w-poster-img"); if (i2 && u) i2.src = u; }); }
     var bar = el.querySelector(".w-prog b");
-    if (bar && !last) bar.addEventListener("animationend", function () { if (wr && !last) { wr.i++; wrappedPaint(); } });
+    if (bar && !last) bar.addEventListener("animationend", function () { if (wr && wr.slides[wr.i] === x) { wr.i++; wrappedPaint(); } });
   }
   function drawPosterUrl() {
     return prep().then(function (r) { return drawPoster(collect(), r, "dark").toDataURL("image/jpeg", 0.85); }).catch(function () { return ""; });
   }
-  // Tippen links/rechts, halten = Pause
   function bindWrapped(el) {
     var downAt = 0, holdT = 0, held = false;
     el.addEventListener("pointerdown", function (evt) {
@@ -923,7 +1024,7 @@
     el.addEventListener("pointercancel", function () { clearTimeout(holdT); held = false; el.classList.remove("hold"); });
   }
   function wrappedOpen() {
-    prep().then(function (rings) { wr = { slides: wrappedSlides(rings), i: 0, rings: rings }; wrappedPaint(); });
+    prep().then(function (rings) { wr = { slides: wrappedSlides(rings), i: 0 }; wrappedPaint(); });
   }
   document.addEventListener("click", function (evt) {
     var el = evt.target.closest && evt.target.closest("[data-a]");
