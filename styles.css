@@ -984,3 +984,25 @@ button.wg-t:active { transform: scale(0.98); }
 .wg-help { margin-top: 16px; font-size: 14px; color: var(--muted); }
 .wg-help summary { cursor: pointer; font-weight: 700; color: var(--ink); }
 .wg-help p { margin: 8px 0 0; line-height: 1.45; }
+
+/* v70 Polarsteps */
+.trk-casing { stroke: #0b3b4f; stroke-opacity: 0.55; fill: none; }
+.trk-line { stroke: #19c3c3; fill: none; }
+.trk-step { stroke: #0b3b4f; stroke-width: 2; fill: #fff; fill-opacity: 1; }
+.trk-tip { font: 600 12px "Hanken Grotesk", system-ui, sans-serif; }
+.ps-hero { display: flex; gap: 12px; align-items: center; padding: 14px; border-radius: var(--r-md); background: linear-gradient(135deg, #0b4f6c, #19a7a7); color: #fff; margin-bottom: 14px; }
+.ps-hero > span { font-size: 34px; }
+.ps-hero b { display: block; font-size: 17px; }
+.ps-hero div span { font-size: 13px; opacity: 0.9; }
+.ps-how { margin: 0 0 8px; padding-left: 20px; line-height: 1.5; font-size: 14px; }
+.ps-how li { margin-bottom: 6px; }
+.ps-busy { padding: 40px 10px; text-align: center; color: var(--muted); font-weight: 600; }
+.ps-ok { padding: 10px 12px; border-radius: 12px; margin-bottom: 12px; font-weight: 700; background: color-mix(in srgb, var(--good) 15%, transparent); color: var(--good); }
+.ps-kpis { margin-bottom: 12px; }
+.ps-fill { align-items: flex-start; }
+.ps-stays { display: grid; gap: 1px; background: var(--line); border-radius: var(--r-md); overflow: hidden; }
+.ps-stay { display: flex; gap: 10px; align-items: center; padding: 10px 12px; background: var(--card); }
+.ps-stay b { display: block; font-size: 15px; }
+.ps-stay small { color: var(--muted); font-size: 12px; }
+.ps-amt { text-align: right; white-space: nowrap; }
+.ps-amt small { display: block; }
