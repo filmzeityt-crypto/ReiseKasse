@@ -8,7 +8,7 @@
   "use strict";
   var R = window.Reisekasse;
   var appEl = document.getElementById("app");
-  var APP_VERSION = "71";
+  var APP_VERSION = "72";
 
   var ui = {
     view: "home",        // "home" | "trip"
@@ -464,7 +464,7 @@
       return '<a class="item" href="' + esc(gmapsUrl(e)) + '" target="_blank" rel="noopener"><span class="ic">' + icon("pin", 18) + '</span><span class="grow" translate="no">' + esc(e.place || e.note || "") + "<small>" + esc(dDE(e.date, true)) + (e.note && e.place ? " · " + esc(e.note) : "") + '</small></span><span class="nz-go">Google Maps ↗</span></a>';
     }).join("") + "</div></div>";
     html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">' + (en ? "Coming next" : "Kommt als Nächstes") + '</h2></div><div class="group">' +
-      [["✨", en ? "Trip poster, PDF & Wrapped" : "Reise-Poster, PDF & Wrapped", "v71"]].map(function (x) {
+      [["✨", en ? "Trip poster, PDF & Wrapped" : "Reise-Poster, PDF & Wrapped", "v73"]].map(function (x) {
         return '<div class="item"><span class="ic">' + x[0] + '</span><span class="grow">' + esc(x[1]) + '</span><span class="nz-soon">' + x[2] + "</span></div>";
       }).join("") + "</div></div>";
     // Schnellstart (optional, eingeklappt) — die Apps hat er meist schon auf dem Startbildschirm
@@ -731,7 +731,10 @@
     if (favs.length) html += '<div class="wg-favs"><span class="wg-l">' + (en ? "One tap" : "Ein Tipp") + "</span>" + favs.map(function (f) {
       return '<button class="chip fav" data-a="fav-use" data-id="' + esc(f.id) + '"><i style="background:' + R.catColor(f.cat) + '"></i>' + esc(f.note || f.sub || R.catFor(f.cat).label) + " · " + money(f.amount, f.cur) + "</button>";
     }).join("") + "</div>";
-    html += '<details class="wg-help"' + (R.getSettings().wgHelpSeen ? "" : " open") + "><summary>" + (en ? "Shortcuts on your home screen — how it works" : "Verknüpfungen auf dem Startbildschirm — so geht's") + "</summary><ol>" +
+    html += '<button class="wg-sw" data-a="toggle-start-today"><span class="grow"><b>⚡ ' + (en ? "Open TripCash straight to “Today”" : "Beim Öffnen direkt „Heute“ zeigen") + "</b><small>" +
+      (en ? "Then the normal TripCash icon is your widget: tap it and you're right here. Works in every browser, Samsung Internet too." : "Dann ist das normale TripCash-Icon dein Widget: antippen und du bist direkt hier. Klappt in jedem Browser, auch in Samsung Internet.") +
+      '</small></span><span class="switch' + (startToday() ? " on" : "") + '" role="switch" aria-checked="' + startToday() + '"></span></button>';
+    html += '<details class="wg-help"><summary>' + (en ? "Pro tip: extra icons via long-press (Chrome only)" : "Profi-Tipp: Extra-Icons per langem Drücken (nur Chrome)") + "</summary><ol>" +
       (en ? "<li><b>Install TripCash with Chrome</b> (not Samsung Internet): open the app in Chrome → ⋮ menu → <b>“Install app”</b>. Only then do the shortcuts exist.</li>" +
         "<li><b>Long-press</b> the TripCash icon on your home screen (hold about 1 second). A small menu pops up with <b>Today</b>, <b>+ Expense</b>, <b>Odometer</b> (Chrome shows at most 3 — Fuel may be missing).</li>" +
         "<li>Tap one to jump straight there. Or <b>hold it and drag it</b> onto a free spot on the home screen — it becomes its own icon.</li>" +
@@ -743,6 +746,7 @@
       "</ol></details>";
     return html + "</div>";
   }
+  function startToday() { return !!R.getSettings().startToday; }
   function openFuel() { openAdd("expense"); qa.cat = "transport"; qa.sub = "Sprit"; }
   // Start über Verknüpfung: index.html?go=widget|add|fuel|km
   function handleGo() {
@@ -926,6 +930,7 @@
       "</div></div>";
     html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">Schneller eintragen</h2></div><div class="group">' +
       item("wg-open", "gauge", isEn() ? "Today — quick view" : "Heute — Schnellansicht", isEn() ? "Spending & km at a glance, big buttons, home-screen shortcuts" : "Ausgaben & km auf einen Blick, große Knöpfe, Verknüpfungen fürs Handy") +
+      '<button class="item" data-a="toggle-start-today"><span class="ic">⚡</span><span class="grow">' + (isEn() ? "Open straight to “Today”" : "Beim Öffnen direkt „Heute“") + "<small>" + (isEn() ? "The TripCash icon becomes your widget" : "Das TripCash-Icon wird zu deinem Widget") + '</small></span><span class="switch' + (startToday() ? " on" : "") + '" role="switch" aria-checked="' + startToday() + '"></span></button>' +
       item("favorites", "plus", "Favoriten", (st.favorites || []).length ? (st.favorites || []).length + " gespeichert — 1 Tipp im Eintragen-Fenster" : "Noch keine — beim Eintragen unter Details merken") +
       '<button class="item" data-a="toggle-geo"><span class="ic">' + icon("pin", 18) + '</span><span class="grow">Standort mitspeichern<small>Zeigt deine Ausgaben auf der Karte</small></span><span class="switch' + (st.geo ? " on" : "") + '" role="switch" aria-checked="' + !!st.geo + '"></span></button>' +
       "</div></div>";
@@ -2845,6 +2850,10 @@
   /* ----- Was ist neu? (einmal nach jedem Update) ----- */
   // Neueste Version oben. Texte direkt zweisprachig, "todo" = was der Nutzer selbst tun sollte.
   var NEWS = [
+    { v: "72", date: "2026-12-09", items: [
+      { ic: "⚡", de: ["TripCash-Icon = dein Widget", "Neuer Schalter: „Beim Öffnen direkt ‚Heute‘ zeigen“ (in „Heute ⚡“ oder unter Mehr). Dann landest du beim Antippen des TripCash-Icons sofort bei Ausgaben und km von heute — mit großen Knöpfen für Ausgabe, Tanken und km-Stand. Klappt in jedem Browser, auch in Samsung Internet. Nach 20 Minuten Pause startet TripCash wieder mit „Heute“."],
+                 en: ["TripCash icon = your widget", "New switch: “Open straight to ‘Today’” (in “Today ⚡” or under More). Tapping the TripCash icon then takes you right to today's spending and km — with big buttons for expense, fuel and odometer. Works in every browser, Samsung Internet too. After a 20-minute break TripCash starts with “Today” again."], todo: true }
+    ] },
     { v: "71", date: "2026-12-08", items: [
       { ic: "📲", de: ["Verknüpfungen: so geht's", "In „Heute ⚡“ steht jetzt Schritt für Schritt, wie die Verknüpfungen aufs Handy kommen: TripCash über Chrome installieren, lange aufs Icon drücken, Verknüpfung auf den Startbildschirm ziehen. Fehlt das Menü noch: in Chrome about://webapks öffnen und bei TripCash auf „Update“ tippen."],
                  en: ["Shortcuts: how it works", "“Today ⚡” now explains step by step how to get the shortcuts: install TripCash via Chrome, long-press the icon, drag a shortcut onto your home screen. Menu still missing? Open about://webapks in Chrome and tap “Update” next to TripCash."] },
@@ -3254,7 +3263,7 @@
       ["🔥", "Map & heatmap", ["The map starts on New Zealand and shows where you spent how much — and everywhere you've been."]],
       ["💼", "Work & pay", ["Every pay slip per job: earned vs. spent (your balance), pay per week, best week, Ø per week and per hour.", "Add gross and tax (PAYE) from your payslips and TripCash estimates your tax refund per NZ tax year. Your Excel column “Einnahmen” is imported too."]],
       ["🏦", "ASB statement", ["Export your transactions as CSV in ASB internet banking, then More → “Import from Excel”. New days get ticked, pay goes to Work & pay, things you already logged and transfers stay out — with a bank-vs-app comparison per day."]],
-      ["⚡", "Today widget", ["Tap “Today ⚡” in the overview: spending and km at a glance with big buttons. Long-press the app icon for shortcuts (Today, + Expense, Fuel, Odometer) and drag one onto your home screen."]],
+      ["⚡", "Today widget", ["Tap “Today ⚡” in the overview: spending and km at a glance with big buttons.", "Easiest: switch on <b>“Open straight to ‘Today’”</b> — then the TripCash icon itself is your widget, in any browser."]],
       ["🧭", "Polarsteps", ["More → “Import Polarsteps”: pick your Polarsteps export (ZIP, or trip.json + locations.json). Your route shows on the map, plus cost per place and GPS km. Expenses without a place can get the Polarsteps place from that day."]],
       ["🔜", "Coming next", ["✨ Trip poster, PDF & Wrapped"]],
       ["🔒", "Good to know", ["Everything stays on your phone — no account, no login.", "Only weather, campsites and place lookup need internet. Everything else works offline."]]
@@ -3270,7 +3279,7 @@
       ["🔥", "Karte & Heatmap", ["Die Karte startet auf Neuseeland und zeigt dir, wo du wie viel ausgegeben hast — und wo du überall warst."]],
       ["💼", "Arbeit & Lohn", ["Jede Lohnzahlung pro Job: verdient gegen ausgegeben (deine Bilanz), Lohn pro Woche, beste Woche, Ø pro Woche und pro Stunde.", "Trag Brutto und Steuer (PAYE) vom Payslip ein, dann schätzt TripCash deine Steuer-Rückerstattung pro NZ-Steuerjahr. Deine Excel-Spalte „Einnahmen“ wird mit importiert."]],
       ["🏦", "ASB-Kontoauszug", ["Im ASB-Internet-Banking die Umsätze als CSV exportieren, dann Mehr → „Aus Excel importieren“. Neue Tage werden angehakt, Lohn landet bei Arbeit & Lohn, schon Eingetragenes und Überweisungen bleiben draußen — mit Bank-gegen-App-Vergleich pro Tag."]],
-      ["⚡", "Heute-Widget", ["Tipp auf „Heute ⚡“ in der Übersicht: Ausgaben und km auf einen Blick mit großen Knöpfen. Lange aufs App-Icon drücken für Verknüpfungen (Heute, + Ausgabe, Tanken, Kilometer) — eine davon auf den Startbildschirm ziehen."]],
+      ["⚡", "Heute-Widget", ["Tipp auf „Heute ⚡“ in der Übersicht: Ausgaben und km auf einen Blick mit großen Knöpfen.", "Am einfachsten: den Schalter <b>„Beim Öffnen direkt ‚Heute‘ zeigen“</b> einschalten — dann ist das TripCash-Icon selbst dein Widget, in jedem Browser."]],
       ["🧭", "Polarsteps", ["Mehr → „Polarsteps importieren“: deinen Polarsteps-Export wählen (ZIP oder trip.json + locations.json). Deine Route erscheint auf der Karte, dazu Kosten pro Ort und GPS-Kilometer. Ausgaben ohne Ort können den Polarsteps-Ort vom selben Tag bekommen."]],
       ["🔜", "Kommt als Nächstes", ["✨ Reise-Poster, PDF & Wrapped"]],
       ["🔒", "Gut zu wissen", ["Alles bleibt auf deinem Handy — kein Konto, keine Anmeldung.", "Internet brauchen nur Wetter, Campingplätze und die Ortssuche. Alles andere geht offline."]]
@@ -3410,6 +3419,8 @@
   document.addEventListener("visibilitychange", function () {
     if (document.visibilityState === "hidden") hiddenAt = Date.now();
     else if (R.getSettings().pinHash && hiddenAt && Date.now() - hiddenAt > 60000) { locked = true; pinEntry = ""; render(); }
+    // Nach längerer Pause (20 Min.) wieder mit „Heute“ starten, wenn der Schalter an ist
+    if (document.visibilityState === "visible" && hiddenAt && Date.now() - hiddenAt > 20 * 60000 && startToday() && !ui.sheet && !ui.mapView && R.isOnboarded() && R.activeTripCode() && !ui.widget) { ui.view = "trip"; ui.widget = true; render(); }
   });
 
   /* ----- Favoriten verwalten ----- */
@@ -4069,6 +4080,10 @@
       case "add": openAdd("expense"); render(); return;
       case "polar-open": if (!window.TripCashPolar) return; ui.sheet = "polar"; window.TripCashPolar.open(); render(); return;
       case "ps-map": ui.sheet = null; ui.mapView = "view"; ui.mapCat = null; ui.mapFresh = true; render(); return;
+      case "toggle-start-today":
+        R.setSetting("startToday", !startToday());
+        showToast(startToday() ? (isEn() ? "⚡ TripCash now opens with “Today”" : "⚡ TripCash öffnet jetzt direkt mit „Heute“") : (isEn() ? "TripCash opens normally again" : "TripCash öffnet wieder normal"));
+        render(); return;
       case "wg-open": ui.widget = true; ui.sheet = null; render(); if (!R.getSettings().wgHelpSeen) R.setSetting("wgHelpSeen", true); return;
       case "wg-close": ui.widget = false; ui.view = "trip"; ui.tab = "overview"; render(); return;
       case "wg-add": openAdd("expense"); render(); return;
@@ -4624,6 +4639,8 @@
       if (R.activeTripCode() && R.listTrips().length) ui.view = "trip";
       if (R.getSettings().pinHash) locked = true;
       handleGo();
+      // Schalter „Beim Öffnen direkt ‚Heute‘ zeigen“
+      if (!ui.widget && startToday() && R.isOnboarded() && R.activeTripCode() && !/[?&]go=/.test(location.search || "")) { ui.view = "trip"; ui.widget = true; }
       maybeShowNews();
       applyBrand();
       if (isStandalone()) { if (!R.getSettings().installed) R.setSetting("installed", true); askPersist(); }
