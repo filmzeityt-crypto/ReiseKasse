@@ -407,6 +407,16 @@
     if (places.length) {
       html += section("Nach Ort", hbars(places.map(function (p) { return { id: p, label: p, v: byPlace[p] }; }), function () { return "var(--bar)"; }, function (i) { return k.money(i.v); }));
     }
+    // ---- Polarsteps: Kosten pro Aufenthalt
+    if (window.TripCashPolar && R.getTrack && R.getTrack()) {
+      var sy = window.TripCashPolar.stays().filter(function (o) { return o.sum > 0; });
+      var topS = sy.slice().sort(function (a, b) { return b.sum - a.sum; }).slice(0, 8);
+      if (topS.length) {
+        var en2 = k.isEn();
+        html += section(en2 ? "Per stay (Polarsteps)" : "Pro Aufenthalt (Polarsteps)", '<div translate="no">' + hbars(topS.map(function (o) { return { id: o.from + o.n, label: o.n + " · " + o.days + (en2 ? " d" : " T"), v: o.sum }; }), function () { return "var(--bar)"; }, function (i) { return k.money(i.v); }) + "</div>" +
+          '<button class="sec-link" data-a="polar-open" style="margin-top:8px">' + (en2 ? "All places & Ø per day →" : "Alle Orte & Ø pro Tag →") + "</button>");
+      }
+    }
 
     // ---- Karte (Vorschau; antippen öffnet die große, zoombare Karte)
     var geoN = ex.filter(function (e) { return window.TripCashMap && window.TripCashMap.hasPosition ? window.TripCashMap.hasPosition(e) : (e.geo && e.geo.length === 2); }).length;

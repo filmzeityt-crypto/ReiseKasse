@@ -8,7 +8,7 @@
   "use strict";
   var R = window.Reisekasse;
   var appEl = document.getElementById("app");
-  var APP_VERSION = "69";
+  var APP_VERSION = "70";
 
   var ui = {
     view: "home",        // "home" | "trip"
@@ -464,7 +464,7 @@
       return '<a class="item" href="' + esc(gmapsUrl(e)) + '" target="_blank" rel="noopener"><span class="ic">' + icon("pin", 18) + '</span><span class="grow" translate="no">' + esc(e.place || e.note || "") + "<small>" + esc(dDE(e.date, true)) + (e.note && e.place ? " · " + esc(e.note) : "") + '</small></span><span class="nz-go">Google Maps ↗</span></a>';
     }).join("") + "</div></div>";
     html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">' + (en ? "Coming next" : "Kommt als Nächstes") + '</h2></div><div class="group">' +
-      [["✨", en ? "Trip poster, PDF & Wrapped" : "Reise-Poster, PDF & Wrapped", "v70"]].map(function (x) {
+      [["✨", en ? "Trip poster, PDF & Wrapped" : "Reise-Poster, PDF & Wrapped", "v71"]].map(function (x) {
         return '<div class="item"><span class="ic">' + x[0] + '</span><span class="grow">' + esc(x[1]) + '</span><span class="nz-soon">' + x[2] + "</span></div>";
       }).join("") + "</div></div>";
     // Schnellstart (optional, eingeklappt) — die Apps hat er meist schon auf dem Startbildschirm
@@ -906,6 +906,7 @@
       '<button class="item" data-a="export-xlsx"><span class="ic sig">' + icon("download", 18) + '</span><span class="grow">Als Excel-Datei exportieren<small>Tagestabelle wie gewohnt + alle Ausgaben, Kategorien</small></span>' + icon("chev", 18) + "</button>" +
       itemLabel("upload", "Aus Excel importieren", ".xlsx, .xls oder .csv in diese Reise", excelInput("current")) +
       item("report", "print", "Bericht ansehen / als PDF", "Zum Ausdrucken oder Teilen") +
+      item("polar-open", "pin", isEn() ? "Import Polarsteps" : "Polarsteps importieren", R.getTrack() ? esc(R.getTrack().name) + " · " + R.getTrack().steps.length + (isEn() ? " places" : " Orte") : (isEn() ? "Route, places & GPS km from your Polarsteps app" : "Route, Orte & GPS-km aus deiner Polarsteps-App")) +
       item("map-open", "pin", "Karte", "Ausgaben auf der Karte — auch zum Vorladen für offline") +
       item("places-unknown", "pin", isEn() ? "Places" : "Orte", isEn() ? "Set places without a position, e.g. your workplace" : "Orte ohne Position festlegen, z. B. deinen Arbeitsplatz") +
       item("gallery", "image", "Belege &amp; Fotos", photos + (photos === 1 ? " Foto" : " Fotos")) +
@@ -999,6 +1000,7 @@
       case "pin": return renderPinSheet();
       case "favorites": return renderFavorites();
       case "news": return renderNews();
+      case "polar": return window.TripCashPolar ? sheet("Polarsteps", window.TripCashPolar.sheetBody(), { full: true }) : "";
       case "nzguide": return renderNZGuide();
       case "pay": return renderPay(s);
       case "payedit": return renderPayEdit(s);
@@ -2836,6 +2838,12 @@
   /* ----- Was ist neu? (einmal nach jedem Update) ----- */
   // Neueste Version oben. Texte direkt zweisprachig, "todo" = was der Nutzer selbst tun sollte.
   var NEWS = [
+    { v: "70", date: "2026-12-08", items: [
+      { ic: "🧭", de: ["Polarsteps importieren", "Unter Mehr → „Polarsteps importieren“ deinen Polarsteps-Export (ZIP oder trip.json + locations.json) wählen. Deine echte Route erscheint auf der Karte, dazu Kosten pro Ort (z. B. Queenstown: 4 Tage, Ø 95 $/Tag) und die GPS-Kilometer."],
+                 en: ["Import Polarsteps", "Under More → “Import Polarsteps” pick your Polarsteps export (ZIP or trip.json + locations.json). Your real route shows up on the map, plus cost per place (e.g. Queenstown: 4 days, Ø $95/day) and your GPS kilometres."] },
+      { ic: "📍", de: ["Orte automatisch ergänzen", "Ausgaben ohne Ort bekommen mit einem Tipp den Polarsteps-Ort vom selben Tag — dann landen sie auch auf der Karte und in der Statistik „Nach Ort“."],
+                 en: ["Fill in places automatically", "Expenses without a place get the Polarsteps place from that day with one tap — so they show up on the map and in the “By place” stats too."] }
+    ] },
     { v: "69", date: "2026-12-07", items: [
       { ic: "⚡", de: ["„Heute“ — dein Schnell-Widget", "Ausgaben und Kilometer auf einen Blick: heute ausgegeben (mit Ampel gegen deinen Schnitt bzw. dein Tagesbudget), letzte 7 Tage als Balken, Tacho mit „+123 km heute“ — und große Knöpfe für Ausgabe, Tanken und km-Stand. Ein Tipp auf „Heute ⚡“ oben in der Übersicht."],
                  en: ["“Today” — your quick widget", "Spending and kilometres at a glance: spent today (with a traffic light against your average or daily budget), the last 7 days as bars, odometer with “+123 km today” — plus big buttons for expense, fuel and odometer. Tap “Today ⚡” at the top of the overview."] },
@@ -3234,6 +3242,7 @@
       ["💼", "Work & pay", ["Every pay slip per job: earned vs. spent (your balance), pay per week, best week, Ø per week and per hour.", "Add gross and tax (PAYE) from your payslips and TripCash estimates your tax refund per NZ tax year. Your Excel column “Einnahmen” is imported too."]],
       ["🏦", "ASB statement", ["Export your transactions as CSV in ASB internet banking, then More → “Import from Excel”. New days get ticked, pay goes to Work & pay, things you already logged and transfers stay out — with a bank-vs-app comparison per day."]],
       ["⚡", "Today widget", ["Tap “Today ⚡” in the overview: spending and km at a glance with big buttons. Long-press the app icon for shortcuts (Today, + Expense, Fuel, Odometer) and drag one onto your home screen."]],
+      ["🧭", "Polarsteps", ["More → “Import Polarsteps”: pick your Polarsteps export (ZIP, or trip.json + locations.json). Your route shows on the map, plus cost per place and GPS km. Expenses without a place can get the Polarsteps place from that day."]],
       ["🔜", "Coming next", ["✨ Trip poster, PDF & Wrapped"]],
       ["🔒", "Good to know", ["Everything stays on your phone — no account, no login.", "Only weather, campsites and place lookup need internet. Everything else works offline."]]
     ] : [
@@ -3249,6 +3258,7 @@
       ["💼", "Arbeit & Lohn", ["Jede Lohnzahlung pro Job: verdient gegen ausgegeben (deine Bilanz), Lohn pro Woche, beste Woche, Ø pro Woche und pro Stunde.", "Trag Brutto und Steuer (PAYE) vom Payslip ein, dann schätzt TripCash deine Steuer-Rückerstattung pro NZ-Steuerjahr. Deine Excel-Spalte „Einnahmen“ wird mit importiert."]],
       ["🏦", "ASB-Kontoauszug", ["Im ASB-Internet-Banking die Umsätze als CSV exportieren, dann Mehr → „Aus Excel importieren“. Neue Tage werden angehakt, Lohn landet bei Arbeit & Lohn, schon Eingetragenes und Überweisungen bleiben draußen — mit Bank-gegen-App-Vergleich pro Tag."]],
       ["⚡", "Heute-Widget", ["Tipp auf „Heute ⚡“ in der Übersicht: Ausgaben und km auf einen Blick mit großen Knöpfen. Lange aufs App-Icon drücken für Verknüpfungen (Heute, + Ausgabe, Tanken, Kilometer) — eine davon auf den Startbildschirm ziehen."]],
+      ["🧭", "Polarsteps", ["Mehr → „Polarsteps importieren“: deinen Polarsteps-Export wählen (ZIP oder trip.json + locations.json). Deine Route erscheint auf der Karte, dazu Kosten pro Ort und GPS-Kilometer. Ausgaben ohne Ort können den Polarsteps-Ort vom selben Tag bekommen."]],
       ["🔜", "Kommt als Nächstes", ["✨ Reise-Poster, PDF & Wrapped"]],
       ["🔒", "Gut zu wissen", ["Alles bleibt auf deinem Handy — kein Konto, keine Anmeldung.", "Internet brauchen nur Wetter, Campingplätze und die Ortssuche. Alles andere geht offline."]]
     ];
@@ -3482,7 +3492,7 @@
     var nz = s.trip.baseCurrency === "NZD" || /neuseeland|new\s*zealand|\bnz\b|aotearoa/i.test(s.trip.name || "") ||
       s.expenses.some(function (e) { return e.currency === "NZD"; });
     var prev = document.getElementById("map-preview");
-    if (prev && !ui.mapView) window.TripCashMap.mount("preview", prev, { entries: mapEntries(s), interactive: false, fitTo: nz ? "nz" : null }).catch(function () {});
+    if (prev && !ui.mapView) window.TripCashMap.mount("preview", prev, { entries: mapEntries(s), interactive: false, fitTo: nz ? "nz" : null, track: R.getTrack() }).catch(function () {});
     var full = document.getElementById("map-full");
     if (!full) return;
     if (ui.mapView === "pick" || ui.mapView === "pickplace") {
@@ -3490,7 +3500,7 @@
       window.TripCashMap.mount("full", full, { entries: [], interactive: true, fitTo: nz ? "nz" : null,
         picker: { lat: g ? g[0] : null, lng: g ? g[1] : null, onPick: function (lat, lng) { mapPickTmp = [Math.round(lat * 1e4) / 1e4, Math.round(lng * 1e4) / 1e4]; } } }).catch(function () {});
     } else {
-      window.TripCashMap.mount("full", full, { entries: mapEntries(s, ui.mapCat), interactive: true, fitTo: nz ? "nz" : null, keepView: !ui.mapFresh, heat: !!ui.mapHeat }).catch(function () {});
+      window.TripCashMap.mount("full", full, { entries: mapEntries(s, ui.mapCat), interactive: true, fitTo: nz ? "nz" : null, keepView: !ui.mapFresh, heat: !!ui.mapHeat, track: R.getTrack() }).catch(function () {});
     }
   }
 
@@ -4044,6 +4054,8 @@
       case "edit-trip": tripDraft = { isNew: false }; ui.sheet = "trip"; render(); return;
       case "trip-save": saveTripSheet(); return;
       case "add": openAdd("expense"); render(); return;
+      case "polar-open": if (!window.TripCashPolar) return; ui.sheet = "polar"; window.TripCashPolar.open(); render(); return;
+      case "ps-map": ui.sheet = null; ui.mapView = "view"; ui.mapCat = null; ui.mapFresh = true; render(); return;
       case "wg-open": ui.widget = true; ui.sheet = null; render(); return;
       case "wg-close": ui.widget = false; ui.view = "trip"; ui.tab = "overview"; render(); return;
       case "wg-add": openAdd("expense"); render(); return;
@@ -4586,7 +4598,8 @@
 
   // Für die Statistik-Seite
   window.TripCashKit = { own: own, tr: tr, isEn: isEn, esc: esc, money: money, icon: icon, pict: pict, flagFor: flagFor, dDE: dDE, weekday: weekday, WD: WD, WD_LONG: WD_LONG,
-    daysBetween: daysBetween, monthName: monthName, kmStats: kmStats, kmOn: kmOn, kmFmt: kmFmt, isExpense: isExpense, entryRow: entryRow, tripDays: tripDays };
+    daysBetween: daysBetween, monthName: monthName, kmStats: kmStats, kmOn: kmOn, kmFmt: kmFmt, isExpense: isExpense, entryRow: entryRow, tripDays: tripDays,
+    toast: function (t) { showToast(t); render(); }, rerenderSheet: function (name) { if (ui.sheet === name) render(); } };
 
   if (window.TripCashStats) window.TripCashStats.scope = function (v) { ui.scope = v; render(); };
 
