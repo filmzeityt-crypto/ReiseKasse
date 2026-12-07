@@ -8,7 +8,7 @@
   "use strict";
   var R = window.Reisekasse;
   var appEl = document.getElementById("app");
-  var APP_VERSION = "76";
+  var APP_VERSION = "77";
 
   var ui = {
     view: "home",        // "home" | "trip"
@@ -469,7 +469,7 @@
       return '<a class="item" href="' + esc(gmapsUrl(e)) + '" target="_blank" rel="noopener"><span class="ic">' + icon("pin", 18) + '</span><span class="grow" translate="no">' + esc(e.place || e.note || "") + "<small>" + esc(dDE(e.date, true)) + (e.note && e.place ? " · " + esc(e.note) : "") + '</small></span><span class="nz-go">Google Maps ↗</span></a>';
     }).join("") + "</div></div>";
     html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">' + (en ? "Coming next" : "Kommt als Nächstes") + '</h2></div><div class="group">' +
-      [["💡", en ? "Wish #3 from your survey" : "Wunsch #3 aus deiner Umfrage", "v77"]].map(function (x) {
+      [["💡", en ? "Wish #3 from your survey" : "Wunsch #3 aus deiner Umfrage", "v78"]].map(function (x) {
         return '<div class="item"><span class="ic">' + x[0] + '</span><span class="grow">' + esc(x[1]) + '</span><span class="nz-soon">' + x[2] + "</span></div>";
       }).join("") + "</div></div>";
     // Schnellstart (optional, eingeklappt) — die Apps hat er meist schon auf dem Startbildschirm
@@ -2888,7 +2888,7 @@
   /* ----- Was ist neu? (einmal nach jedem Update) ----- */
   // Neueste Version oben. Texte direkt zweisprachig, "todo" = was der Nutzer selbst tun sollte.
   var NEWS = [
-    { v: "76", date: "2026-12-10", items: [
+    { v: "77", date: "2026-12-10", items: [
       { ic: "🔓", de: ["Wrapped mit deiner Polarsteps-Route", "Dein TripCash Wrapped wird freigeschaltet, sobald du deinen Polarsteps-Export importiert hast (Mehr → „Polarsteps importieren“) — dann fährt der Estima deine echte Route ab."],
                  en: ["Wrapped with your Polarsteps route", "Your TripCash Wrapped unlocks once you've imported your Polarsteps export (More → “Import Polarsteps”) — then the Estima drives your real route."], todo: true },
       { ic: "🧭", de: ["Deine Polarsteps-Route im Wrapped", "Hast du Polarsteps importiert, fährt der Estima im Wrapped deine echte GPS-Route ab, Poster und PDF zeigen sie auch — plus eine neue Folie mit deinem teuersten und günstigsten Ort."],
@@ -2901,6 +2901,10 @@
                  en: ["Trip poster to share", "Your trip as a story-format picture (1080 × 1920): NZ map with your route, spending, Ø a day, top categories, km driven, earned vs. spent, priciest day, cheapest week, favourite shop. Dark or light — share straight to WhatsApp or Instagram."] },
       { ic: "📄", de: ["PDF-Reisebericht", "Mehrere A4-Seiten: Übersicht mit Karte, Kategorien, Monate, Arbeit & Lohn, Kilometer und die Liste aller Ausgaben. Wird komplett auf dem Handy erstellt, auch offline — dann teilen oder speichern. Zu finden in der Statistik, unter Mehr → Teilen und im NZ-Tab."],
                  en: ["PDF trip report", "Several A4 pages: overview with map, categories, months, work & pay, kilometres and a list of every expense. Made entirely on your phone, offline too — then share or save. Find it in Stats, under More → Share and in the NZ tab."] },
+    ] },
+    { v: "76", date: "2026-12-10", items: [
+      { ic: "🛠️", de: ["Polarsteps-Route bleibt gespeichert", "Fehler behoben: Die importierte Polarsteps-Route war nach dem Schließen der App wieder weg. Jetzt bleibt sie. Bitte einmal neu importieren (Mehr → „Polarsteps importieren“)."],
+                 en: ["Polarsteps route stays saved", "Bug fixed: your imported Polarsteps route was gone after closing the app. Now it stays. Please import it once more (More → “Import Polarsteps”)."], todo: true }
     ] },
     { v: "75", date: "2026-12-09", items: [
       { ic: "🧭", de: ["Polarsteps: auch riesige Exporte", "Der Polarsteps-Export darf jetzt mehrere GB groß sein (alle Fotos von 300+ Tagen). TripCash holt sich nur die Route und die Orte aus der ZIP und lässt die Fotos liegen — kein Entpacken mehr nötig, dauert nur Sekunden."],
