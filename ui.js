@@ -8,7 +8,7 @@
   "use strict";
   var R = window.Reisekasse;
   var appEl = document.getElementById("app");
-  var APP_VERSION = "68";
+  var APP_VERSION = "69";
 
   var ui = {
     view: "home",        // "home" | "trip"
@@ -464,7 +464,7 @@
       return '<a class="item" href="' + esc(gmapsUrl(e)) + '" target="_blank" rel="noopener"><span class="ic">' + icon("pin", 18) + '</span><span class="grow" translate="no">' + esc(e.place || e.note || "") + "<small>" + esc(dDE(e.date, true)) + (e.note && e.place ? " · " + esc(e.note) : "") + '</small></span><span class="nz-go">Google Maps ↗</span></a>';
     }).join("") + "</div></div>";
     html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">' + (en ? "Coming next" : "Kommt als Nächstes") + '</h2></div><div class="group">' +
-      [["🖼️", en ? "Trip poster & PDF to share" : "Reise-Poster & PDF zum Teilen", "v69"]].map(function (x) {
+      [["✨", en ? "Trip poster, PDF & Wrapped" : "Reise-Poster, PDF & Wrapped", "v70"]].map(function (x) {
         return '<div class="item"><span class="ic">' + x[0] + '</span><span class="grow">' + esc(x[1]) + '</span><span class="nz-soon">' + x[2] + "</span></div>";
       }).join("") + "</div></div>";
     // Schnellstart (optional, eingeklappt) — die Apps hat er meist schon auf dem Startbildschirm
@@ -504,6 +504,8 @@
       html = renderOnboarding(s);
     } else if (ui.reportView) {
       html = renderReport(s);
+    } else if (ui.widget && R.activeTripCode()) {
+      html = renderWidget(s);
     } else if (ui.view === "home" || !R.activeTripCode()) {
       ui.view = "home";
       html = renderHome(s);
@@ -648,7 +650,7 @@
     return '<header class="board">' + boardTop(s, esc(sub)) +
       '<div class="board-hero"><div class="board-label">Ausgegeben</div>' +
       '<div class="board-value">' + money(d.totalBase) + "</div>" + runway +
-      '<div class="board-stats"><div><span>Heute</span><b>' + money(todaySum(s)) + "</b></div>" +
+      '<div class="board-stats"><button class="bs-today" data-a="wg-open"><span>Heute ⚡</span><b>' + money(todaySum(s)) + "</b></button>" +
       "<div><span>Ø pro Tag</span><b>" + money(d.avgPerDay) + "</b></div>" +
       "<div><span>" + dayStat.l + "</span><b>" + dayStat.v + "</b></div></div></div></header>";
   }
@@ -682,6 +684,70 @@
       (kmOn() ? '<button data-a="km"><span class="qi">' + icon("gauge", 20) + "</span>Kilometer</button>"
         : '<button data-a="converter"><span class="qi">' + icon("swap", 20) + "</span>Umrechner</button>") +
       '<button data-a="map-open"><span class="qi">' + icon("pin", 20) + "</span>Karte</button></div>";
+  }
+
+  /* ----- v69: Schnell-Widget „Heute“ — Ausgaben + Kilometer auf einen Blick, große Knöpfe ----- */
+  function wgBars(vals, cls) {
+    var mx = Math.max.apply(null, vals.concat([1]));
+    return '<div class="wg-bars ' + (cls || "") + '">' + vals.map(function (v, i) { return '<i class="' + (i === vals.length - 1 ? "on" : "") + (v > 0 ? "" : " zero") + '" style="height:' + Math.max(6, v / mx * 100).toFixed(1) + '%"></i>'; }).join("") + "</div>";
+  }
+  function renderWidget(s) {
+    var en = isEn(), d = R.computeDerived("all", false), today = R.todayISO();
+    var by = {};
+    s.expenses.forEach(function (e) { if (isExpense(e) && !e.reimbursed && !e.prepaid) by[e.date] = (by[e.date] || 0) + R.convertExpense(e); });
+    var days = [], prev = 0;
+    for (var i = 6; i >= 0; i--) days.push(addDays(today, -i));
+    for (var j = 7; j <= 13; j++) prev += by[addDays(today, -j)] || 0;
+    var vals = days.map(function (x) { return by[x] || 0; }), t = vals[6], wk = vals.reduce(function (a, b) { return a + b; }, 0);
+    var avg = d.avgPerDay, lim = dailyLimit(s);
+    var ref = lim ? lim.limit : avg, diff = ref - t;
+    var todayLine = ref > 0 ? (diff >= 0 ? '<span class="wg-ok">' + (en ? "▼ " + money(diff) + (lim ? " left today" : " below Ø") : "▼ " + money(diff) + (lim ? " heute noch frei" : " unter Ø")) + "</span>"
+      : '<span class="wg-bad">' + (en ? "▲ " + money(-diff) + (lim ? " over today's budget" : " above Ø") : "▲ " + money(-diff) + (lim ? " über Tagesbudget" : " über Ø")) + "</span>") : "";
+    var wd = en ? ["S", "M", "T", "W", "T", "F", "S"] : ["S", "M", "D", "M", "D", "F", "S"];
+    var dayLbl = '<div class="wg-dl">' + days.map(function (x) { return "<span>" + wd[weekday(x)] + "</span>"; }).join("") + "</div>";
+    var wkCh = prev > 0 ? Math.round((wk - prev) / prev * 100) : null;
+    var html = '<div class="wg" translate="no"><div class="wg-top"><button class="board-btn" data-a="wg-close" aria-label="' + (en ? "Back" : "Zurück") + '">' + icon("back", 22) + '</button>' +
+      '<div class="grow"><b>' + (en ? "Today" : "Heute") + '</b><span>' + (en ? ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][weekday(today)] : WD[weekday(today)]) + ", " + dDE(today) + " · " + esc(s.trip.name || "") + "</span></div>" +
+      '<button class="board-btn" data-a="wg-close" aria-label="' + (en ? "Open app" : "App öffnen") + '">' + icon("grid", 20) + "</button></div>";
+    html += '<div class="wg-grid">';
+    html += '<button class="wg-t wg-money" data-a="tab" data-tab="list"><span class="wg-l">' + (en ? "Spent today" : "Heute ausgegeben") + '</span><b class="wg-v">' + money(t) + '</b><span class="wg-s">' + todayLine + "</span>" + wgBars(vals, "gold") + dayLbl + "</button>";
+    html += '<div class="wg-t wg-sm"><span class="wg-l">' + (en ? "Last 7 days" : "Letzte 7 Tage") + '</span><b class="wg-v2">' + money(wk) + '</b><span class="wg-s">' + (wkCh != null ? '<span class="' + (wkCh > 10 ? "wg-bad" : wkCh < -10 ? "wg-ok" : "") + '">' + (wkCh > 0 ? "+" : "") + wkCh + (en ? " % vs week before" : " % zur Vorwoche") + "</span>" : "Ø " + money(wk / 7)) + "</span></div>";
+    html += '<div class="wg-t wg-sm"><span class="wg-l">' + (lim ? (en ? "Daily budget" : "Tagesbudget") : (en ? "Trip total" : "Reise gesamt")) + '</span><b class="wg-v2">' + money(lim ? lim.limit : d.totalBase) + '</b><span class="wg-s">' + (lim ? "Ø " + money(avg) : "Ø " + money(avg) + (en ? " a day" : " pro Tag")) + "</span></div>";
+    if (kmOn()) {
+      var k = kmStats(s), kd = [];
+      for (var q = 6; q >= 0; q--) kd.push(addDays(today, -q));
+      var kmBy = {}; k.days.forEach(function (x) { kmBy[x.date] = x.km; });
+      var kv = kd.map(function (x) { return kmBy[x] || 0; }), kwk = kv.reduce(function (a, b) { return a + b; }, 0);
+      html += '<button class="wg-t wg-km" data-a="km-add"><span class="wg-l">' + icon("gauge", 16) + " " + (en ? "Odometer" : "Tacho") + "</span>" +
+        '<b class="wg-v">' + (k.last ? kmFmt(k.last.km) : "—") + "</b>" +
+        '<span class="wg-s">' + (k.hasToday ? (k.today > 0 ? '<span class="wg-ok">+' + kmFmt(k.today) + (en ? " today" : " heute") + "</span>" : (en ? "Today's reading is in ✓" : "Heute eingetragen ✓")) : '<span class="wg-warn">' + (en ? "Today's reading missing — tap" : "Stand von heute fehlt — antippen") + "</span>") + "</span>" +
+        wgBars(kv, "blue") + dayLbl +
+        '<span class="wg-row"><span>' + (en ? "Driven " : "Gefahren ") + "<b>" + kmFmt(k.total) + "</b></span><span>Ø <b>" + kmFmt(k.perDay) + "</b></span><span>" + (en ? "7 days " : "7 Tage ") + "<b>" + kmFmt(kwk) + "</b></span></span></button>";
+    }
+    html += "</div>";
+    html += '<div class="wg-acts"><button class="wg-a gold" data-a="wg-add"><span>＋</span>' + (en ? "Expense" : "Ausgabe") + '</button><button class="wg-a" data-a="wg-fuel"><span>⛽</span>' + (en ? "Fuel" : "Tanken") + "</button>" +
+      (kmOn() ? '<button class="wg-a" data-a="km-add"><span>🚗</span>' + (en ? "Odometer" : "km-Stand") + "</button>" : '<button class="wg-a" data-a="withdraw"><span>💵</span>' + (en ? "Cash" : "Bargeld") + "</button>") + "</div>";
+    var favs = (R.getSettings().favorites || []).slice(0, 8);
+    if (favs.length) html += '<div class="wg-favs"><span class="wg-l">' + (en ? "One tap" : "Ein Tipp") + "</span>" + favs.map(function (f) {
+      return '<button class="chip fav" data-a="fav-use" data-id="' + esc(f.id) + '"><i style="background:' + R.catColor(f.cat) + '"></i>' + esc(f.note || f.sub || R.catFor(f.cat).label) + " · " + money(f.amount, f.cur) + "</button>";
+    }).join("") + "</div>";
+    html += '<details class="wg-help"><summary>' + (en ? "Put it on your home screen" : "Auf den Startbildschirm legen") + "</summary><p>" +
+      (en ? "Long-press the TripCash icon on your home screen → shortcuts appear: <b>Today</b>, <b>+ Expense</b>, <b>Fuel</b>, <b>Odometer</b>. Hold one and drag it onto the home screen — it gets its own icon and opens right here in under a second. (Works when TripCash is installed as an app via Chrome. Real Android widgets aren't possible for web apps.)"
+        : "Lange aufs TripCash-Icon drücken → es erscheinen Verknüpfungen: <b>Heute</b>, <b>+ Ausgabe</b>, <b>Tanken</b>, <b>Kilometer</b>. Eine davon festhalten und auf den Startbildschirm ziehen — sie bekommt ein eigenes Icon und öffnet direkt hier, in unter einer Sekunde. (Klappt, wenn TripCash über Chrome als App installiert ist. Echte Android-Widgets gehen bei Web-Apps leider nicht.)") + "</p></details>";
+    return html + "</div>";
+  }
+  function openFuel() { openAdd("expense"); qa.cat = "transport"; qa.sub = "Sprit"; }
+  // Start über Verknüpfung: index.html?go=widget|add|fuel|km
+  function handleGo() {
+    var m = /[?&]go=(\w+)/.exec(location.search || "");
+    if (!m || !R.isOnboarded() || !R.activeTripCode()) return;
+    try { history.replaceState(null, "", location.pathname); } catch (e) {}
+    ui.view = "trip"; ui.tab = "overview";
+    var go = m[1];
+    if (go === "widget") ui.widget = true;
+    else if (go === "add") { ui.widget = true; openAdd("expense"); }
+    else if (go === "fuel") { ui.widget = true; openFuel(); }
+    else if (go === "km" && kmOn()) { ui.widget = true; ui.kmEdit = null; ui.sheet = "km"; setTimeout(function () { var i = document.getElementById("km-val"); if (i) i.focus(); }, 250); }
   }
 
   function renderOverview(s) {
@@ -851,6 +917,7 @@
       '<input class="inp mini-inp" id="set-fee" type="text" inputmode="decimal" value="' + (st.cardFee > 0 ? String(st.cardFee).replace(".", ",") : "") + '" placeholder="0" aria-label="Kartengebühr in Prozent" /><span class="val">%</span></div>' +
       "</div></div>";
     html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">Schneller eintragen</h2></div><div class="group">' +
+      item("wg-open", "gauge", isEn() ? "Today — quick view" : "Heute — Schnellansicht", isEn() ? "Spending & km at a glance, big buttons, home-screen shortcuts" : "Ausgaben & km auf einen Blick, große Knöpfe, Verknüpfungen fürs Handy") +
       item("favorites", "plus", "Favoriten", (st.favorites || []).length ? (st.favorites || []).length + " gespeichert — 1 Tipp im Eintragen-Fenster" : "Noch keine — beim Eintragen unter Details merken") +
       '<button class="item" data-a="toggle-geo"><span class="ic">' + icon("pin", 18) + '</span><span class="grow">Standort mitspeichern<small>Zeigt deine Ausgaben auf der Karte</small></span><span class="switch' + (st.geo ? " on" : "") + '" role="switch" aria-checked="' + !!st.geo + '"></span></button>' +
       "</div></div>";
@@ -2769,6 +2836,12 @@
   /* ----- Was ist neu? (einmal nach jedem Update) ----- */
   // Neueste Version oben. Texte direkt zweisprachig, "todo" = was der Nutzer selbst tun sollte.
   var NEWS = [
+    { v: "69", date: "2026-12-07", items: [
+      { ic: "⚡", de: ["„Heute“ — dein Schnell-Widget", "Ausgaben und Kilometer auf einen Blick: heute ausgegeben (mit Ampel gegen deinen Schnitt bzw. dein Tagesbudget), letzte 7 Tage als Balken, Tacho mit „+123 km heute“ — und große Knöpfe für Ausgabe, Tanken und km-Stand. Ein Tipp auf „Heute ⚡“ oben in der Übersicht."],
+                 en: ["“Today” — your quick widget", "Spending and kilometres at a glance: spent today (with a traffic light against your average or daily budget), the last 7 days as bars, odometer with “+123 km today” — plus big buttons for expense, fuel and odometer. Tap “Today ⚡” at the top of the overview."] },
+      { ic: "📲", de: ["Verknüpfungen fürs Handy", "Lange aufs TripCash-Icon drücken → Heute, + Ausgabe, Tanken, Kilometer. Eine davon auf den Startbildschirm ziehen, dann hast du ein eigenes Icon, das direkt dorthin springt — fast wie ein Widget."],
+                 en: ["Phone shortcuts", "Long-press the TripCash icon → Today, + Expense, Fuel, Odometer. Drag one onto your home screen for its own icon that jumps straight there — almost like a widget."] }
+    ] },
     { v: "68", date: "2026-12-05", items: [
       { ic: "🏦", de: ["ASB-Kontoauszug einlesen", "In der ASB-App bzw. im Internet-Banking die Umsätze als CSV exportieren und unter Mehr → „Aus Excel importieren“ wählen. TripCash sortiert: Neu (Tage ohne Einträge, angehakt), Lohn & Steuer zurück → Arbeit & Lohn, schon Eingetragenes und Überweisungen bleiben draußen."],
                  en: ["Import your ASB statement", "Export your transactions as CSV in ASB internet banking and pick it under More → “Import from Excel”. TripCash sorts it: new (days without entries, ticked), pay & tax back → Work & pay, already logged ones and transfers stay out."] },
@@ -3160,7 +3233,8 @@
       ["🔥", "Map & heatmap", ["The map starts on New Zealand and shows where you spent how much — and everywhere you've been."]],
       ["💼", "Work & pay", ["Every pay slip per job: earned vs. spent (your balance), pay per week, best week, Ø per week and per hour.", "Add gross and tax (PAYE) from your payslips and TripCash estimates your tax refund per NZ tax year. Your Excel column “Einnahmen” is imported too."]],
       ["🏦", "ASB statement", ["Export your transactions as CSV in ASB internet banking, then More → “Import from Excel”. New days get ticked, pay goes to Work & pay, things you already logged and transfers stay out — with a bank-vs-app comparison per day."]],
-      ["🔜", "Coming next", ["🖼️ Trip poster & PDF to share"]],
+      ["⚡", "Today widget", ["Tap “Today ⚡” in the overview: spending and km at a glance with big buttons. Long-press the app icon for shortcuts (Today, + Expense, Fuel, Odometer) and drag one onto your home screen."]],
+      ["🔜", "Coming next", ["✨ Trip poster, PDF & Wrapped"]],
       ["🔒", "Good to know", ["Everything stays on your phone — no account, no login.", "Only weather, campsites and place lookup need internet. Everything else works offline."]]
     ] : [
       ["🥝", "Was ist das?", ["Eine Neuseeland-Version von TripCash — keine neue App. Deine Ausgaben, Statistiken, Kilometer und Bons bleiben genau so; du bekommst nur einen eigenen <b>NZ-Tab</b> mit Sachen, die dir unterwegs helfen."]],
@@ -3174,7 +3248,8 @@
       ["🔥", "Karte & Heatmap", ["Die Karte startet auf Neuseeland und zeigt dir, wo du wie viel ausgegeben hast — und wo du überall warst."]],
       ["💼", "Arbeit & Lohn", ["Jede Lohnzahlung pro Job: verdient gegen ausgegeben (deine Bilanz), Lohn pro Woche, beste Woche, Ø pro Woche und pro Stunde.", "Trag Brutto und Steuer (PAYE) vom Payslip ein, dann schätzt TripCash deine Steuer-Rückerstattung pro NZ-Steuerjahr. Deine Excel-Spalte „Einnahmen“ wird mit importiert."]],
       ["🏦", "ASB-Kontoauszug", ["Im ASB-Internet-Banking die Umsätze als CSV exportieren, dann Mehr → „Aus Excel importieren“. Neue Tage werden angehakt, Lohn landet bei Arbeit & Lohn, schon Eingetragenes und Überweisungen bleiben draußen — mit Bank-gegen-App-Vergleich pro Tag."]],
-      ["🔜", "Kommt als Nächstes", ["🖼️ Reise-Poster & PDF zum Teilen"]],
+      ["⚡", "Heute-Widget", ["Tipp auf „Heute ⚡“ in der Übersicht: Ausgaben und km auf einen Blick mit großen Knöpfen. Lange aufs App-Icon drücken für Verknüpfungen (Heute, + Ausgabe, Tanken, Kilometer) — eine davon auf den Startbildschirm ziehen."]],
+      ["🔜", "Kommt als Nächstes", ["✨ Reise-Poster, PDF & Wrapped"]],
       ["🔒", "Gut zu wissen", ["Alles bleibt auf deinem Handy — kein Konto, keine Anmeldung.", "Internet brauchen nur Wetter, Campingplätze und die Ortssuche. Alles andere geht offline."]]
     ];
     var body = '<div class="nz-hero"><div><b translate="no">YourTripNZ</b><span>' + (en ? "Your New Zealand mode, explained" : "Dein Neuseeland-Modus, kurz erklärt") + '</span></div><span class="nz-fern">🌿</span></div>' +
@@ -3959,7 +4034,7 @@
       case "close": closeSheet(); return;
       case "tab": {
         var nt = el.getAttribute("data-tab"), same = nt === ui.tab && !ui.sheet;
-        ui.tab = nt; ui.sheet = null; ui.sheetBack = null; render();
+        ui.tab = nt; ui.sheet = null; ui.sheetBack = null; ui.widget = false; ui.view = "trip"; render();
         var m = document.getElementById("main"); if (m && same) m.scrollTo({ top: 0, behavior: "smooth" });
         return;
       }
@@ -3969,6 +4044,10 @@
       case "edit-trip": tripDraft = { isNew: false }; ui.sheet = "trip"; render(); return;
       case "trip-save": saveTripSheet(); return;
       case "add": openAdd("expense"); render(); return;
+      case "wg-open": ui.widget = true; ui.sheet = null; render(); return;
+      case "wg-close": ui.widget = false; ui.view = "trip"; ui.tab = "overview"; render(); return;
+      case "wg-add": openAdd("expense"); render(); return;
+      case "wg-fuel": openFuel(); render(); return;
       case "withdraw": openAdd("withdraw"); render(); return;
       case "edit": {
         var en = findExpense(el.getAttribute("data-id"));
@@ -4518,6 +4597,7 @@
       if (window.TripCashMap && window.TripCashMap.loadPlaces) window.TripCashMap.loadPlaces().then(function () { if (ui.tab === "stats" && !ui.sheet) render(); }).catch(function () {});
       if (R.activeTripCode() && R.listTrips().length) ui.view = "trip";
       if (R.getSettings().pinHash) locked = true;
+      handleGo();
       maybeShowNews();
       applyBrand();
       if (isStandalone()) { if (!R.getSettings().installed) R.setSetting("installed", true); askPersist(); }
