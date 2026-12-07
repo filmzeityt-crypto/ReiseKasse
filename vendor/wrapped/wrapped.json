@@ -1,0 +1,145 @@
+{
+ "v": 1,
+ "w": 1080,
+ "h": 1920,
+ "scenes": {
+  "wr-00-empty": {
+   "src": "wr-00-empty-v2.png",
+   "layers": [
+    "sky",
+    "far",
+    "mid",
+    "ground"
+   ]
+  },
+  "wr-01-intro": {
+   "src": "wr-01-intro-v2.png",
+   "car": {
+    "x": 458,
+    "y": 1398,
+    "w": 529,
+    "h": 249
+   },
+   "layers": [
+    "sky",
+    "far",
+    "mid",
+    "ground"
+   ]
+  },
+  "wr-02-total": {
+   "src": "wr-02-total-v2.png",
+   "car": {
+    "x": 458,
+    "y": 1406,
+    "w": 550,
+    "h": 246
+   },
+   "layers": [
+    "sky",
+    "far",
+    "mid",
+    "ground"
+   ]
+  },
+  "wr-03-categories": {
+   "src": "wr-03-categories.png",
+   "layers": [
+    "sky",
+    "far",
+    "mid",
+    "ground"
+   ]
+  },
+  "wr-04-priciest-day": {
+   "src": "wr-04-priciest-day-v2.png",
+   "layers": [
+    "sky",
+    "far",
+    "mid",
+    "ground"
+   ]
+  },
+  "wr-05-cheapest-week": {
+   "src": "wr-05-cheapest-week-v2.png",
+   "layers": [
+    "sky",
+    "far",
+    "mid",
+    "ground"
+   ]
+  },
+  "wr-06-favourite-shop": {
+   "src": "wr-06-favourite-shop.png",
+   "sign": {
+    "x": 96,
+    "y": 1199,
+    "w": 432,
+    "h": 85
+   },
+   "layers": [
+    "sky",
+    "far",
+    "mid",
+    "ground"
+   ]
+  },
+  "wr-07-priciest-month": {
+   "src": "wr-07-priciest-month.png",
+   "car": {
+    "x": 458,
+    "y": 1405,
+    "w": 551,
+    "h": 245
+   },
+   "layers": [
+    "sky",
+    "far",
+    "mid",
+    "ground"
+   ]
+  },
+  "wr-08-on-the-road": {
+   "src": "wr-08-on-the-road.png",
+   "car": {
+    "x": 458,
+    "y": 1400,
+    "w": 551,
+    "h": 251
+   },
+   "layers": [
+    "sky",
+    "far",
+    "mid",
+    "ground"
+   ]
+  },
+  "wr-09-earned": {
+   "src": "wr-09-earned.png",
+   "layers": [
+    "sky",
+    "far",
+    "mid",
+    "ground"
+   ]
+  },
+  "wr-09-earned-b": {
+   "src": "wr-09-earned-b.png",
+   "layers": [
+    "sky",
+    "far",
+    "mid",
+    "ground"
+   ]
+  },
+  "wr-10-outro": {
+   "src": "wr-10-outro-v3.png",
+   "layers": [
+    "sky",
+    "far",
+    "mid",
+    "ground"
+   ]
+  }
+ }
+}

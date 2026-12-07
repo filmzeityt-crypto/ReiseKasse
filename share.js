@@ -818,10 +818,10 @@
     return '<svg class="sc" viewBox="0 0 400 800" preserveAspectRatio="xMidYMax slice">' + h + "</svg>";
   }
   function kiwi(text, d) {
-    return '<div class="kw w-pop" style="--d:' + (d || 1.4) + 's"><svg class="kw-b" viewBox="0 0 104 84"><path d="M78 30 Q94 40 100 60" stroke="#e8c07a" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M78 30 Q94 40 100 60" stroke="#1b1b1b" stroke-width="1" fill="none"/>' +
+    return '<div class="kw w-pop" style="--d:' + (d || 1.4) + 's"><span class="kw-b"><img class="kw-3d" src="' + WDIR + 'kiwi.webp" alt=""><svg class="kw-svg" viewBox="0 0 104 84"><path d="M78 30 Q94 40 100 60" stroke="#e8c07a" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M78 30 Q94 40 100 60" stroke="#1b1b1b" stroke-width="1" fill="none"/>' +
       '<path d="M38 64 L36 79 M30 79 H42 M54 64 L56 79 M50 79 H62" stroke="#e8a85a" stroke-width="3.5" stroke-linecap="round"/>' +
       '<ellipse cx="44" cy="44" rx="32" ry="25" fill="#8a5a33" stroke="#1b1b1b" stroke-width="2.8"/><path d="M24 40 q4 4 8 0 M34 52 q4 4 8 0 M48 36 q4 4 8 0 M52 52 q4 4 8 0 M22 54 q4 4 8 0" stroke="#5c3a1f" stroke-width="2" fill="none"/>' +
-      '<circle cx="70" cy="30" r="13" fill="#8a5a33" stroke="#1b1b1b" stroke-width="2.8"/><circle cx="74" cy="27" r="3" fill="#1b1b1b"/><circle cx="75" cy="26" r="1" fill="#fff"/><ellipse cx="66" cy="35" rx="3" ry="1.8" fill="#ff8fa3" opacity=".7"/></svg>' +
+      '<circle cx="70" cy="30" r="13" fill="#8a5a33" stroke="#1b1b1b" stroke-width="2.8"/><circle cx="74" cy="27" r="3" fill="#1b1b1b"/><circle cx="75" cy="26" r="1" fill="#fff"/><ellipse cx="66" cy="35" rx="3" ry="1.8" fill="#ff8fa3" opacity=".7"/></svg></span>' +
       '<div class="kw-t">' + text + "</div></div>";
   }
   function panel(cap, body, rot) {
@@ -861,14 +861,15 @@
   function wrappedSlides(rings) {
     var c = collect(), k = K(), sl = [], tripName = c.s.trip.name || L("deine Reise", "your trip"), tot = c.d.totalBase || 1;
     var who = (c.s.sync.person || "").split(" ")[0], map = mapUsable(c, rings), rN = nzdRate();
-    function S(sc, html) { sl.push({ scene: sc, html: html }); }
+    // sc = gezeichnete Szene (Rückfall), ph = Foto-Szene aus vendor/wrapped/, o = { car: "in" (fährt ins Bild), sign: Ladenname }
+    function S(sc, html, ph, o) { sl.push({ scene: sc, html: html, photo: ph || "", o: o || {} }); }
     var hiTxt = function (s2) { return '<mark class="hl">' + s2 + "</mark>"; };
     // 1 Intro
     S(scene({ sky: "dawn", van: "in", mC: "#8a7bb8", hC: "#6cb36a", seed: 2 }),
       panel(brandName() + " Wrapped", '<div class="cp-title">' + wEsc(tripName) + '</div><div class="cp-sub">' + rangeTxt(c) + " · " + cnt(dayCount(c), "num", 0.9) + " " + L("Tage", "days") + "</div>" +
         (map ? '<div class="cp-map">' + nzSvg(c, rings, 170, 200, false) + "</div>" : ""), -2) +
-      kiwi(L("Kia ora", "Kia ora") + (who ? ", " + wEsc(who) : "") + L("! Steig ein — wir fahren deine Reise nochmal ab. 🚐", "! Hop in — let's drive your trip again. 🚐"), 1.6));
-    if (!c.ex.length) { S(scene({ sky: "day", van: "park", seed: 3 }), panel(L("Hmm …", "Hmm …"), '<div class="cp-title">' + L("Noch leer", "Still empty") + "</div>") + kiwi(L("Trag erst ein paar Ausgaben ein, dann erzähl ich dir deine Reise!", "Log a few expenses first, then I'll tell you your trip story!"), 0.8)); return sl; }
+      kiwi(L("Kia ora", "Kia ora") + (who ? ", " + wEsc(who) : "") + L("! Steig ein — wir fahren deine Reise nochmal ab. 🚐", "! Hop in — let's drive your trip again. 🚐"), 1.6), "wr-01-intro", { car: "in" });
+    if (!c.ex.length) { S(scene({ sky: "day", van: "park", seed: 3 }), panel(L("Hmm …", "Hmm …"), '<div class="cp-title">' + L("Noch leer", "Still empty") + "</div>") + kiwi(L("Trag erst ein paar Ausgaben ein, dann erzähl ich dir deine Reise!", "Log a few expenses first, then I'll tell you your trip story!"), 0.8), "wr-00-empty"); return sl; }
     // 2 Gesamt
     var avgN = rN ? c.d.avgPerDay / rN : 60;
     var l2 = avgN < 55 ? L("Sparfuchs-Level: legendär. 🦊", "Budget level: legendary. 🦊") : avgN < 110 ? L("Solide! Nicht billig, nicht wild.", "Solid! Not cheap, not wild.") : L("Uff. Neuseeland ist halt nicht billig, oder? 😅", "Oof. New Zealand isn't cheap, eh? 😅");
@@ -877,7 +878,7 @@
       panel(L("Insgesamt ausgegeben", "Spent in total"), '<div class="cp-burst"><svg viewBox="0 0 200 200"><polygon points="' + (function () { var p = []; for (var i = 0; i < 28; i++) { var a = i / 28 * Math.PI * 2, r = i % 2 ? 70 : 98; p.push((100 + Math.cos(a) * r).toFixed(1) + "," + (100 + Math.sin(a) * r).toFixed(1)); } return p.join(" "); })() + '" fill="#ffd400" stroke="#1b1b1b" stroke-width="3"/></svg><b>' + cnt(c.d.totalBase, "money", 0.5) + "</b></div>" +
         '<div class="cp-sub">Ø ' + cnt(c.d.avgPerDay, "money", 0.8) + L(" pro Tag · ", " a day · ") + num(c.ex.length) + L(" Einträge", " entries") + "</div>" +
         (cups ? '<div class="cp-note">☕ = ' + hiTxt(cnt(cups, "num", 1.2) + L(" Flat Whites", " flat whites")) + "</div>" : ""), 1.5) +
-      kiwi(l2, 2));
+      kiwi(l2, 2), "wr-02-total");
     // 3 Kategorien
     if (c.cats.length) {
       var t = c.cats[0], cat = R.catFor(t.id);
@@ -890,7 +891,7 @@
             var cc = R.catFor(ct.id);
             return '<div class="cp-bar w-in" style="--d:' + (1.2 + j * 0.15).toFixed(2) + 's"><span>' + cc.emoji + " " + wEsc(k.tr(cc.label)) + '</span><i><u style="width:' + Math.max(4, ct.value / c.cats[0].value * 100).toFixed(1) + "%;background:" + cc.color + ";--d:" + (1.3 + j * 0.15).toFixed(2) + 's"></u></i><b>' + m0(ct.value) + "</b></div>";
           }).join("") + "</div>", -1) +
-        kiwi(catLine, 2.4));
+        kiwi(catLine, 2.4), "wr-03-categories");
     }
     // 4 Teuerster Tag — Gewitter
     if (c.top) {
@@ -907,7 +908,7 @@
       S(scene({ sky: "storm", extra: "rain", van: "park", mC: "#4b5568", hC: "#3f6b45", gC: "#3f7a3b", seed: 8, snow: false }),
         panel(L("Dein teuerster Tag ⚡", "Your priciest day ⚡"), heat + '<div class="cp-big">' + cnt(c.top.v, "money", 1.6) + '</div><div class="cp-sub">' + wdName + ", " + k.dDE(c.top.date, true) + "</div>" +
           '<div class="cp-note">' + L("Größter Posten: ", "Biggest item: ") + hiTxt(wEsc(c.top.e.note || c.top.e.sub || catLabel(c.top.e.category)) + " · " + m0(R.convertExpense(c.top.e))) + "</div>", 1.2) +
-        kiwi(L("An dem Tag hat's ordentlich im Portemonnaie geblitzt! ⚡💸", "Your wallet got struck by lightning that day! ⚡💸"), 2.4));
+        kiwi(L("An dem Tag hat's ordentlich im Portemonnaie geblitzt! ⚡💸", "Your wallet got struck by lightning that day! ⚡💸"), 2.4), "wr-04-priciest-day");
     }
     // 5 Sparsamste Woche — Schafwiese
     if (c.cheap) {
@@ -918,13 +919,13 @@
         panel(L("Deine sparsamste Woche", "Your thriftiest week"), '<div class="cp-week"><div class="cp-avg" style="bottom:calc(' + (c.d.avgPerDay / hiV * 100).toFixed(1) + '% * .82 + 22px)"><span>Ø ' + m0(c.d.avgPerDay) + "</span></div>" +
           wk.map(function (x, i) { return '<div class="cp-col"><i style="height:' + Math.max(2, x.v / hiV * 82).toFixed(1) + "%;--d:" + (0.5 + i * 0.12).toFixed(2) + 's"></i><span>' + wdS[k.weekday(x.d)] + "</span></div>"; }).join("") + "</div>" +
           '<div class="cp-big">' + cnt(c.cheap.v, "money", 1.3) + '</div><div class="cp-sub">' + L("ab ", "from ") + k.dDE(c.cheap.from, true) + "</div>", -1.6) +
-        kiwi(L("Nur ", "Just ") + m0(c.cheap.v / 7) + L(" am Tag! Selbst die Schafe sind beeindruckt. 🐑", " a day! Even the sheep are impressed. 🐑"), 2));
+        kiwi(L("Nur ", "Just ") + m0(c.cheap.v / 7) + L(" am Tag! Selbst die Schafe sind beeindruckt. 🐑", " a day! Even the sheep are impressed. 🐑"), 2), "wr-05-cheapest-week");
     }
     // 6 Lieblingsladen — Van parkt vorm Laden
     if (c.fav) {
       S(scene({ sky: "day", extra: "shop", shop: c.fav.name, van: "park", mC: "#9aaccc", hC: "#6cb36a", seed: 12 }),
         panel(L("Dein Lieblingsladen", "Your favourite shop"), '<div class="cp-title">' + wEsc(c.fav.name) + '</div><div class="cp-row"><div><b class="cp-xl">' + cnt(c.fav.n, "num", 0.8) + "×</b><span>" + L("warst du da", "visits") + '</span></div><div><b class="cp-xl">' + cnt(c.fav.v, "money", 0.9) + "</b><span>" + L("gelassen", "spent") + "</span></div></div>", 1.4) +
-        kiwi(L("Du und ", "You and ") + wEsc(c.fav.name) + L(" — das ist was Ernstes. 💛", " — that's serious. 💛"), 1.8));
+        kiwi(L("Du und ", "You and ") + wEsc(c.fav.name) + L(" — das ist was Ernstes. 💛", " — that's serious. 💛"), 1.8), "wr-06-favourite-shop", { sign: c.fav.name });
     }
     // 7 Teuerster Monat — Herbst-Pappeln
     var mos = Object.keys(c.months).sort();
@@ -935,7 +936,7 @@
           var nm = k.monthName(m).split(" ")[0].slice(0, 3);
           return '<div class="cp-col' + (m === top ? " top" : "") + '">' + (m === top ? '<em style="--d:' + (1.4 + i * 0.1).toFixed(2) + 's">👑</em>' : "") + '<i style="height:' + Math.max(3, c.months[m] / mx * 78).toFixed(1) + "%;--d:" + (0.4 + i * 0.1).toFixed(2) + 's"></i><span>' + nm + "</span></div>";
         }).join("") + "</div>" + '<div class="cp-big">' + wEsc(k.monthName(top)) + '</div><div class="cp-sub">' + cnt(mx, "money", 1.4) + "</div>", -1) +
-        kiwi(wEsc(k.monthName(top).split(" ")[0]) + L(" war dein Ausreißer. Was war da los? 👀", " was your wild one. What happened there? 👀"), 2.2));
+        kiwi(wEsc(k.monthName(top).split(" ")[0]) + L(" war dein Ausreißer. Was war da los? 👀", " was your wild one. What happened there? 👀"), 2.2), "wr-07-priciest-month");
     }
     // 8 Unterwegs — Südalpen
     if (c.placeN > 1 || c.km) {
@@ -945,22 +946,178 @@
         panel(L("Unterwegs", "On the road"), (map ? '<div class="cp-map">' + nzSvg(c, rings, 170, 210, true) + "</div>" : "") +
           '<div class="cp-big">' + (c.km ? cnt(c.km.total, "km", 0.4) : cnt(c.placeN, "num", 0.4) + L(" Orte", " places")) + "</div>" +
           '<div class="cp-sub">' + (c.placeN > 1 ? num(c.placeN) + L(" Orte · ", " places · ") + wEsc(c.stops[0].name) + " → " + wEsc(c.stops[c.stops.length - 1].name) : "") + "</div>", 1.3) +
-        kiwi(kmLine, 2.6));
+        kiwi(kmLine, 2.6), "wr-08-on-the-road");
     }
     // 9 Arbeit — Obstplantage
     if (c.earned > 0) {
-      var best = c.emps[0], mxE = Math.max(c.earned, c.d.totalBase, 1);
-      S(scene({ sky: "day", extra: "orchard", fruit: /deep creek|dcf|cherr|kirsch/i.test(best ? best.name : "") ? "#d62839" : "#8d6e3f", mC: "#8fa6c9", hC: "#6cb36a", seed: 18 }),
+      var best = c.emps[0], mxE = Math.max(c.earned, c.d.totalBase, 1), cherry = /deep creek|dcf|cherr|kirsch/i.test(best ? best.name : "");
+      S(scene({ sky: "day", extra: "orchard", fruit: cherry ? "#d62839" : "#8d6e3f", mC: "#8fa6c9", hC: "#6cb36a", seed: 18 }),
         panel(L("Verdient vs. ausgegeben", "Earned vs. spent"), '<div class="cp-vs"><div class="cp-col good"><i style="height:' + (c.earned / mxE * 72).toFixed(1) + '%;--d:.4s"><b>' + cnt(c.earned, "money", 0.5) + '</b></i><span>💼 ' + L("Verdient", "Earned") + '</span></div><div class="cp-col bad"><i style="height:' + (c.d.totalBase / mxE * 72).toFixed(1) + '%;--d:.7s"><b>' + cnt(c.d.totalBase, "money", 0.8) + '</b></i><span>💸 ' + L("Ausgegeben", "Spent") + "</span></div></div>" +
           '<div class="cp-big ' + (c.balance >= 0 ? "pos" : "neg") + '">' + (c.balance >= 0 ? "+" : "−") + cnt(Math.abs(c.balance), "money", 1.4) + '</div><div class="cp-sub">' + L("Bilanz", "Balance") + "</div>", -1.4) +
-        kiwi(c.balance >= 0 ? L("Die Plackerei hat sich gelohnt! 💪", "All that hard work paid off! 💪") + (best ? L(" Bester Job: ", " Best job: ") + wEsc(best.name) + "." : "") : L("Mehr raus als rein — aber die Erinnerungen sind unbezahlbar. ✨", "More out than in — but the memories are priceless. ✨"), 2.2));
+        kiwi(c.balance >= 0 ? L("Die Plackerei hat sich gelohnt! 💪", "All that hard work paid off! 💪") + (best ? L(" Bester Job: ", " Best job: ") + wEsc(best.name) + "." : "") : L("Mehr raus als rein — aber die Erinnerungen sind unbezahlbar. ✨", "More out than in — but the memories are priceless. ✨"), 2.2),
+        cherry ? "wr-09-earned-b" : "wr-09-earned");
     }
     // 10 Abspann — Lagerfeuer unter Sternen
     S(scene({ sky: "night", extra: "fire", van: "park", mC: "#2c3a63", hC: "#1f3d33", gC: "#22452c", seed: 20 }),
       panel(L("Das war's — fürs Erste!", "That's it — for now!"), '<div class="cp-poster"><img id="w-poster-img" alt="" /></div>' +
         '<button class="btn w-btn" data-a="wrapped-poster">🖼️ ' + L("Poster & PDF teilen", "Share poster & PDF") + '</button><button class="btn ghost w-btn2" data-a="wrapped-again">↺ ' + L("Nochmal ansehen", "Watch again") + "</button>", -1) +
-      kiwi(L("Ka kite anō", "Ka kite anō") + (who ? ", " + wEsc(who) : "") + L("! Schick das Poster an alle daheim. 🥝", "! Send the poster to everyone back home. 🥝"), 1.6));
+      kiwi(L("Ka kite anō", "Ka kite anō") + (who ? ", " + wEsc(who) : "") + L("! Schick das Poster an alle daheim. 🥝", "! Send the poster to everyone back home. 🥝"), 1.6), "wr-10-outro");
     return sl;
+  }
+
+  /* --- v70 Foto-Szenen: fotorealistische Hintergründe aus vendor/wrapped/ (Liste: wrapped.json).
+     Mit Ebenen (Himmel, Berge, Hügel, Boden, Auto) für Parallaxe, sonst ein Bild mit Ken-Burns-Zoom.
+     Beim ersten Öffnen werden alle Bilder des Rückblicks vorgeladen; der Service-Worker legt sie in
+     einen eigenen Cache. Klappt das Laden nicht, bleibt die gezeichnete Szene. --- */
+  var WDIR = "vendor/wrapped/", WKIWI = WDIR + "kiwi.webp", wMan = null, wManP = null, wImg = {};
+  function wManifest() {
+    if (!wManP) wManP = fetch(WDIR + "wrapped.json").then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
+      .then(function (m) { wMan = m && m.scenes ? m : null; if (!wMan) wManP = null; return wMan; });
+    return wManP;
+  }
+  // Sparsam: Datensparmodus, sehr langsames Netz oder kleiner Bildschirm → kleine Bilder ohne Ebenen
+  function wLite() {
+    var cn = navigator.connection || {};
+    return !!cn.saveData || /(^|-)2g$/.test(cn.effectiveType || "") || Math.min(480, window.innerWidth) * (window.devicePixelRatio || 1) < 700;
+  }
+  function wLoad(url) {
+    var s = wImg[url];
+    if (s === "ok" || s === "err") return Promise.resolve(s === "ok");
+    return s || (wImg[url] = new Promise(function (res) {
+      var im = new Image();
+      im.onload = function () { wImg[url] = "ok"; res(true); };
+      im.onerror = function () { wImg[url] = "err"; res(false); };
+      im.src = url;
+    }));
+  }
+  // Welche Dateien zeigt diese Folie? Ebenen (wenn vorhanden und nicht sparsam), sonst ein Bild, sonst null (= Zeichnung)
+  function wPlan(name) {
+    var m = name && wMan && wMan.scenes[name];
+    if (!m) return null;
+    var lite = wLite(), p;
+    if (!lite && m.layers && m.layers.length) {
+      p = { kind: "layers", m: m, urls: m.layers.map(function (l) { return WDIR + name + "-" + l + ".webp"; }), car: m.car ? WDIR + name + "-car.webp" : "" };
+      p.all = p.urls.concat(p.car ? [p.car] : []);
+      if (!p.all.some(function (u) { return wImg[u] === "err"; })) return p;
+    }
+    p = { kind: "flat", m: m, urls: [WDIR + name + (lite ? "-sm" : "") + ".webp"], car: "" };
+    p.all = p.urls;
+    return wImg[p.urls[0]] === "err" ? null : p;
+  }
+  function wReady(p) { return p.all.every(function (u) { return wImg[u] === "ok"; }); }
+  function wPrefetch(p) { return Promise.all(p.all.map(wLoad)).then(function (oks) { return oks.every(Boolean); }); }
+  function wPct(v, of) { return (v / of * 100).toFixed(3) + "%"; }
+  function wPhotoHtml(x, p, wait) {
+    var m = p.m, W = wMan.w || 1080, H = wMan.h || 1920, h;
+    h = p.kind === "layers" ? p.urls.map(function (u, i) { return '<img class="w-l w-l' + i + '" src="' + u + '" alt="">'; }).join("")
+      : '<img class="w-l" src="' + p.urls[0] + '" alt="">';
+    if (p.car && m.car) {
+      var b = m.car;
+      h += '<div class="w-car' + (x.o.car === "in" ? " in" : "") + '" style="left:' + wPct(b.x, W) + ";top:" + wPct(b.y, H) + ";width:" + wPct(b.w, W) + ";height:" + wPct(b.h, H) + '"><img src="' + p.car + '" alt=""></div>';
+    }
+    // Schild hängt am Gebäude (Hügel-Ebene) und wandert mit ihr, damit der Name nicht gegen das Schild rutscht
+    if (m.sign && x.o.sign) h += p.kind === "layers" ? '<div class="w-l w-l2">' + wSignHtml(m.sign, x.o.sign) + "</div>" : wSignHtml(m.sign, x.o.sign);
+    return '<div class="w-ph' + (wait ? " wait" : "") + '" aria-hidden="true"><div class="w-pw"' + (m.fx >= 0 ? ' style="--fx:' + m.fx + '"' : "") + '><div class="w-ken">' + h + "</div></div></div>";
+  }
+  // Ladenname auf das leere Schild im Foto (g = Schriftfeld in Bildpixeln; SVG skaliert mit dem Bild)
+  function wSignHtml(g, name) {
+    // Lange Namen erst kleiner setzen (bis 60 %), erst dann die Buchstaben enger stellen
+    var W = wMan.w || 1080, H = wMan.h || 1920, nm = String(name).toUpperCase().slice(0, 22), f0 = g.h * 0.58;
+    var fs = Math.round(Math.max(f0 * 0.6, Math.min(f0, g.w * 0.86 / (nm.length * 0.62)))), long = nm.length * fs * 0.62 > g.w * 0.86;
+    return '<div class="w-sign" style="left:' + wPct(g.x, W) + ";top:" + wPct(g.y, H) + ";width:" + wPct(g.w, W) + ";height:" + wPct(g.h, H) + '"><svg viewBox="0 0 ' + g.w + " " + g.h + '">' +
+      '<text x="' + (g.w / 2) + '" y="' + (g.h * 0.55) + '" text-anchor="middle" dominant-baseline="middle" font-size="' + fs + '"' + (long ? ' textLength="' + Math.round(g.w * 0.86) + '" lengthAdjust="spacingAndGlyphs"' : "") + ">" + wEsc(nm) + "</text></svg></div>";
+  }
+  // Auf schmalen Handys ist das Schild seitlich angeschnitten: Namen in den Teil setzen, der auch am Ende
+  // des Zooms noch zu sehen ist (Umkehrung von wKen: Ursprung 68 %, scale 1.08, translate −2 %)
+  function wFitSign(el, x) {
+    var sg = el.querySelector(".w-sign"), pw = el.querySelector(".w-pw"), fr = el.querySelector(".w-frame"), m = wMan && wMan.scenes[x.photo];
+    if (!sg || !pw || !fr || !m || !m.sign) return;
+    var p = pw.getBoundingClientRect(), f = fr.getBoundingClientRect();
+    if (!p.width) return;
+    var W = wMan.w || 1080, inv = function (v) { return (v - 0.68) / 1.08 + 0.70; };
+    var v0 = inv((f.left - p.left) / p.width) + 0.03, v1 = inv((f.right - p.left) / p.width) - 0.03;
+    var g = m.sign, a = Math.max(g.x / W, v0), b = Math.min((g.x + g.w) / W, v1);
+    if (b - a < 0.12 || (a <= g.x / W && b >= (g.x + g.w) / W)) return;
+    sg.outerHTML = wSignHtml({ x: Math.round(a * W), y: g.y, w: Math.round((b - a) * W), h: g.h }, x.o.sign);
+  }
+  // Foto noch nicht geladen: Zeichnung zeigen, Foto nachladen und einblenden (oder bei Fehler die nächste Stufe probieren)
+  function wSwapIn(el, x) {
+    var p = wPlan(x.photo);
+    if (!p) { var ph0 = el.querySelector(".w-ph"); if (ph0) ph0.remove(); return; }
+    wPrefetch(p).then(function (ok) {
+      if (!wr || wr.slides[wr.i] !== x) return;
+      if (!ok) { wSwapIn(el, x); return; }
+      var ph = el.querySelector(".w-ph");
+      if (ph && ph.querySelectorAll("img").length !== p.all.length) { ph.outerHTML = wPhotoHtml(x, p, true); ph = el.querySelector(".w-ph"); }
+      if (!ph) return;
+      wFitSign(el, x);
+      ph.getBoundingClientRect();
+      ph.classList.remove("wait");
+      el.classList.add("w-foto");
+      setTimeout(function () { var sc = el.querySelector(".w-frame > .sc"); if (sc && wr && wr.slides[wr.i] === x) sc.remove(); }, 600);
+    });
+  }
+
+  /* --- v70 Kino-Bewegung ---
+     Rollende Ziffern: Jede Ziffer läuft wie eine Walze ein, statt hochzuzählen. Der Endwert steht im
+     Grundzustand, ohne Animation (Bewegung reduzieren) ist er also sofort da. */
+  function wReels(root) {
+    var strip = "";
+    for (var i = 0; i < 20; i++) strip += "<i>" + (i % 10) + "</i>";
+    Array.prototype.forEach.call(root.querySelectorAll("[data-count]"), function (el) {
+      var s = fmtCnt(+el.getAttribute("data-count"), el.getAttribute("data-fmt")), dl = +el.getAttribute("data-delay") || 0, n = 0;
+      el.removeAttribute("data-count");
+      el.classList.add("rn");
+      // Vorlesen: unsichtbarer Klartext (aria-label auf einem schlichten span lesen nicht alle Screenreader vor)
+      el.innerHTML = '<span class="w-sr">' + wEsc(s) + "</span>" + s.split("").map(function (ch) {
+        if (!/[0-9]/.test(ch)) return '<span class="rc" aria-hidden="true">' + wEsc(ch) + "</span>";
+        return '<span class="rc" aria-hidden="true"><span class="rs" style="--n:' + (10 + +ch) + ";--d:" + (dl + 0.07 * n++).toFixed(2) + 's">' + strip + "</span></span>";
+      }).join("");
+    });
+  }
+  /* Kartenflug: Neuseeland liegt gekippt im Raum, die Kamera folgt der Spitze der Route, während sie sich
+     zeichnet, und dreht in Fahrtrichtung; danach zieht sie hoch auf die ganze Strecke (Norden oben).
+     Der Takt kommt aus der CSS-Animation der Route, Pause (Gedrückthalten) wirkt also mit.
+     Die Karte wird FLY_K-mal so groß gerendert und verkleinert, damit sie beim Heranfliegen scharf bleibt. */
+  var flyRaf = 0, FLY_K = 2.6;
+  function wFly(root) {
+    cancelAnimationFrame(flyRaf);
+    var box = root.querySelector(".w-frame:not(.w-out) .cp-map"), svg = box && box.querySelector(".w-map"), route = svg && svg.querySelector(".w-route");
+    if (!route || !route.getTotalLength || (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches)) return;
+    var vb = svg.viewBox.baseVal, W = vb.width, H = vb.height, K = FLY_K, len = route.getTotalLength(), landD = svg.querySelector(".w-land").getAttribute("d");
+    if (!len || !W) return;
+    box.classList.add("fly");
+    var fly = document.createElement("div"), slab = function (z, cls) { return '<svg class="w-slab ' + cls + '" style="transform:translateZ(' + z + 'px)" viewBox="0 0 ' + W + " " + H + '"><path d="' + landD + '"/></svg>'; };
+    fly.className = "w-fly"; fly.style.width = W * K + "px"; fly.style.height = H * K + "px";
+    fly.innerHTML = slab(-12, "s2") + slab(-6, "s1");
+    svg.parentNode.insertBefore(fly, svg); fly.appendChild(svg);
+    var head = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+    head.setAttribute("class", "w-head"); head.setAttribute("r", "2.4"); svg.appendChild(head);
+    var bw = box.clientWidth, bh = box.clientHeight, fx = bw / 2, fy = bh * 0.62, ang = null, endT = 0, last = 0;
+    function pt(f) { return route.getPointAtLength(Math.max(0, Math.min(1, f)) * len); }
+    function ease(k) { return k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2; }
+    function step(now) {
+      if (!root.isConnected) return;
+      var held = root.classList.contains("hold"), dt = last && !held ? Math.min(50, now - last) : 0; last = now;
+      var pr = Math.max(0, Math.min(1, 1 - (parseFloat(getComputedStyle(route).strokeDashoffset) || 0)));
+      var P = pt(pr), A = pt(pr + 0.06), B = pt(pr - 0.02), want = -90 - Math.atan2(A.y - B.y, A.x - B.x) * 180 / Math.PI;
+      if (ang === null) ang = want;
+      ang += (((want - ang) % 360 + 540) % 360 - 180) * Math.min(1, dt / 260);
+      head.setAttribute("cx", P.x.toFixed(2)); head.setAttribute("cy", P.y.toFixed(2));
+      var e = ease(Math.min(1, pr / 0.14)), s = 1.4 + 1.2 * e, a = 28 + 28 * e, rz = ang * e, cx = P.x, cy = P.y, fyy = fy, fin = false;
+      if (pr >= 1) {
+        if (endT === 0) ang = ((ang + 180) % 360 + 360) % 360 - 180;   // kürzester Weg zurück nach Norden
+        endT += dt;
+        var q = ease(Math.min(1, endT / 1600));
+        s = 2.6 - 1.6 * q; a = 56 - 36 * q; rz = ang * (1 - q); cx = P.x + (W / 2 - P.x) * q; cy = P.y + (H / 2 - P.y) * q; fyy = fy + (bh * 0.5 - fy) * q;
+        head.style.opacity = String(1 - q); fin = q >= 1;
+      }
+      fly.style.transformOrigin = (cx * K).toFixed(1) + "px " + (cy * K).toFixed(1) + "px";
+      fly.style.left = (fx - cx * K).toFixed(1) + "px"; fly.style.top = (fyy - cy * K).toFixed(1) + "px";
+      fly.style.transform = "rotateX(" + a.toFixed(2) + "deg) rotateZ(" + rz.toFixed(2) + "deg) scale(" + (s / K).toFixed(4) + ")";
+      if (!fin) flyRaf = requestAnimationFrame(step);
+    }
+    flyRaf = requestAnimationFrame(step);
   }
 
   var countRaf = 0;
@@ -982,18 +1139,36 @@
   }
   function wrappedPaint() {
     var el = document.getElementById("wrapped");
-    if (!wr) { if (el) el.remove(); cancelAnimationFrame(countRaf); return; }
+    if (!wr) { if (el) el.remove(); cancelAnimationFrame(countRaf); cancelAnimationFrame(flyRaf); return; }
     if (!el) {
       el = document.createElement("div"); el.id = "wrapped"; el.setAttribute("translate", "no"); el.setAttribute("role", "dialog");
       document.body.appendChild(el); bindWrapped(el);
     }
     var x = wr.slides[wr.i], last = wr.i === wr.slides.length - 1;
-    el.className = "wrapped";
-    el.innerHTML = '<div class="w-frame">' + x.scene +
+    var p = wPlan(x.photo), ready = !!p && wReady(p);
+    // Folienwechsel: Die alte Folie bleibt kurz obenauf und fliegt mit Zoom und Unschärfe heraus
+    // (vorwärts größer, zurück kleiner). Ohne Bewegung (reduzieren) harter Schnitt wie bisher.
+    // Die alte Folie bleibt dabei im Dokument: Herausnehmen und wieder Einhängen würde ihre
+    // Einblend-Animationen neu starten, die Texte wären beim Rausfliegen schon unsichtbar.
+    var oldF = el.querySelector(".w-frame:not(.w-out)"), dir = el._wi == null || el._wi === wr.i ? 0 : (wr.i > el._wi ? 1 : -1);
+    if (!oldF || !dir || (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches)) oldF = null;
+    el._wi = wr.i;
+    el.className = "wrapped" + (ready ? " w-foto" : "") + (wImg[WKIWI] === "ok" ? " kw-ok" : "") + (oldF ? " w-tr" : "");
+    var html = '<div class="w-frame">' + (ready ? wPhotoHtml(x, p) : x.scene + (p ? wPhotoHtml(x, p, true) : "")) +
       '<div class="w-prog">' + wr.slides.map(function (_, j) { return "<i" + (j < wr.i ? ' class="done"' : "") + ">" + (j === wr.i ? '<b style="--dur:' + DUR + 'ms"' + (last ? ' class="full"' : "") + "></b>" : "") + "</i>"; }).join("") + "</div>" +
       '<button class="w-x" data-a="wrapped-close" aria-label="' + L("Schließen", "Close") + '">✕</button>' +
       '<div class="w-slide">' + x.html + "</div></div>";
+    if (oldF) {
+      oldF.className = "w-frame w-out" + (dir < 0 ? " b" : ""); oldF.setAttribute("aria-hidden", "true");
+      Array.prototype.slice.call(el.children).forEach(function (c) { if (c !== oldF) el.removeChild(c); });
+      oldF.insertAdjacentHTML("beforebegin", html);   // neue Folie davor, die alte liegt obenauf (z-index)
+      setTimeout(function () { if (oldF.parentNode) oldF.parentNode.removeChild(oldF); }, 560);
+    } else el.innerHTML = html;
+    wReels(el);
     runCounts(el);
+    wFly(el);
+    if (p && !ready) wSwapIn(el, x);
+    else if (ready) wFitSign(el, x);
     var img = el.querySelector("#w-poster-img");
     if (img) { if (wr.poster) img.src = wr.poster; else drawPosterUrl().then(function (u) { if (wr) wr.poster = u; var i2 = document.getElementById("w-poster-img"); if (i2 && u) i2.src = u; }); }
     var bar = el.querySelector(".w-prog b");
@@ -1024,7 +1199,18 @@
     el.addEventListener("pointercancel", function () { clearTimeout(holdT); held = false; el.classList.remove("hold"); });
   }
   function wrappedOpen() {
-    prep().then(function (rings) { wr = { slides: wrappedSlides(rings), i: 0 }; wrappedPaint(); });
+    Promise.all([prep(), wManifest()]).then(function (r) {
+      var me = wr = { slides: wrappedSlides(r[0]), i: 0 };
+      wLoad(WKIWI).then(function (ok) { var e = document.getElementById("wrapped"); if (ok && e && wr === me) e.classList.add("kw-ok"); });
+      // Fotos vorladen: auf das erste höchstens 1,2 s warten, die übrigen der Reihe nach im Hintergrund
+      var plans = me.slides.map(function (s) { return wPlan(s.photo); });
+      var first = plans[0] ? wPrefetch(plans[0]) : Promise.resolve(true);
+      var shown = false, go = function () { if (!shown && wr === me) { shown = true; wrappedPaint(); } };
+      Promise.race([first, new Promise(function (res) { setTimeout(res, 1200); })]).then(go);
+      first.then(function () {
+        plans.slice(1).reduce(function (chain, p2) { return p2 ? chain.then(function () { return wPrefetch(p2); }) : chain; }, Promise.resolve());
+      });
+    });
   }
   document.addEventListener("click", function (evt) {
     var el = evt.target.closest && evt.target.closest("[data-a]");

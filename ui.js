@@ -8,7 +8,7 @@
   "use strict";
   var R = window.Reisekasse;
   var appEl = document.getElementById("app");
-  var APP_VERSION = "69";
+  var APP_VERSION = "70";
 
   var ui = {
     view: "home",        // "home" | "trip"
@@ -2776,6 +2776,12 @@
   /* ----- Was ist neu? (einmal nach jedem Update) ----- */
   // Neueste Version oben. Texte direkt zweisprachig, "todo" = was der Nutzer selbst tun sollte.
   var NEWS = [
+    { v: "70", date: "2026-12-07", items: [
+      { ic: "📸", de: ["Wrapped im Fotolook", "Dein Reise-Rückblick zeigt jetzt fotorealistische, KI-generierte Neuseeland-Szenen statt Zeichnungen: Morgennebel über den Hügeln, Lake Pukaki mit Aoraki, Gewitter an der Westküste, Pappeln im Herbst, Lagerfeuer unter der Milchstraße — mit sanftem Zoom und Tiefenwirkung, und in der ersten Folie fährt dein Estima ins Bild. Die Bilder laden beim ersten Öffnen (knapp 2 MB, im Datensparmodus deutlich weniger) und sind danach offline da."],
+                 en: ["Wrapped goes photo-real", "Your trip recap now shows photo-real, AI-generated New Zealand scenes instead of drawings: morning mist over the hills, Lake Pukaki with Aoraki, a West Coast thunderstorm, autumn poplars, a campfire under the Milky Way — with a gentle zoom and depth, and your Estima drives into the first slide. The pictures load the first time you open it (just under 2 MB, much less in data saver mode) and work offline after that."] },
+      { ic: "🎬", de: ["Wrapped mit Kino-Bewegung", "Große Schrift direkt im Bild statt Comic-Kästen: Die Zahlen rollen wie Walzen ein, die Folien wechseln mit Zoom und Unschärfe, Säulen stehen als 3D-Blöcke, und die Karte fliegt in 3D deiner Route nach. Der Kiwi ist jetzt eine 3D-Figur. Ist im System „Bewegung reduzieren“ an, bleibt alles ruhig."],
+                 en: ["Wrapped in cinema mode", "Big type right on the picture instead of comic boxes: numbers roll in like reels, slides change with zoom and blur, bars stand as 3D blocks, and the map flies along your route in 3D. The kiwi is now a 3D figure. With “reduce motion” switched on in your system, everything stays still."] }
+    ] },
     { v: "69", date: "2026-12-07", items: [
       { ic: "🖼️", de: ["Reise-Poster zum Teilen", "Deine Reise als Bild im Story-Format (1080 × 1920): Neuseeland-Karte mit deiner Route, Ausgaben, Ø pro Tag, Top-Kategorien, gefahrene km, Verdient gegen Ausgegeben, teuerster Tag, günstigste Woche, Lieblingsladen. Dunkel oder hell — direkt per WhatsApp oder Instagram teilen."],
                  en: ["Trip poster to share", "Your trip as a story-format picture (1080 × 1920): NZ map with your route, spending, Ø a day, top categories, km driven, earned vs. spent, priciest day, cheapest week, favourite shop. Dark or light — share straight to WhatsApp or Instagram."] },

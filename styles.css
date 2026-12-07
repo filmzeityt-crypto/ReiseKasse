@@ -1062,19 +1062,19 @@ line.sc-rd { stroke: #cfe3ff; }
 /* Säulen */
 .cp-week, .cp-months, .cp-vs { position: relative; display: flex; align-items: flex-end; gap: 6px; height: 150px; margin: 4px 0 6px; padding-bottom: 22px; }
 .cp-col { flex: 1; height: 100%; position: relative; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
-.cp-col i { display: block; flex-shrink: 0; width: 100%; border: 2.5px solid #1b1b1b; border-bottom-width: 0; border-radius: 8px 8px 0 0; background: #2f8cff; transform: scaleY(0); transform-origin: bottom; animation: wGrowY 0.8s var(--d) cubic-bezier(0.2, 0.9, 0.3, 1.25) forwards; }
+.cp-col > i { display: block; flex-shrink: 0; width: 100%; border: 2.5px solid #1b1b1b; border-bottom-width: 0; border-radius: 8px 8px 0 0; background: #2f8cff; transform: scaleY(0); transform-origin: bottom; animation: wGrowY 0.8s var(--d) cubic-bezier(0.2, 0.9, 0.3, 1.25) forwards; }
 @keyframes wGrowY { to { transform: none; } }
-.cp-col span { position: absolute; bottom: -2px; font-size: 12px; font-weight: 800; }
+.cp-col > span { position: absolute; bottom: -2px; font-size: 12px; font-weight: 800; }
 .cp-week::after, .cp-months::after, .cp-vs::after { content: ""; position: absolute; left: -4px; right: -4px; bottom: 20px; border-top: 3px solid #1b1b1b; }
-.cp-week .cp-col i { background: #7bd389; }
+.cp-week .cp-col > i { background: #7bd389; }
 .cp-avg { position: absolute; left: 0; right: 0; border-top: 2.5px dashed #d62839; z-index: 1; }
 .cp-avg span { position: absolute; right: 0; top: -22px; font-size: 11px; font-weight: 800; background: #fff; border: 2px solid #1b1b1b; padding: 0 6px; border-radius: 6px; }
-.cp-months .cp-col i { background: #f4a259; }
-.cp-months .cp-col.top i { background: #ffd400; }
-.cp-col em { font-style: normal; font-size: 22px; opacity: 0; animation: wPopIn 0.6s var(--d) cubic-bezier(0.3, 1.6, 0.5, 1) forwards; transform: scale(0.2); }
+.cp-months .cp-col > i { background: #f4a259; }
+.cp-months .cp-col.top > i { background: #ffd400; }
+.cp-col > em { font-style: normal; font-size: 22px; opacity: 0; animation: wPopIn 0.6s var(--d) cubic-bezier(0.3, 1.6, 0.5, 1) forwards; transform: scale(0.2); }
 .cp-vs { height: 170px; gap: 30px; padding: 0 26px 22px; }
-.cp-vs .cp-col i { position: relative; }
-.cp-vs .good i { background: #7bd389; } .cp-vs .bad i { background: #ff8a65; }
+.cp-vs .cp-col > i { position: relative; }
+.cp-vs .good > i { background: #7bd389; } .cp-vs .bad > i { background: #ff8a65; }
 .cp-vs b { position: absolute; left: -16px; right: -16px; top: -24px; text-align: center; font-family: "Bricolage Grotesque", system-ui, sans-serif; font-size: 17px; }
 /* Poster im Abspann */
 .cp-poster { display: flex; justify-content: center; perspective: 800px; margin: 4px 0 4px; }
@@ -1095,3 +1095,143 @@ line.sc-rd { stroke: #cfe3ff; }
 .w-in { opacity: 0; transform: translateY(14px); animation: wUp 0.5s var(--d, 0s) cubic-bezier(0.2, 0.8, 0.2, 1) forwards; }
 @keyframes wUp { to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .sc-cl, .sc-dash, .sc-vb, .sc-wh, .sc-rd, .sc-bolt, .sc-flash, .kw-b, .cp-burst svg, .cp-poster img { animation: none !important; } }
+/* v70: Ohne Animation (Bewegung reduzieren) den Endzustand zeigen, sonst bleiben Kästen, Kiwi und Diagramme unsichtbar */
+@media (prefers-reduced-motion: reduce) {
+  .wrapped .w-slam, .wrapped .w-pop, .wrapped .w-in, .wrapped .cp-heat i, .wrapped .cp-col > em, .wrapped .w-dot { opacity: 1; }
+  .wrapped .w-pop, .wrapped .w-in, .wrapped .cp-bar u, .wrapped .cp-col > i, .wrapped .cp-col > em, .wrapped .w-dot { transform: none; }
+  .wrapped .w-route, .wrapped .w-dmask { stroke-dashoffset: 0; }
+  .wrapped .cp-cap::after { width: 46px; }
+}
+
+/* v70 Foto-Szenen: Foto (oder Ebenen) deckt den Rahmen wie background-size: cover, unten bündig.
+   Breite 108 % bzw. passend zur Höhe = rundherum Reserve für Zoom und Parallaxe.
+   --fx = waagrechter Schwerpunkt (0 links … 1 rechts): Das Auto steht rechts, damit es auf schmalen
+   Handys (20:9, 21:9) ganz zu sehen ist. Ab 0.85 bleibt vor der Autofront Luft, über 0.93 reicht die
+   Reserve rechts nicht mehr für die Boden-Parallaxe (−4 %). Der Zoom läuft auf das Auto zu. */
+.w-ph { position: absolute; inset: 0; overflow: hidden; container-type: size; background: #10131c; transition: opacity 0.45s ease; }
+.w-ph.wait { opacity: 0; }
+.w-pw { --fx: 0.88; position: absolute; left: -5%; left: calc((100cqw - max(108cqw, 60.75cqh)) * var(--fx)); bottom: -4%; width: 108%; width: max(108cqw, 60.75cqh); aspect-ratio: 9 / 16; }
+.w-ken { position: absolute; inset: 0; transform-origin: 68% 80%; animation: wKen 8s ease-out forwards; }
+@keyframes wKen { to { transform: scale(1.08) translate(-2%, -1%); } }
+.w-l { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+/* Parallaxe: Himmel zieht leicht nach rechts, je näher die Ebene, desto mehr nach links */
+.w-l0 { animation: wL0 8s linear forwards; }
+@keyframes wL0 { to { transform: translateX(1%); } }
+.w-l1 { animation: wL1 8s linear forwards; }
+@keyframes wL1 { to { transform: translateX(-0.8%); } }
+.w-l2 { transform-origin: 50% 100%; animation: wL2 8s linear forwards; }
+@keyframes wL2 { to { transform: translateX(-2%) scale(1.02); } }
+.w-l3 { transform-origin: 50% 100%; animation: wL3 8s linear forwards; }
+@keyframes wL3 { to { transform: translateX(-4%) scale(1.04); } }
+/* Auto als eigene Ebene: wippt leicht, in Folie 1 fährt es von links ins Bild */
+.w-car { position: absolute; }
+.w-car img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; animation: wBob 0.45s ease-in-out infinite alternate; }
+.w-car::before { content: ""; position: absolute; left: 3%; right: 3%; bottom: -4%; height: 18%; background: radial-gradient(closest-side, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0)); }
+@keyframes wBob { to { transform: translateY(-1.5px); } }
+.w-car.in { animation: wDrive 2.4s cubic-bezier(0.2, 0.8, 0.3, 1) both; }
+@keyframes wDrive { from { transform: translateX(-170%); } }
+/* Ladenname auf dem leeren Schild (Folie 6) */
+.w-sign { position: absolute; }
+.w-sign svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.w-sign text { font-family: "Bricolage Grotesque", system-ui, sans-serif; font-weight: 800; fill: #1b1b1b; opacity: 0.88; }
+/* v70 Kino-Stil: keine Comic-Kästen mehr, große Schrift direkt im Bild über einem dunklen Verlauf,
+   gelbe Akzente, schlanke Diagramme. Überschreibt die Comic-Regeln von v69 (gilt auch über der Zeichnung). */
+.wrapped { color: #fff; }
+.wrapped .w-cnt { font-variant-numeric: tabular-nums; }
+.wrapped .w-slide::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 66%; background: linear-gradient(180deg, rgba(6, 8, 14, 0.78), rgba(6, 8, 14, 0.46) 50%, rgba(6, 8, 14, 0)); z-index: -1; pointer-events: none; }
+/* Ohne Foto (offline, Bilder fehlen) liegt die Schrift über der hellen Zeichnung: Verlauf kräftiger und tiefer */
+.wrapped:not(.w-foto) .w-slide::before { height: 80%; background: linear-gradient(180deg, rgba(6, 8, 14, 0.86), rgba(6, 8, 14, 0.66) 60%, rgba(6, 8, 14, 0)); }
+.wrapped .cp { background: none; border: 0; box-shadow: none; padding: 6px 4px 0; transform: none; }
+.wrapped .w-slam { animation: wRise 1.1s cubic-bezier(0.16, 1, 0.3, 1) 0.1s forwards; }
+@keyframes wRise { from { opacity: 0; transform: translateY(46px); filter: blur(10px); } to { opacity: 1; transform: none; filter: blur(0); } }
+.wrapped .cp-cap { position: static; display: block; background: none; border: 0; box-shadow: none; transform: none; padding: 0; margin: 0 0 12px; color: #ffd400; font-size: 12px; letter-spacing: 3.2px; }
+.wrapped .cp-cap::after { content: ""; display: block; width: 0; height: 2px; margin-top: 8px; background: #ffd400; animation: wLine 0.9s 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+@keyframes wLine { to { width: 46px; } }
+.wrapped .cp-title { font-size: clamp(42px, 13.5vw, 62px); letter-spacing: -1.2px; line-height: 0.98; text-shadow: 0 2px 30px rgba(0, 0, 0, 0.35); }
+.wrapped .cp-big { font-size: clamp(56px, 17.5vw, 84px); letter-spacing: -2.5px; line-height: 1; text-shadow: 0 2px 30px rgba(0, 0, 0, 0.35); }
+.wrapped .cp-big.pos { color: #8dffb9; }
+.wrapped .cp-big.neg { color: #ff8a93; }
+.wrapped .cp-sub, .wrapped .cp-row > div > span { color: rgba(255, 255, 255, 0.78); }
+.wrapped .hl { background: none; color: #ffd400; }
+.wrapped .cp-burst { height: 120px; place-items: center start; }
+.wrapped .cp-burst svg { display: none; }
+.wrapped .cp-burst b { -webkit-text-stroke: 0; font-size: clamp(62px, 19vw, 94px); letter-spacing: -3px; text-shadow: 0 4px 34px rgba(0, 0, 0, 0.4); }
+.wrapped .cp-bar { font-weight: 600; }
+.wrapped .cp-bar i { height: 4px; border: 0; border-radius: 2px; background: rgba(255, 255, 255, 0.2); }
+.wrapped .w-donut > circle { stroke: rgba(255, 255, 255, 0.3); stroke-width: 1; }
+.wrapped .w-donut > circle:nth-of-type(2) { fill: none; }
+.wrapped .cp-col > i { border: 0; border-radius: 3px 3px 0 0; background: rgba(255, 255, 255, 0.85); }
+.wrapped .cp-months .cp-col > i { background: rgba(255, 255, 255, 0.55); }
+.wrapped .cp-months .cp-col.top > i { background: #ffd400; }
+.wrapped .cp-vs .good > i { background: #8dffb9; }
+.wrapped .cp-vs .bad > i { background: #ff8a93; }
+.wrapped .cp-col > span { bottom: -21px; color: rgba(255, 255, 255, 0.72); }
+.wrapped .cp-week::after, .wrapped .cp-months::after, .wrapped .cp-vs::after { border-top: 1px solid rgba(255, 255, 255, 0.5); }
+.wrapped .cp-avg { border-top: 1.5px dashed #ffd400; }
+.wrapped .cp-avg span { background: none; border: 0; color: #ffd400; }
+.wrapped .cp-heat i { background: rgba(255, 255, 255, 0.14); }
+.wrapped .cp-heat i.l1 { background: #6b5a2a; } .wrapped .cp-heat i.l2 { background: #a8781c; } .wrapped .cp-heat i.l3 { background: #e08a16; } .wrapped .cp-heat i.l4 { background: #ff6a2b; } .wrapped .cp-heat i.l5 { background: #ff3b4f; }
+.wrapped .cp-heat i.top { background: #ffd400; box-shadow: 0 0 12px rgba(255, 212, 0, 0.7); }
+.wrapped .w-land { fill: rgba(255, 255, 255, 0.1); stroke: #fff; stroke-width: 1; }
+.wrapped .w-route, .wrapped .w-ping { stroke: #ffd400; }
+.wrapped .w-dot { fill: #fff; }
+.wrapped .kw-t { color: #1b1b1b; background: #fff; border: 0; border-radius: 22px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35); font-weight: 700; }
+.wrapped .kw-t::before { display: none; }
+.wrapped .kw-t::after { left: -8px; bottom: 14px; }
+.wrapped .w-x { background: none; border: 0; box-shadow: none; color: #fff; font-weight: 500; font-size: 22px; }
+.wrapped .w-prog i { height: 2px; background: rgba(255, 255, 255, 0.3); }
+.wrapped .w-btn { border: 0; border-radius: 30px; box-shadow: none; }
+.wrapped .w-btn2 { border: 1px solid rgba(255, 255, 255, 0.6); border-radius: 30px; background: none; color: #fff; box-shadow: none; }
+.wrapped .cp-poster img { border: 0; box-shadow: 0 22px 44px rgba(0, 0, 0, 0.55); }
+/* Rollende Ziffern (wReels): Walze 2 × 0–9, Endstellung --n; Grundzustand = Endwert */
+/* Schatten auf die ganze Zahl (filter), nicht je Ziffer: overflow:hidden der Walzen würde text-shadow zu Kästen abschneiden */
+.wrapped .rn { display: inline-flex; vertical-align: baseline; filter: drop-shadow(0 2px 14px rgba(0, 0, 0, 0.35)); }
+.wrapped .rc { display: block; height: 1.08em; line-height: 1.08em; overflow: hidden; white-space: pre; text-shadow: none; }
+.wrapped .rs { display: block; transform: translateY(calc(var(--n) * -1.08em)); animation: wReel 1.6s var(--d, 0s) cubic-bezier(0.12, 0.8, 0.2, 1) both; }
+.wrapped .rs i { display: block; height: 1.08em; font-style: normal; }
+@keyframes wReel { from { transform: translateY(0); } }
+.wrapped .w-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* Kartenflug (wFly): Bühne über die ganze Breite, oben und unten weich ausgeblendet */
+.wrapped .cp-map.fly { display: block; position: relative; height: 236px; margin: 4px -22px 0; perspective: 520px; perspective-origin: 50% 62%; overflow: hidden; -webkit-mask-image: linear-gradient(180deg, transparent, #000 14%, #000 86%, transparent); mask-image: linear-gradient(180deg, transparent, #000 14%, #000 86%, transparent); }
+.wrapped .w-fly { position: absolute; transform-style: preserve-3d; will-change: transform; }
+.wrapped .w-fly > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.wrapped .w-slab path { stroke: none; fill: rgba(4, 8, 18, 0.55); }
+.wrapped .w-slab.s1 path { fill: rgba(40, 52, 80, 0.5); }
+.wrapped .fly .w-land { fill: rgba(255, 255, 255, 0.16); stroke-width: 0.6; }
+.wrapped .fly .w-route { stroke-width: 1.5; filter: drop-shadow(0 0 1.5px rgba(255, 212, 0, 0.9)); }
+.wrapped .fly .w-dot { r: 1.8px; }
+.wrapped .fly .w-ping { stroke-width: 1.2; }
+.wrapped .fly text { display: none; }
+.wrapped .w-head { fill: #fff; filter: drop-shadow(0 0 1.5px #ffd400) drop-shadow(0 0 4px #ffd400); }
+/* Folienwechsel (wrappedPaint): alte Folie obenauf, fliegt heraus; neues Foto mit leichtem Kameraschub */
+.wrapped .w-out { position: absolute; inset: 0; margin: 0 auto; z-index: 5; pointer-events: none; animation: wOutF 0.5s cubic-bezier(0.5, 0, 0.75, 0) forwards; }
+.wrapped .w-out.b { animation-name: wOutB; }
+@keyframes wOutF { to { opacity: 0; transform: scale(1.14); filter: blur(10px); } }
+@keyframes wOutB { to { opacity: 0; transform: scale(0.9); filter: blur(10px); } }
+.wrapped.w-tr .w-frame:not(.w-out) > .w-ph, .wrapped.w-tr .w-frame:not(.w-out) > .sc { animation: wInF 0.9s cubic-bezier(0.16, 1, 0.3, 1) both; }
+@keyframes wInF { from { transform: scale(1.08); filter: brightness(1.2); } }
+/* Säulen als 3D-Blöcke: hellere Oberseite, dunklere Seite (Farbe jeweils von der Säule geerbt) */
+.wrapped .cp-col > i { border-radius: 0; overflow: visible; }
+.wrapped .cp-col > i::before { content: ""; position: absolute; left: 0; right: 0; top: -6px; height: 6px; background: inherit; filter: brightness(1.3); transform-origin: 0 100%; transform: skewX(-45deg); }
+.wrapped .cp-col > i::after { content: ""; position: absolute; top: 0; bottom: 0; right: -6px; width: 6px; background: inherit; filter: brightness(0.6); transform-origin: 0 0; transform: skewY(-45deg); }
+.wrapped .cp-week .cp-col > i, .wrapped .cp-months .cp-col > i { position: relative; }
+.wrapped .cp-vs b { top: -32px; font-style: normal; }   /* steht im <i> der Säule, sonst wäre „NZ$“ kursiv */
+/* Heatmap-Kacheln klappen einzeln auf, Donut kippt wie ein Teller herein */
+.wrapped .cp-heat i { animation: wFlip 0.55s var(--d) cubic-bezier(0.2, 0.8, 0.2, 1.2) forwards; }
+.wrapped .cp-heat i.top { animation: wFlip 0.55s var(--d) cubic-bezier(0.2, 0.8, 0.2, 1.2) forwards, wBeat 0.9s 2s ease-in-out infinite; }
+@keyframes wFlip { from { opacity: 0; transform: perspective(160px) rotateX(-95deg); } to { opacity: 1; transform: none; } }
+.wrapped .w-donut { animation: wPlate 1.5s 0.3s cubic-bezier(0.16, 1, 0.3, 1) both; }
+@keyframes wPlate { from { opacity: 0; transform: perspective(520px) rotateX(72deg) rotateZ(-120deg) scale(0.7); } }
+/* Kiwi: 3D-Figur als Bild; bis es geladen ist (oder offline ohne Bild) bleibt der gezeichnete */
+.wrapped .kw-b { display: block; }
+.wrapped .kw-b > * { display: block; width: 100%; height: auto; }
+.wrapped .kw-3d, .wrapped.kw-ok .kw-svg { display: none; }
+.wrapped.kw-ok .kw-3d { display: block; filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.35)); }
+.wrapped.kw-ok .kw-b { width: 96px; }
+/* Im Foto beginnt das Autodach bei ~73 % der Höhe (auf jedem Seitenverhältnis gleich, das Foto
+   skaliert über die Höhe). Auf hohen Bildschirmen den Kiwi so weit anheben, dass die Sprechblase
+   darüber endet; auf kleinen bleibt er unten, sonst stößt die Blase an den Kasten. */
+@media (min-height: 760px) {
+  .wrapped .kw { transition: bottom 0.45s ease; }
+  .w-foto .kw { bottom: calc(27% - 52px); }
+}

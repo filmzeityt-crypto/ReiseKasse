@@ -1,6 +1,6 @@
 // TripCash — Offline-Cache. Bei Änderungen an den App-Dateien CACHE_NAME
 // hochzählen, damit Geräte die neue Version laden statt einer alten Kopie.
-var CACHE_NAME = "tripcash-cache-v69";
+var CACHE_NAME = "tripcash-cache-v70";
 var CORE_ASSETS = [
   "./",
   "./index.html",
@@ -31,6 +31,9 @@ var TILE_CACHE = "tripcash-tiles-v1";
 var TILE_MAX = 3000;
 // Scanner-Dateien (~9 MB) liegen in einem eigenen Cache, der Updates überlebt
 var OCR_CACHE = "tripcash-ocr-v2";
+// Fotos für TripCash Wrapped (vendor/wrapped/) — nicht bei der Installation, sondern beim ersten Öffnen
+// des Rückblicks geladen. Eigener Cache, der App-Updates überlebt. Neue Bilder → Nummer hochzählen.
+var WRAP_CACHE = "tripcash-wrapped-v1";
 var FONT_HOSTS = ["fonts.googleapis.com", "fonts.gstatic.com"];
 
 self.addEventListener("install", function (event) {
@@ -47,7 +50,7 @@ self.addEventListener("activate", function (event) {
   event.waitUntil(
     caches.keys().then(function (keys) {
       return Promise.all(
-        keys.filter(function (k) { return k !== CACHE_NAME && k !== OCR_CACHE && k !== TILE_CACHE; }).map(function (k) { return caches.delete(k); })
+        keys.filter(function (k) { return k !== CACHE_NAME && k !== OCR_CACHE && k !== TILE_CACHE && k !== WRAP_CACHE; }).map(function (k) { return caches.delete(k); })
       );
     })
   );
@@ -98,6 +101,21 @@ self.addEventListener("fetch", function (event) {
         return hit || fetch(req).then(function (res) {
           if (res && res.ok) { var c = res.clone(); caches.open(OCR_CACHE).then(function (cache) { cache.put(req, c); }); }
           return res;
+        });
+      })
+    );
+    return;
+  }
+
+  // Wrapped-Fotos: einmal laden, dann immer aus dem eigenen Cache
+  if (sameOrigin && url.pathname.indexOf("/vendor/wrapped/") !== -1) {
+    event.respondWith(
+      caches.open(WRAP_CACHE).then(function (cache) {
+        return cache.match(req, { ignoreSearch: true }).then(function (hit) {
+          return hit || fetch(req).then(function (res) {
+            if (res && res.ok) cache.put(req, res.clone());
+            return res;
+          });
         });
       })
     );
