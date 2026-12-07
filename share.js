@@ -1256,17 +1256,19 @@
     return wrPhotosP;
   }
   function wrappedOpenFoto() {
-    Promise.all([prep(), wManifest()]).then(function (r) {
+    // Höchstens 1,2 s ab dem Antippen auf Fotos warten — das gilt für wrapped.json UND das erste Bild.
+    // Ist das Netz langsamer, startet das Wrapped mit den Zeichnungen; spätere Folien bekommen ihr Foto, sobald es da ist.
+    var t0 = Date.now(), wait = function (ms) { return new Promise(function (res) { setTimeout(res, Math.max(0, ms)); }); };
+    Promise.all([prep(), Promise.race([wManifest(), wait(1200)])]).then(function (r) {
       var me = wr = { slides: wrappedSlides(r[0]), i: 0 };
       wLoad(WKIWI).then(function (ok) { var e = document.getElementById("wrapped"); if (ok && e && wr === me) e.classList.add("kw-ok"); });
-      // Fotos vorladen: auf das erste höchstens 1,2 s warten, die übrigen der Reihe nach im Hintergrund
       var plans = me.slides.map(function (s) { return wPlan(s.photo); });
       var first = plans[0] ? wPrefetch(plans[0]) : Promise.resolve(true);
       var shown = false, go = function () { if (!shown && wr === me) { shown = true; wrappedPaint(); if (K().syncBack) K().syncBack(); } };
-      Promise.race([first, new Promise(function (res) { setTimeout(res, 1200); })]).then(go);
-      first.then(function () {
-        plans.slice(1).reduce(function (chain, p2) { return p2 ? chain.then(function () { return wPrefetch(p2); }) : chain; }, Promise.resolve());
-      });
+      Promise.race([first, wait(1200 - (Date.now() - t0))]).then(go);
+      var rest = function (list) { list.reduce(function (chain, p2) { return p2 ? chain.then(function () { return wr === me ? wPrefetch(p2) : null; }) : chain; }, Promise.resolve()); };
+      if (wMan) first.then(function () { rest(plans.slice(1)); });
+      else wManifest().then(function () { if (wr === me && wMan) rest(me.slides.slice(me.i + 1).map(function (s) { return wPlan(s.photo); })); });
     });
   }
   // Wrapped wird erst freigeschaltet, wenn eine Polarsteps-Route importiert ist
