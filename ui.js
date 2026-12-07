@@ -8,7 +8,7 @@
   "use strict";
   var R = window.Reisekasse;
   var appEl = document.getElementById("app");
-  var APP_VERSION = "71";
+  var APP_VERSION = "72";
 
   var ui = {
     view: "home",        // "home" | "trip"
@@ -437,6 +437,11 @@
     if (err) body += nzErrHtml("camp", c ? "Die gespeicherte Liste bleibt." : "", c ? "The saved list stays." : "");
     return '<div class="sec">' + head + body + "</div>";
   }
+  function shareCard() {
+    var en = isEn();
+    return '<button class="notice pay-card share-card" data-a="share-trip" translate="no"><span class="inst-ic">🖼️</span><div class="grow"><b>' + (en ? "Trip poster & PDF" : "Reise-Poster & PDF") + '</b><span class="hint">' +
+      (en ? "Your trip as a picture with map and highlights — or as a PDF report. To share with family & friends." : "Deine Reise als Bild mit Karte und Highlights — oder als PDF-Bericht. Zum Teilen mit Familie & Freunden.") + "</span></div>" + icon("chev", 18) + "</button>";
+  }
   function renderNZ(s) {
     var en = isEn(), hid = nzHidden(), edit = !!ui.nzEdit;
     var groups = [["camp", en ? "Camping & hikes" : "Camping & Wandern"], ["road", en ? "On the road" : "Unterwegs"], ["money", en ? "Money & groceries" : "Geld & Einkaufen"], ["work", en ? "Work & phone" : "Arbeit & Handy"]];
@@ -459,12 +464,12 @@
       var key = e.place || (e.geo || []).join(",");
       if (seen[key]) return; seen[key] = true; recent.push(e);
     });
-    html += (payCard(s) || '<button class="notice pay-card" data-a="pay-open"><span class="inst-ic">💼</span><div class="grow"><b>' + (en ? "Work & pay" : "Arbeit & Lohn") + '</b><span class="hint">' + (en ? "Log your pay — see earnings per job and your tax refund estimate." : "Lohn eintragen — Verdienst pro Job und Steuer-Rückerstattung im Blick.") + "</span></div></button>") + nzWeatherHtml() + nzCampsHtml();
+    html += (payCard(s) || '<button class="notice pay-card" data-a="pay-open"><span class="inst-ic">💼</span><div class="grow"><b>' + (en ? "Work & pay" : "Arbeit & Lohn") + '</b><span class="hint">' + (en ? "Log your pay — see earnings per job and your tax refund estimate." : "Lohn eintragen — Verdienst pro Job und Steuer-Rückerstattung im Blick.") + "</span></div></button>") + shareCard() + nzWeatherHtml() + nzCampsHtml();
     if (recent.length) html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">' + (en ? "Your recent places" : "Deine letzten Orte") + '</h2></div><div class="group">' + recent.map(function (e) {
       return '<a class="item" href="' + esc(gmapsUrl(e)) + '" target="_blank" rel="noopener"><span class="ic">' + icon("pin", 18) + '</span><span class="grow" translate="no">' + esc(e.place || e.note || "") + "<small>" + esc(dDE(e.date, true)) + (e.note && e.place ? " · " + esc(e.note) : "") + '</small></span><span class="nz-go">Google Maps ↗</span></a>';
     }).join("") + "</div></div>";
     html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">' + (en ? "Coming next" : "Kommt als Nächstes") + '</h2></div><div class="group">' +
-      [["✨", en ? "Trip poster, PDF & Wrapped" : "Reise-Poster, PDF & Wrapped", "v71"]].map(function (x) {
+      [["💡", en ? "Wish #3 from your survey" : "Wunsch #3 aus deiner Umfrage", "v73"]].map(function (x) {
         return '<div class="item"><span class="ic">' + x[0] + '</span><span class="grow">' + esc(x[1]) + '</span><span class="nz-soon">' + x[2] + "</span></div>";
       }).join("") + "</div></div>";
     // Schnellstart (optional, eingeklappt) — die Apps hat er meist schon auf dem Startbildschirm
@@ -671,7 +676,7 @@
     var topSub = Object.keys(subs).sort(function (a, b) { return subs[b] - subs[a]; })[0];
     var topCat = Object.keys(cats).sort(function (a, b) { return cats[b] - cats[a]; })[0];
     var change = prev > 0 ? Math.round((cur - prev) / prev * 100) : null;
-    return '<div class="sec"><div class="sec-head"><h2 class="sec-title">Letzte 7 Tage</h2><button class="sec-link" data-a="share-image">Als Bild teilen</button></div><div class="card recap">' +
+    return '<div class="sec"><div class="sec-head"><h2 class="sec-title">Letzte 7 Tage</h2><button class="sec-link" data-a="share-trip">Als Bild teilen</button></div><div class="card recap">' +
       '<div class="recap-main"><b class="num">' + money(cur) + "</b>" +
       (change != null ? '<span class="amp ' + (change > 10 ? "stop" : change < -10 ? "go" : "warn") + '">' + (change > 0 ? "+" : "") + change + " % zur Woche davor</span>" : "") + "</div>" +
       '<p class="hint" style="margin:6px 0 0">Ø ' + money(cur / 7) + " pro Tag · am meisten für <b>" + esc(topSub || R.catFor(topCat).label) + "</b> (" + money(topSub ? subs[topSub] : cats[topCat]) + ")</p></div></div>";
@@ -912,7 +917,7 @@
     html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">Excel &amp; Bericht</h2></div><div class="group">' +
       '<button class="item" data-a="export-xlsx"><span class="ic sig">' + icon("download", 18) + '</span><span class="grow">Als Excel-Datei exportieren<small>Tagestabelle wie gewohnt + alle Ausgaben, Kategorien</small></span>' + icon("chev", 18) + "</button>" +
       itemLabel("upload", "Aus Excel importieren", ".xlsx, .xls oder .csv in diese Reise", excelInput("current")) +
-      item("report", "print", "Bericht ansehen / als PDF", "Zum Ausdrucken oder Teilen") +
+      item("share-trip", "print", isEn() ? "PDF trip report" : "PDF-Reisebericht", isEn() ? "Overview, categories, months, pay, km, every expense" : "Übersicht, Kategorien, Monate, Lohn, km, alle Ausgaben") +
       item("polar-open", "pin", isEn() ? "Import Polarsteps" : "Polarsteps importieren", R.getTrack() ? esc(R.getTrack().name) + " · " + R.getTrack().steps.length + (isEn() ? " places" : " Orte") : (isEn() ? "Route, places & GPS km from your Polarsteps app" : "Route, Orte & GPS-km aus deiner Polarsteps-App")) +
       item("map-open", "pin", "Karte", "Ausgaben auf der Karte — auch zum Vorladen für offline") +
       item("places-unknown", "pin", isEn() ? "Places" : "Orte", isEn() ? "Set places without a position, e.g. your workplace" : "Orte ohne Position festlegen, z. B. deinen Arbeitsplatz") +
@@ -936,7 +941,8 @@
       item("pay-open", "wallet", isEn() ? "Work & pay" : "Arbeit & Lohn", R.payList().length ? R.payList().length + (isEn() ? " payments" : " Zahlungen") : (isEn() ? "Pay, timesheet, tax refund" : "Lohn, Stunden, Steuer-Rückerstattung")) +
       item("converter", "swap", "Währungsrechner", esc(R.rateStatusText())) + "</div></div>";
     html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">Teilen</h2></div><div class="group">' +
-      item("share-image", "image", "Reise in Zahlen als Bild", "Für Instagram, WhatsApp oder die Familie") + "</div></div>";
+      item("share-trip", "image", isEn() ? "Trip poster & PDF" : "Reise-Poster & PDF", isEn() ? "For WhatsApp, Instagram or the family" : "Für WhatsApp, Instagram oder die Familie") +
+      item("wrapped-open", "rate", brand() + " Wrapped", isEn() ? "Your trip recap as stories" : "Dein Reise-Rückblick als Storys") + "</div></div>";
     html += backupGroup();
     html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">App</h2></div>' + themeSeg() + '<div style="margin-top:8px">' + langSeg() + "</div>" + '<div class="group" style="margin-top:10px">' +
       item("profile", "user", "Profil", s.sync.person ? esc(s.sync.person) : "Name festlegen") +
@@ -1007,6 +1013,7 @@
       case "pin": return renderPinSheet();
       case "favorites": return renderFavorites();
       case "news": return renderNews();
+      case "sharetrip": return window.TripCashShare ? sheet(isEn() ? "Poster & PDF" : "Poster & PDF", window.TripCashShare.sheetBody()) : "";
       case "polar": return window.TripCashPolar ? sheet("Polarsteps", window.TripCashPolar.sheetBody(), { full: true }) : "";
       case "nzguide": return renderNZGuide();
       case "pay": return renderPay(s);
@@ -2845,6 +2852,16 @@
   /* ----- Was ist neu? (einmal nach jedem Update) ----- */
   // Neueste Version oben. Texte direkt zweisprachig, "todo" = was der Nutzer selbst tun sollte.
   var NEWS = [
+    { v: "72", date: "2026-12-09", items: [
+      { ic: "🧭", de: ["Deine Polarsteps-Route im Wrapped", "Hast du Polarsteps importiert, fährt der Estima im Wrapped deine echte GPS-Route ab, Poster und PDF zeigen sie auch — plus eine neue Folie mit deinem teuersten und günstigsten Ort."],
+                 en: ["Your Polarsteps route in Wrapped", "If you imported Polarsteps, the Estima drives your real GPS route in Wrapped, and the poster and PDF show it too — plus a new slide with your priciest and cheapest place."] },
+      { ic: "🖼️", de: ["Reise-Poster zum Teilen", "Deine Reise als Bild im Story-Format (1080 × 1920): Neuseeland-Karte mit deiner Route, Ausgaben, Ø pro Tag, Top-Kategorien, gefahrene km, Verdient gegen Ausgegeben, teuerster Tag, günstigste Woche, Lieblingsladen. Dunkel oder hell — direkt per WhatsApp oder Instagram teilen."],
+                 en: ["Trip poster to share", "Your trip as a story-format picture (1080 × 1920): NZ map with your route, spending, Ø a day, top categories, km driven, earned vs. spent, priciest day, cheapest week, favourite shop. Dark or light — share straight to WhatsApp or Instagram."] },
+      { ic: "📄", de: ["PDF-Reisebericht", "Mehrere A4-Seiten: Übersicht mit Karte, Kategorien, Monate, Arbeit & Lohn, Kilometer und die Liste aller Ausgaben. Wird komplett auf dem Handy erstellt, auch offline — dann teilen oder speichern. Zu finden in der Statistik, unter Mehr → Teilen und im NZ-Tab."],
+                 en: ["PDF trip report", "Several A4 pages: overview with map, categories, months, work & pay, kilometres and a list of every expense. Made entirely on your phone, offline too — then share or save. Find it in Stats, under More → Share and in the NZ tab."] },
+      { ic: "✨", de: ["TripCash Wrapped", "Dein Reise-Rückblick als Kiwi-Roadtrip-Comic: Dein Estima fährt durch gezeichnete NZ-Landschaften, ein Kiwi kommentiert frech — Gesamtausgaben, Top-Kategorie, teuerster Tag, sparsamste Woche, Lieblingsladen, teuerster Monat, km & Orte, Verdient & Bilanz — am Ende geht's direkt zum Poster. In der Statistik und unter Mehr → Teilen."],
+                 en: ["TripCash Wrapped", "Your trip recap as a Kiwi road-trip comic: your Estima drives through drawn NZ landscapes while a cheeky kiwi comments — total spent, top category, priciest day, thriftiest week, favourite shop, priciest month, km & places, earned & balance — ending with your poster. In Stats and under More → Share."] }
+    ] },
     { v: "71", date: "2026-12-08", items: [
       { ic: "📲", de: ["Verknüpfungen: so geht's", "In „Heute ⚡“ steht jetzt Schritt für Schritt, wie die Verknüpfungen aufs Handy kommen: TripCash über Chrome installieren, lange aufs Icon drücken, Verknüpfung auf den Startbildschirm ziehen. Fehlt das Menü noch: in Chrome about://webapks öffnen und bei TripCash auf „Update“ tippen."],
                  en: ["Shortcuts: how it works", "“Today ⚡” now explains step by step how to get the shortcuts: install TripCash via Chrome, long-press the icon, drag a shortcut onto your home screen. Menu still missing? Open about://webapks in Chrome and tap “Update” next to TripCash."] },
@@ -3256,7 +3273,9 @@
       ["🏦", "ASB statement", ["Export your transactions as CSV in ASB internet banking, then More → “Import from Excel”. New days get ticked, pay goes to Work & pay, things you already logged and transfers stay out — with a bank-vs-app comparison per day."]],
       ["⚡", "Today widget", ["Tap “Today ⚡” in the overview: spending and km at a glance with big buttons. Long-press the app icon for shortcuts (Today, + Expense, Fuel, Odometer) and drag one onto your home screen."]],
       ["🧭", "Polarsteps", ["More → “Import Polarsteps”: pick your Polarsteps export (ZIP, or trip.json + locations.json). Your route shows on the map, plus cost per place and GPS km. Expenses without a place can get the Polarsteps place from that day."]],
-      ["🔜", "Coming next", ["✨ Trip poster, PDF & Wrapped"]],
+      ["🖼️", "Trip poster & PDF", ["Under <b>Stats</b>, <b>More → Share</b> or the card in the NZ tab: a poster in story format (1080 × 1920) with your NZ map and route, spending, top categories, km, earned vs. spent and highlights — dark or light.", "Plus a <b>PDF trip report</b> with several A4 pages: overview, categories, months, work & pay, kilometres and every expense. Made on your phone, then share via WhatsApp or save."]],
+      ["✨", "Wrapped", ["Your trip recap as tap-through stories — in Stats or More → Share. At the end you go straight to the poster."]],
+      ["🔜", "Coming next", ["💡 Wish #3 from your survey"]],
       ["🔒", "Good to know", ["Everything stays on your phone — no account, no login.", "Only weather, campsites and place lookup need internet. Everything else works offline."]]
     ] : [
       ["🥝", "Was ist das?", ["Eine Neuseeland-Version von TripCash — keine neue App. Deine Ausgaben, Statistiken, Kilometer und Bons bleiben genau so; du bekommst nur einen eigenen <b>NZ-Tab</b> mit Sachen, die dir unterwegs helfen."]],
@@ -3272,7 +3291,9 @@
       ["🏦", "ASB-Kontoauszug", ["Im ASB-Internet-Banking die Umsätze als CSV exportieren, dann Mehr → „Aus Excel importieren“. Neue Tage werden angehakt, Lohn landet bei Arbeit & Lohn, schon Eingetragenes und Überweisungen bleiben draußen — mit Bank-gegen-App-Vergleich pro Tag."]],
       ["⚡", "Heute-Widget", ["Tipp auf „Heute ⚡“ in der Übersicht: Ausgaben und km auf einen Blick mit großen Knöpfen. Lange aufs App-Icon drücken für Verknüpfungen (Heute, + Ausgabe, Tanken, Kilometer) — eine davon auf den Startbildschirm ziehen."]],
       ["🧭", "Polarsteps", ["Mehr → „Polarsteps importieren“: deinen Polarsteps-Export wählen (ZIP oder trip.json + locations.json). Deine Route erscheint auf der Karte, dazu Kosten pro Ort und GPS-Kilometer. Ausgaben ohne Ort können den Polarsteps-Ort vom selben Tag bekommen."]],
-      ["🔜", "Kommt als Nächstes", ["✨ Reise-Poster, PDF & Wrapped"]],
+      ["🖼️", "Reise-Poster & PDF", ["Unter <b>Statistik</b>, <b>Mehr → Teilen</b> oder über das Kärtchen im NZ-Tab: ein Poster im Story-Format (1080 × 1920) mit deiner NZ-Karte samt Route, Ausgaben, Top-Kategorien, km, Verdient gegen Ausgegeben und Highlights — dunkel oder hell.", "Dazu ein <b>PDF-Reisebericht</b> mit mehreren A4-Seiten: Übersicht, Kategorien, Monate, Arbeit & Lohn, Kilometer und alle Ausgaben. Wird auf dem Handy erstellt, dann per WhatsApp teilen oder speichern."]],
+      ["✨", "Wrapped", ["Dein Reise-Rückblick als Storys zum Durchtippen — in der Statistik oder unter Mehr → Teilen. Am Ende geht's direkt zum Poster."]],
+      ["🔜", "Kommt als Nächstes", ["💡 Wunsch #3 aus deiner Umfrage"]],
       ["🔒", "Gut zu wissen", ["Alles bleibt auf deinem Handy — kein Konto, keine Anmeldung.", "Internet brauchen nur Wetter, Campingplätze und die Ortssuche. Alles andere geht offline."]]
     ];
     var body = '<div class="nz-hero"><div><b translate="no">YourTripNZ</b><span>' + (en ? "Your New Zealand mode, explained" : "Dein Neuseeland-Modus, kurz erklärt") + '</span></div><span class="nz-fern">🌿</span></div>' +
@@ -3422,53 +3443,6 @@
         '<span class="row-amt"><b>' + money(f.amount, f.cur) + '</b><button class="link-btn" data-a="fav-del" data-id="' + esc(f.id) + '">Entfernen</button></span></div>';
     }).join("") + "</div>" : '<div class="empty"><h3>Noch keine Favoriten</h3><p>Beim Eintragen unter „Details“ → „Als Favorit merken“. Danach reicht ein Tipp — z. B. für den täglichen Flat White.</p></div>';
     return sheet("Favoriten", body);
-  }
-
-  /* ----- Reise in Zahlen als Bild ----- */
-
-  function shareImage() {
-    var s = R.getState();
-    var d = R.computeDerived("all", false);
-    var W = 1080, H = 1350;
-    var c = document.createElement("canvas"); c.width = W; c.height = H;
-    var x = c.getContext("2d");
-    var fonts = document.fonts && document.fonts.load ? Promise.all([document.fonts.load('800 120px "Bricolage Grotesque"'), document.fonts.load('600 40px "Hanken Grotesk"')]).catch(function () {}) : Promise.resolve();
-    return fonts.then(function () {
-      var disp = '"Bricolage Grotesque", system-ui, sans-serif', body = '"Hanken Grotesk", system-ui, sans-serif';
-      x.fillStyle = "#0E2240"; x.fillRect(0, 0, W, H);
-      // Rollbahn-Streifen
-      x.fillStyle = "#16305A"; x.fillRect(0, 300, W, 18);
-      x.fillStyle = "rgba(255,255,255,0.35)";
-      for (var i = 40; i < W; i += 60) x.fillRect(i, 307, 32, 4);
-      x.fillStyle = "#A9B8CF"; x.font = "600 40px " + body;
-      x.fillText(tr("Meine Reise in Zahlen"), 80, 130);
-      x.fillStyle = "#FFFFFF"; x.font = "800 84px " + disp;
-      x.fillText((s.trip.name || "Meine Reise").slice(0, 22), 80, 230);
-      x.fillStyle = "#A9B8CF"; x.font = "600 38px " + body; x.fillText(tr("Ausgegeben"), 80, 420);
-      x.fillStyle = "#FFC629"; x.font = "800 150px " + disp; x.fillText(money(d.totalBase), 76, 560);
-      var stats = [[tr("Ø pro Tag"), money(d.avgPerDay)], [tr("Tage"), String(d.dayCount)], [isEn() ? "Expenses" : "Ausgaben", String(s.expenses.filter(isExpense).length)]];
-      stats.forEach(function (st, i) {
-        var sx = 80 + i * 320;
-        x.fillStyle = "#A9B8CF"; x.font = "600 34px " + body; x.fillText(st[0], sx, 660);
-        x.fillStyle = "#FFFFFF"; x.font = "700 56px " + disp; x.fillText(st[1], sx, 730);
-      });
-      var cats = d.byCat.slice().sort(function (a, b) { return b.value - a.value; }).slice(0, 5);
-      var max = cats.length ? cats[0].value : 1;
-      cats.forEach(function (ct, i) {
-        var y = 830 + i * 92;
-        x.fillStyle = "#FFFFFF"; x.font = "600 36px " + body; x.fillText(tr(ct.label), 80, y + 30);
-        x.fillStyle = R.catFor(ct.id).color;
-        var bw = Math.max(12, (W - 80 - 360 - 150) * ct.value / max);
-        x.beginPath(); if (x.roundRect) x.roundRect(360, y + 4, bw, 34, [0, 10, 10, 0]); else x.rect(360, y + 4, bw, 34); x.fill();
-        x.fillStyle = "#FFFFFF"; x.font = "700 32px " + disp; x.textAlign = "right"; x.fillText(Math.round(ct.value / d.totalBase * 100) + " %", W - 80, y + 32); x.textAlign = "left";
-      });
-      x.fillStyle = "#FFC629"; x.beginPath(); if (x.roundRect) x.roundRect(80, H - 140, 64, 64, 18); else x.rect(80, H - 140, 64, 64); x.fill();
-      x.strokeStyle = "#1C1500"; x.lineWidth = 4; x.strokeRect(94, H - 122, 36, 28); x.beginPath(); x.moveTo(94, H - 112); x.lineTo(130, H - 112); x.stroke();
-      x.fillStyle = "#FFFFFF"; x.font = "800 44px " + disp; x.fillText("TripCash", 166, H - 92);
-      return new Promise(function (res) { c.toBlob(res, "image/png"); });
-    }).then(function (blob) {
-      return saveFile(blob, (s.trip.name || "Reise").replace(/[^\w\u00C0-\u017F -]/g, "") + (isEn() ? " in numbers.png" : " in Zahlen.png"));
-    });
   }
 
   /* ----- Karte ----- */
@@ -4131,9 +4105,9 @@
         R.setSetting("geo", ng);
         if (ng && navigator.geolocation) { try { navigator.geolocation.getCurrentPosition(function () {}, function () {}, { timeout: 8000 }); } catch (e) {} }
         render(); return;
-      case "share-image":
-        shareImage().then(function () {}, function () { showToast("Bild konnte nicht erstellt werden"); render(); });
-        return;
+      case "share-trip":
+        if (!window.TripCashShare) return;
+        ui.sheet = "sharetrip"; window.TripCashShare.open(); render(); return;
       case "map-open": ui.mapView = "view"; ui.mapCat = null; ui.mapFresh = true; render(); return;
       case "map-close":
         if (ui.mapView === "pick") { ui.mapView = null; render(); return; }
@@ -4329,7 +4303,7 @@
         if (!s.rates[code]) { s.rates[code] = 1; R.updateRates(s.rates); }
         render(); return;
       case "rates-save": collectRates(); ui.sheet = null; showToast("Kurse gespeichert"); render(); return;
-      case "report": ui.reportView = true; render(); return;
+      case "report": ui.reportView = true; ui.sheet = null; render(); return;
       case "close-report": ui.reportView = false; render(); return;
       case "print-report": try { window.print(); } catch (e) {} return;
       case "export-xlsx":
@@ -4612,7 +4586,7 @@
   // Für die Statistik-Seite
   window.TripCashKit = { own: own, tr: tr, isEn: isEn, esc: esc, money: money, icon: icon, pict: pict, flagFor: flagFor, dDE: dDE, weekday: weekday, WD: WD, WD_LONG: WD_LONG,
     daysBetween: daysBetween, monthName: monthName, kmStats: kmStats, kmOn: kmOn, kmFmt: kmFmt, isExpense: isExpense, entryRow: entryRow, tripDays: tripDays,
-    toast: function (t) { showToast(t); render(); }, rerenderSheet: function (name) { if (ui.sheet === name) render(); } };
+    saveFile: saveFile, download: download, toast: function (t) { showToast(t); render(); }, rerenderSheet: function (name) { if (ui.sheet === name) render(); } };
 
   if (window.TripCashStats) window.TripCashStats.scope = function (v) { ui.scope = v; render(); };
 

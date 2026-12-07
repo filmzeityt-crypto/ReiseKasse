@@ -908,7 +908,7 @@ a.item { text-decoration: none; color: inherit; }
 .nzg-h b { font-size: 16px; }
 .nzg-sec p { margin: 4px 0; font-size: 14px; line-height: 1.45; color: var(--ink); }
 /* v67 Arbeit & Lohn */
-.pay-card { width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.pay-card { width: 100%; border: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; }
 .pay-bal { display: inline-block; margin-top: 4px; font-weight: 800; font-size: 14px; }
 .pay-bal.pos, .pay-hero .pos b, .pay-back.pos { color: var(--good, #0b8f6a); }
 .pay-bal.neg, .pay-hero .neg b, .pay-back.neg { color: var(--bad, #c0392b); }
@@ -941,6 +941,160 @@ a.item { text-decoration: none; color: inherit; }
 /* v68 Kontoauszug */
 .bank-day { font-size: 12px; font-weight: 700; color: var(--muted); padding: 8px 14px 2px; }
 .val.bank-in { color: var(--good); }
+
+/* v69 Reise-Poster & PDF */
+.share-card { align-items: center; border: 0; }
+.share-card > svg { flex: none; color: var(--muted); }
+.tp-seg { margin-bottom: 12px; }
+.tp-prev { display: flex; justify-content: center; margin-bottom: 12px; }
+.tp-img { display: block; height: min(52vh, 460px); aspect-ratio: 9 / 16; border-radius: 16px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.22); background: var(--card-2); }
+.tp-wait { display: grid; place-items: center; text-align: center; padding: 16px; color: var(--muted); font-size: 14px; animation: tpPulse 1.4s ease-in-out infinite alternate; }
+@keyframes tpPulse { from { opacity: 0.55; } to { opacity: 1; } }
+.tp-hint { margin: 8px 2px 0; }
+.tp-sec { font-weight: 700; font-size: 15px; margin: 22px 2px 0; }
+.tp-wrap .btn { margin-top: 10px; }
+.tp-ready { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--good, #0F8A5F) 14%, transparent); font-size: 14px; }
+
+/* v69 TripCash Wrapped — Kiwi-Roadtrip-Comic */
+.tp-wr { margin: 0 0 14px; }
+.wrapped { position: fixed; inset: 0; z-index: 200; background: #10131c; overflow: hidden; font-family: "Hanken Grotesk", system-ui, sans-serif; color: #1b1b1b; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.wrapped.hold *, .wrapped.hold *::before, .wrapped.hold *::after { animation-play-state: paused !important; }
+.w-frame { position: relative; height: 100%; max-width: 480px; margin: 0 auto; overflow: hidden; }
+.sc { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+/* Szene: Bewegung */
+.sc-cl { animation: scCloud var(--t) linear var(--d) infinite; }
+@keyframes scCloud { from { transform: translateX(-160px); } to { transform: translateX(520px); } }
+.sc-sun { transform-box: fill-box; transform-origin: center; animation: scSun 4s ease-in-out infinite alternate; }
+@keyframes scSun { to { transform: scale(1.08); } }
+.sc-p1 { animation: scPar 8s linear forwards; } .sc-p2 { animation: scPar2 8s linear forwards; } .sc-p3 { animation: scPar3 8s linear forwards; }
+@keyframes scPar { to { transform: translateX(-24px); } } @keyframes scPar2 { to { transform: translateX(-60px); } } @keyframes scPar3 { to { transform: translateX(-140px); } }
+.sc-dash { animation: scDash 0.45s linear infinite; }
+@keyframes scDash { to { stroke-dashoffset: 50; } }
+.sc-v.in { animation: scIn 2.2s cubic-bezier(0.2, 0.8, 0.3, 1) both; }
+@keyframes scIn { from { transform: translateX(-300px); } }
+.sc-vb { animation: scBounce 0.42s ease-in-out infinite alternate; }
+.sc-v.park .sc-vb { animation: none; }
+@keyframes scBounce { to { transform: translateY(-1.8px) rotate(-0.4deg); } }
+.sc-wh { transform-box: fill-box; transform-origin: center; animation: scSpin 0.5s linear infinite; }
+.sc-v.park .sc-wh { animation: none; }
+.sc-v.in .sc-wh { animation: scSpin 0.5s linear 5 both; }
+@keyframes scSpin { to { transform: rotate(360deg); } }
+.sc-puff { animation: scPuff 0.9s ease-out infinite; transform-box: fill-box; transform-origin: right center; }
+@keyframes scPuff { from { opacity: 0.9; transform: translateX(0) scale(0.6); } to { opacity: 0; transform: translateX(-26px) scale(1.4); } }
+.sc-wave { animation: scWave 3s ease-in-out infinite alternate; }
+@keyframes scWave { to { transform: translateX(26px); } }
+.sc-bob { animation: scBob 1.6s ease-in-out var(--d) infinite alternate; }
+@keyframes scBob { to { transform: translateY(-3px) rotate(2deg); } }
+.sc-tw { animation: scTw 2.4s ease-in-out var(--d) infinite alternate; }
+@keyframes scTw { from { opacity: 0.2; } to { opacity: 1; } }
+.sc-rd { stroke-dasharray: 0; animation: scRain 0.7s linear var(--d) infinite; }
+.sc-rd { transform-box: view-box; }
+@keyframes scRain { from { transform: translate(0, 0); } to { transform: translate(-30px, 140px); } }
+line.sc-rd { stroke: #cfe3ff; }
+.sc-bolt { opacity: 0; animation: scBolt 3.2s 1s infinite; }
+.sc-flash { opacity: 0; animation: scFlash 3.2s 1s infinite; pointer-events: none; }
+@keyframes scBolt { 0%, 8%, 100% { opacity: 0; } 2%, 6% { opacity: 1; } }
+@keyframes scFlash { 0%, 6%, 100% { opacity: 0; } 2% { opacity: 0.55; } }
+.sc-fl { transform-box: fill-box; transform-origin: bottom center; animation: scFire 0.35s ease-in-out infinite alternate; }
+@keyframes scFire { to { transform: scaleY(1.15) scaleX(0.92) skewX(3deg); } }
+.sc-glow { animation: scTw 0.9s ease-in-out infinite alternate; }
+/* Fortschritt + Schließen */
+.w-prog { position: absolute; z-index: 3; left: 0; right: 0; top: 0; display: flex; gap: 4px; padding: calc(env(safe-area-inset-top, 0px) + 10px) 12px 0; }
+.w-prog i { flex: 1; height: 5px; border-radius: 3px; background: rgba(27, 27, 27, 0.28); overflow: hidden; }
+.w-prog i.done { background: #fff; }
+.w-prog b { display: block; height: 100%; width: 0; background: #fff; animation: wProg var(--dur) linear forwards; }
+.w-prog b.full { animation-duration: 0.6s; }
+@keyframes wProg { to { width: 100%; } }
+.w-x { position: absolute; z-index: 4; top: calc(env(safe-area-inset-top, 0px) + 24px); right: 12px; width: 40px; height: 40px; border-radius: 20px; border: 2.5px solid #1b1b1b; background: #fff; color: #1b1b1b; font-size: 17px; font-weight: 800; cursor: pointer; box-shadow: 3px 3px 0 #1b1b1b; }
+.w-slide { position: absolute; inset: 0; z-index: 2; padding: calc(env(safe-area-inset-top, 0px) + 60px) 18px 0; cursor: pointer; }
+/* Comic-Kasten */
+.cp { position: relative; background: #fffdf5; border: 3px solid #1b1b1b; border-radius: 16px; box-shadow: 6px 6px 0 #1b1b1b; padding: 22px 16px 16px; transform: rotate(var(--rot)); }
+.w-slam { opacity: 0; animation: wSlam 0.55s cubic-bezier(0.2, 1.4, 0.4, 1) 0.15s forwards; }
+@keyframes wSlam { from { opacity: 0; transform: rotate(calc(var(--rot) - 8deg)) scale(1.35); } to { opacity: 1; transform: rotate(var(--rot)) scale(1); } }
+.cp-cap { position: absolute; top: -16px; left: 14px; background: #ffd400; border: 2.5px solid #1b1b1b; padding: 3px 10px; font-weight: 800; font-size: 13px; text-transform: uppercase; letter-spacing: 0.4px; transform: rotate(-2deg); box-shadow: 3px 3px 0 #1b1b1b; }
+.cp-title { font-family: "Bricolage Grotesque", system-ui, sans-serif; font-weight: 800; font-size: clamp(32px, 10.5vw, 46px); line-height: 1.02; overflow-wrap: anywhere; }
+.cp-big { font-family: "Bricolage Grotesque", system-ui, sans-serif; font-weight: 800; font-size: clamp(34px, 11vw, 50px); line-height: 1.05; margin-top: 6px; }
+.cp-big.pos { color: #1a8f4c; } .cp-big.neg { color: #d62839; }
+.cp-sub { font-size: 16px; font-weight: 700; color: #4a4a4a; margin-top: 4px; }
+.cp-note { margin-top: 10px; font-size: 15px; font-weight: 600; }
+.hl { background: linear-gradient(transparent 45%, #ffd400 45%, #ffd400 90%, transparent 90%); color: inherit; font-weight: 800; padding: 0 2px; }
+.cp-xl { display: block; font-family: "Bricolage Grotesque", system-ui, sans-serif; font-size: 34px; }
+.cp-row { display: flex; gap: 22px; margin-top: 10px; }
+.cp-row > div > span { font-size: 14px; font-weight: 700; color: #4a4a4a; }
+.cp-map { display: flex; justify-content: center; margin-top: 8px; }
+.w-map { width: 170px; height: auto; overflow: visible; }
+.w-land { fill: #bfe3c4; stroke: #1b1b1b; stroke-width: 1.6; stroke-linejoin: round; }
+.w-route { fill: none; stroke: #e8590c; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: wDraw1 3.4s 0.3s ease-in-out forwards; }
+@keyframes wDraw1 { to { stroke-dashoffset: 0; } }
+.w-dot { fill: #1b1b1b; opacity: 0; transform-box: fill-box; transform-origin: center; animation: wDot 0.5s var(--d) cubic-bezier(0.3, 1.8, 0.5, 1) forwards; }
+@keyframes wDot { from { opacity: 0; transform: scale(0); } to { opacity: 1; transform: scale(1); } }
+.w-ping { fill: none; stroke: #e8590c; stroke-width: 3; transform-box: fill-box; transform-origin: center; opacity: 0; animation: wPing 1.6s 3.6s ease-out infinite; }
+@keyframes wPing { 0% { opacity: 1; transform: scale(0.4); } 100% { opacity: 0; transform: scale(2.6); } }
+/* Peng-Stern hinter der Summe */
+.cp-burst { position: relative; height: 150px; display: grid; place-items: center; }
+.cp-burst svg { position: absolute; height: 150px; animation: wBurst 9s linear infinite, wPopIn 0.6s 0.3s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+@keyframes wBurst { to { transform: rotate(360deg); } }
+.cp-burst b { position: relative; font-family: "Bricolage Grotesque", system-ui, sans-serif; font-weight: 800; font-size: clamp(34px, 11vw, 48px); -webkit-text-stroke: 1px #1b1b1b; text-shadow: 3px 3px 0 #fff; }
+/* Donut */
+.cp-donut { position: relative; width: 168px; margin: 0 auto 6px; }
+.w-donut { width: 100%; display: block; animation: wSpin 1.4s 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes wSpin { from { transform: rotate(-120deg) scale(0.6); } to { transform: none; } }
+.w-donut g circle { fill: none; stroke-width: 30; }
+.w-dmask { fill: none; stroke: #fff; stroke-width: 34; stroke-dasharray: 100; stroke-dashoffset: 100; animation: wDraw100 1.4s 0.4s ease-out forwards; }
+@keyframes wDraw100 { to { stroke-dashoffset: 0; } }
+.cp-dc { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.cp-dc span { font-size: 30px; }
+.cp-dc b { font-family: "Bricolage Grotesque", system-ui, sans-serif; font-size: 22px; }
+.cp-bars { display: grid; gap: 6px; }
+.cp-bar { display: grid; grid-template-columns: 108px 1fr auto; align-items: center; gap: 8px; font-weight: 700; font-size: 13px; }
+.cp-bar span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cp-bar i { display: block; height: 12px; border-radius: 6px; border: 2px solid #1b1b1b; background: #f0ece0; overflow: hidden; }
+.cp-bar u { display: block; height: 100%; transform: scaleX(0); transform-origin: left; animation: wGrowX 0.9s var(--d) cubic-bezier(0.2, 0.8, 0.2, 1) forwards; }
+@keyframes wGrowX { to { transform: none; } }
+/* Heatmap */
+.cp-heat { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, var(--cs)); grid-template-columns: repeat(var(--c), var(--cs)); gap: 2px; justify-content: center; margin: 4px 0 8px; }
+.cp-heat i { border-radius: 2px; background: #ece7da; opacity: 0; animation: wFade 0.4s var(--d) forwards; }
+.cp-heat i.out { visibility: hidden; }
+.cp-heat i.l1 { background: #ffe8a3; } .cp-heat i.l2 { background: #ffc629; } .cp-heat i.l3 { background: #ff9a00; } .cp-heat i.l4 { background: #ff5a1f; } .cp-heat i.l5 { background: #c81d25; }
+.cp-heat i.top { background: #1b1b1b; box-shadow: 0 0 0 2px #ffd400; animation: wFade 0.4s var(--d) forwards, wBeat 0.9s 2s ease-in-out infinite; position: relative; z-index: 1; }
+@keyframes wFade { to { opacity: 1; } }
+@keyframes wBeat { 50% { transform: scale(1.9); } }
+/* Säulen */
+.cp-week, .cp-months, .cp-vs { position: relative; display: flex; align-items: flex-end; gap: 6px; height: 150px; margin: 4px 0 6px; padding-bottom: 22px; }
+.cp-col { flex: 1; height: 100%; position: relative; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+.cp-col i { display: block; flex-shrink: 0; width: 100%; border: 2.5px solid #1b1b1b; border-bottom-width: 0; border-radius: 8px 8px 0 0; background: #2f8cff; transform: scaleY(0); transform-origin: bottom; animation: wGrowY 0.8s var(--d) cubic-bezier(0.2, 0.9, 0.3, 1.25) forwards; }
+@keyframes wGrowY { to { transform: none; } }
+.cp-col span { position: absolute; bottom: -2px; font-size: 12px; font-weight: 800; }
+.cp-week::after, .cp-months::after, .cp-vs::after { content: ""; position: absolute; left: -4px; right: -4px; bottom: 20px; border-top: 3px solid #1b1b1b; }
+.cp-week .cp-col i { background: #7bd389; }
+.cp-avg { position: absolute; left: 0; right: 0; border-top: 2.5px dashed #d62839; z-index: 1; }
+.cp-avg span { position: absolute; right: 0; top: -22px; font-size: 11px; font-weight: 800; background: #fff; border: 2px solid #1b1b1b; padding: 0 6px; border-radius: 6px; }
+.cp-months .cp-col i { background: #f4a259; }
+.cp-months .cp-col.top i { background: #ffd400; }
+.cp-col em { font-style: normal; font-size: 22px; opacity: 0; animation: wPopIn 0.6s var(--d) cubic-bezier(0.3, 1.6, 0.5, 1) forwards; transform: scale(0.2); }
+.cp-vs { height: 170px; gap: 30px; padding: 0 26px 22px; }
+.cp-vs .cp-col i { position: relative; }
+.cp-vs .good i { background: #7bd389; } .cp-vs .bad i { background: #ff8a65; }
+.cp-vs b { position: absolute; left: -16px; right: -16px; top: -24px; text-align: center; font-family: "Bricolage Grotesque", system-ui, sans-serif; font-size: 17px; }
+/* Poster im Abspann */
+.cp-poster { display: flex; justify-content: center; perspective: 800px; margin: 4px 0 4px; }
+.cp-poster img { width: 120px; aspect-ratio: 9 / 16; border-radius: 10px; border: 3px solid #1b1b1b; background: #eee; box-shadow: 5px 5px 0 #1b1b1b; animation: wTilt 3.5s ease-in-out infinite alternate; }
+@keyframes wTilt { from { transform: rotateY(-14deg) rotate(-2deg); } to { transform: rotateY(14deg) rotate(2deg); } }
+.wrapped .w-btn { margin-top: 10px; border: 2.5px solid #1b1b1b; box-shadow: 3px 3px 0 #1b1b1b; }
+.wrapped .w-btn2 { margin-top: 8px; border: 2.5px solid #1b1b1b; }
+/* Kiwi mit Sprechblase */
+.kw { position: absolute; left: 8px; right: 12px; bottom: 16.2%; display: flex; align-items: flex-end; gap: 4px; pointer-events: none; }
+.kw-b { width: 92px; flex: none; animation: kwBob 1.1s ease-in-out infinite alternate; transform-origin: bottom center; }
+@keyframes kwBob { from { transform: rotate(-3deg); } to { transform: rotate(4deg) translateY(-3px); } }
+.kw-t { position: relative; margin-bottom: 52px; background: #fff; border: 3px solid #1b1b1b; border-radius: 18px; padding: 9px 12px; font-weight: 800; font-size: 15px; line-height: 1.3; box-shadow: 4px 4px 0 #1b1b1b; }
+.kw-t::before { content: ""; position: absolute; left: -14px; bottom: 10px; border: 9px solid transparent; border-right: 14px solid #1b1b1b; border-left: 0; }
+.kw-t::after { content: ""; position: absolute; left: -9px; bottom: 12px; border: 6px solid transparent; border-right: 10px solid #fff; border-left: 0; }
+.w-pop { opacity: 0; transform: scale(0.3); animation: wPopIn 0.6s var(--d, 0s) cubic-bezier(0.3, 1.6, 0.5, 1) forwards; }
+.kw.w-pop { transform-origin: left bottom; }
+@keyframes wPopIn { to { opacity: 1; transform: none; } }
+.w-in { opacity: 0; transform: translateY(14px); animation: wUp 0.5s var(--d, 0s) cubic-bezier(0.2, 0.8, 0.2, 1) forwards; }
+@keyframes wUp { to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .sc-cl, .sc-dash, .sc-vb, .sc-wh, .sc-rd, .sc-bolt, .sc-flash, .kw-b, .cp-burst svg, .cp-poster img { animation: none !important; } }
 /* v69 Schnell-Widget „Heute“ */
 .board-stats .bs-today { min-width: 0; background: rgba(255, 255, 255, 0.08); border: 0; border-radius: 10px; padding: 4px 8px; margin: -4px 0 0 -8px; text-align: left; color: inherit; font: inherit; cursor: pointer; }
 .board-stats .bs-today span { color: var(--signal); }
@@ -1006,4 +1160,8 @@ button.wg-t:active { transform: scale(0.98); }
 .ps-stay small { color: var(--muted); font-size: 12px; }
 .ps-amt { text-align: right; white-space: nowrap; }
 .ps-amt small { display: block; }
+/* v71 Wrapped: Foto-Hintergründe (optional) + Polarsteps-Hinweis */
+.w-photo { position: absolute; inset: -4%; background-size: cover; background-position: center bottom; animation: wKen 8.5s ease-out forwards; }
+@keyframes wKen { from { transform: scale(1); } to { transform: scale(1.08) translate(-1.5%, -1%); } }
+.cp-tag { display: inline-block; margin-top: 10px; padding: 3px 9px; border: 2px solid #1b1b1b; border-radius: 999px; background: #c8f1ef; font-size: 12px; font-weight: 800; }
 .wg-help ol { margin: 8px 0 0; padding-left: 20px; line-height: 1.5; } .wg-help li { margin-bottom: 8px; }
