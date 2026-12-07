@@ -8,7 +8,7 @@
   "use strict";
   var R = window.Reisekasse;
   var appEl = document.getElementById("app");
-  var APP_VERSION = "75";
+  var APP_VERSION = "76";
 
   var ui = {
     view: "home",        // "home" | "trip"
@@ -464,7 +464,7 @@
       return '<a class="item" href="' + esc(gmapsUrl(e)) + '" target="_blank" rel="noopener"><span class="ic">' + icon("pin", 18) + '</span><span class="grow" translate="no">' + esc(e.place || e.note || "") + "<small>" + esc(dDE(e.date, true)) + (e.note && e.place ? " · " + esc(e.note) : "") + '</small></span><span class="nz-go">Google Maps ↗</span></a>';
     }).join("") + "</div></div>";
     html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">' + (en ? "Coming next" : "Kommt als Nächstes") + '</h2></div><div class="group">' +
-      [["✨", en ? "Trip poster, PDF & Wrapped" : "Reise-Poster, PDF & Wrapped", "v76"]].map(function (x) {
+      [["✨", en ? "Trip poster, PDF & Wrapped" : "Reise-Poster, PDF & Wrapped", "v77"]].map(function (x) {
         return '<div class="item"><span class="ic">' + x[0] + '</span><span class="grow">' + esc(x[1]) + '</span><span class="nz-soon">' + x[2] + "</span></div>";
       }).join("") + "</div></div>";
     // Schnellstart (optional, eingeklappt) — die Apps hat er meist schon auf dem Startbildschirm
@@ -2881,6 +2881,10 @@
   /* ----- Was ist neu? (einmal nach jedem Update) ----- */
   // Neueste Version oben. Texte direkt zweisprachig, "todo" = was der Nutzer selbst tun sollte.
   var NEWS = [
+    { v: "76", date: "2026-12-10", items: [
+      { ic: "🛠️", de: ["Polarsteps-Route bleibt gespeichert", "Fehler behoben: Die importierte Polarsteps-Route war nach dem Schließen der App wieder weg. Jetzt bleibt sie. Bitte einmal neu importieren (Mehr → „Polarsteps importieren“)."],
+                 en: ["Polarsteps route stays saved", "Bug fixed: your imported Polarsteps route was gone after closing the app. Now it stays. Please import it once more (More → “Import Polarsteps”)."], todo: true }
+    ] },
     { v: "75", date: "2026-12-09", items: [
       { ic: "🧭", de: ["Polarsteps: auch riesige Exporte", "Der Polarsteps-Export darf jetzt mehrere GB groß sein (alle Fotos von 300+ Tagen). TripCash holt sich nur die Route und die Orte aus der ZIP und lässt die Fotos liegen — kein Entpacken mehr nötig, dauert nur Sekunden."],
                  en: ["Polarsteps: even huge exports", "Your Polarsteps export can now be several GB (all photos from 300+ days). TripCash only takes the route and places from the ZIP and leaves the photos alone — no more unzipping, takes just seconds."] },
