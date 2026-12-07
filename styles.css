@@ -1366,3 +1366,4 @@ button.wg-t:active { transform: scale(0.98); }
   .wrapped .kw { transition: bottom 0.45s ease; }
   .w-foto .kw { bottom: calc(27% - 52px); }
 }
+.wrapped .cp-tag { background: rgba(0, 0, 0, 0.38); border: 1.5px solid rgba(255, 255, 255, 0.55); color: #fff; backdrop-filter: blur(4px); }
