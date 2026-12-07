@@ -85,6 +85,28 @@
         if (!seen[key]) { seen[key] = { name: name, lat: pos[0], lng: pos[1] }; placeN++; }
         if (!stops.length || stops[stops.length - 1].key !== key) stops.push({ key: key, name: seen[key].name, lat: pos[0], lng: pos[1] });
       });
+    // Polarsteps: echte Orte + GPS-Spur ersetzen die Orte aus den Ausgaben
+    var trk = R.getTrack ? R.getTrack() : null, routePts = null, gps = 0;
+    if (trk && trk.steps && trk.steps.length) {
+      var inR = trk.steps.filter(function (x) { return x.d >= start && x.d <= end; });
+      var use = inR.length ? inR : trk.steps;
+      stops = []; seen = {}; placeN = 0; visits = {};
+      use.forEach(function (x, i) {
+        var key = (x.n || "").toLowerCase() || x.lat.toFixed(2) + "," + x.lng.toFixed(2);
+        var nx = use[i + 1], days = nx ? Math.max(1, k.daysBetween(x.d, nx.d)) : 1;
+        visits[key] = (visits[key] || 0) + days;
+        if (!seen[key]) { seen[key] = { name: x.n || "?", lat: x.lat, lng: x.lng }; placeN++; }
+        if (!stops.length || stops[stops.length - 1].key !== key) stops.push({ key: key, name: seen[key].name, lat: x.lat, lng: x.lng });
+      });
+      if (trk.pts && trk.pts.length > 1) {
+        var t0 = new Date(start + "T00:00:00").getTime() / 1000, t1 = new Date(end + "T23:59:59").getTime() / 1000;
+        var pr = trk.pts.filter(function (p) { return p[2] >= t0 && p[2] <= t1; });
+        if (pr.length < 2) pr = trk.pts;
+        var stepN = Math.max(1, Math.ceil(pr.length / 600));
+        routePts = pr.filter(function (p, i) { return i % stepN === 0 || i === pr.length - 1; }).map(function (p) { return { lat: p[0], lng: p[1] }; });
+      }
+      if (window.TripCashPolar) gps = window.TripCashPolar.gpsKm(start, end);
+    }
     // Kilometer
     var km = k.kmOn() ? k.kmStats(s) : null;
     if (km && !(km.total > 0)) km = null;
@@ -102,7 +124,7 @@
     var catN = {}; ex.forEach(function (e) { catN[e.category] = (catN[e.category] || 0) + 1; });
     return {
       s: s, d: d, ex: ex, byDay: byDay, start: start, end: end, today: today, top: top, cheap: cheap, fav: fav,
-      stops: stops, places: seen, placeN: placeN, visits: visits, km: km, cats: cats, catN: catN, months: months, monthCats: monthCats,
+      stops: stops, places: seen, placeN: placeN, visits: visits, km: km, routePts: routePts, gps: gps, polar: !!routePts || !!(trk && trk.steps && trk.steps.length), cats: cats, catN: catN, months: months, monthCats: monthCats,
       subs: Object.keys(subs).map(function (x) { return subs[x]; }).sort(function (a, b) { return b.v - a.v; }),
       pay: pay, earned: earned, wage: wage, refund: refund, other: other, emps: empOrder.map(function (n) { return emps[n]; }).sort(function (a, b) { return b.v - a.v; }),
       balance: earned - d.totalBase
@@ -119,6 +141,7 @@
     var k = K(), h = [];
     if (c.earned > 0) h.push({ ic: "💼", label: L("Verdient", "Earned"), value: m0(c.earned), sub: L("Bilanz ", "Balance ") + (c.balance >= 0 ? "+" : "−") + m0(Math.abs(c.balance)), good: c.balance >= 0 });
     if (c.km) h.push({ ic: "🚐", label: L("Gefahren", "Driven"), value: k.kmFmt(c.km.total), sub: "Ø " + k.kmFmt(c.km.perDay) + L(" pro Tag", " a day") });
+    else if (c.gps > 5) h.push({ ic: "🚐", label: L("Unterwegs (GPS)", "Travelled (GPS)"), value: k.kmFmt(c.gps), sub: "Ø " + k.kmFmt(c.gps / dayCount(c)) + L(" pro Tag", " a day") });
     if (c.top) h.push({ ic: "🔥", label: L("Teuerster Tag", "Priciest day"), value: m0(c.top.v), sub: k.dDE(c.top.date, true) + " · " + (c.top.e.note || c.top.e.sub || catLabel(c.top.e.category)) });
     if (c.cheap) h.push({ ic: "🌿", label: L("Günstigste Woche", "Cheapest week"), value: m0(c.cheap.v), sub: L("ab ", "from ") + k.dDE(c.cheap.from, true) });
     if (c.fav) h.push({ ic: "🛒", label: L("Lieblingsladen", "Favourite shop"), value: c.fav.name, sub: c.fav.n + "× · " + m0(c.fav.v) });
@@ -216,8 +239,13 @@
     });
     var pts = c.stops.filter(inNZ);
     if (!pts.length) return;
-    // Route
-    if (pts.length > 1) {
+    // Route: echte GPS-Spur (Polarsteps) durchgezogen, sonst gepunktet zwischen den Orten
+    var rp = c.routePts ? c.routePts.filter(inNZ) : null;
+    if (rp && rp.length > 1) {
+      x.strokeStyle = P.route; x.lineWidth = Math.max(2.5, sc * 0.07); x.lineCap = "round"; x.lineJoin = "round"; x.globalAlpha = 0.95;
+      x.beginPath(); rp.forEach(function (p, i) { var q = px(p.lng, p.lat); if (i) x.lineTo(q[0], q[1]); else x.moveTo(q[0], q[1]); }); x.stroke();
+      x.globalAlpha = 1;
+    } else if (pts.length > 1) {
       x.strokeStyle = P.route; x.lineWidth = Math.max(3, sc * 0.09); x.lineCap = "round"; x.globalAlpha = 0.9;
       x.setLineDash([x.lineWidth * 0.1, x.lineWidth * 2.2]);
       x.beginPath(); pts.forEach(function (p, i) { var q = px(p.lng, p.lat); if (i) x.lineTo(q[0], q[1]); else x.moveTo(q[0], q[1]); }); x.stroke();
@@ -839,7 +867,8 @@
       ring.forEach(function (pt, i) { var q = px(pt[0], pt[1]); if (i && Math.abs(q[0] - lx) + Math.abs(q[1] - ly) < 1.2) return; d += (d ? "L" : "M") + q[0].toFixed(1) + " " + q[1].toFixed(1); lx = q[0]; ly = q[1]; });
       return d + "Z";
     }).join("");
-    var pts = c.stops.filter(inNZ), route = pts.map(function (p, i) { var q = px(p.lng, p.lat); return (i ? "L" : "M") + q[0].toFixed(1) + " " + q[1].toFixed(1); }).join("");
+    var pts = c.stops.filter(inNZ), rp = c.routePts && c.routePts.filter(inNZ).length > 1 ? c.routePts.filter(inNZ) : pts;
+    var route = rp.map(function (p, i) { var q = px(p.lng, p.lat); return (i ? "L" : "M") + q[0].toFixed(1) + " " + q[1].toFixed(1); }).join("");
     var keys = Object.keys(c.places).filter(function (k2) { return inNZ(c.places[k2]); });
     var dots = keys.map(function (k2, i) { var p = c.places[k2], q = px(p.lng, p.lat); return '<circle class="w-dot" cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="3.6" style="--d:' + (0.6 + i * 2.4 / Math.max(1, keys.length)).toFixed(2) + 's"/>'; }).join("");
     var last = pts.length ? px(pts[pts.length - 1].lng, pts[pts.length - 1].lat) : null;
@@ -861,14 +890,15 @@
   function wrappedSlides(rings) {
     var c = collect(), k = K(), sl = [], tripName = c.s.trip.name || L("deine Reise", "your trip"), tot = c.d.totalBase || 1;
     var who = (c.s.sync.person || "").split(" ")[0], map = mapUsable(c, rings), rN = nzdRate();
-    function S(sc, html) { sl.push({ scene: sc, html: html }); }
+    var PH = ["wr-01-intro", "wr-02-total", "wr-03-categories", "wr-04-priciest-day", "wr-05-cheapest-week", "wr-06-favourite-shop", "wr-07-priciest-month", "wr-08-on-the-road", "wr-09-earned", "wr-10-outro"];
+    function S(sc, html, photo) { sl.push({ scene: sc, html: html, photo: photo || null }); }
     var hiTxt = function (s2) { return '<mark class="hl">' + s2 + "</mark>"; };
     // 1 Intro
     S(scene({ sky: "dawn", van: "in", mC: "#8a7bb8", hC: "#6cb36a", seed: 2 }),
       panel(brandName() + " Wrapped", '<div class="cp-title">' + wEsc(tripName) + '</div><div class="cp-sub">' + rangeTxt(c) + " · " + cnt(dayCount(c), "num", 0.9) + " " + L("Tage", "days") + "</div>" +
         (map ? '<div class="cp-map">' + nzSvg(c, rings, 170, 200, false) + "</div>" : ""), -2) +
-      kiwi(L("Kia ora", "Kia ora") + (who ? ", " + wEsc(who) : "") + L("! Steig ein — wir fahren deine Reise nochmal ab. 🚐", "! Hop in — let's drive your trip again. 🚐"), 1.6));
-    if (!c.ex.length) { S(scene({ sky: "day", van: "park", seed: 3 }), panel(L("Hmm …", "Hmm …"), '<div class="cp-title">' + L("Noch leer", "Still empty") + "</div>") + kiwi(L("Trag erst ein paar Ausgaben ein, dann erzähl ich dir deine Reise!", "Log a few expenses first, then I'll tell you your trip story!"), 0.8)); return sl; }
+      kiwi(L("Kia ora", "Kia ora") + (who ? ", " + wEsc(who) : "") + L("! Steig ein — wir fahren deine Reise nochmal ab. 🚐", "! Hop in — let's drive your trip again. 🚐"), 1.6), "wr-01-intro");
+    if (!c.ex.length) { S(scene({ sky: "day", van: "park", seed: 3 }), panel(L("Hmm …", "Hmm …"), '<div class="cp-title">' + L("Noch leer", "Still empty") + "</div>") + kiwi(L("Trag erst ein paar Ausgaben ein, dann erzähl ich dir deine Reise!", "Log a few expenses first, then I'll tell you your trip story!"), 0.8), "wr-00-empty"); return sl; }
     // 2 Gesamt
     var avgN = rN ? c.d.avgPerDay / rN : 60;
     var l2 = avgN < 55 ? L("Sparfuchs-Level: legendär. 🦊", "Budget level: legendary. 🦊") : avgN < 110 ? L("Solide! Nicht billig, nicht wild.", "Solid! Not cheap, not wild.") : L("Uff. Neuseeland ist halt nicht billig, oder? 😅", "Oof. New Zealand isn't cheap, eh? 😅");
@@ -877,7 +907,7 @@
       panel(L("Insgesamt ausgegeben", "Spent in total"), '<div class="cp-burst"><svg viewBox="0 0 200 200"><polygon points="' + (function () { var p = []; for (var i = 0; i < 28; i++) { var a = i / 28 * Math.PI * 2, r = i % 2 ? 70 : 98; p.push((100 + Math.cos(a) * r).toFixed(1) + "," + (100 + Math.sin(a) * r).toFixed(1)); } return p.join(" "); })() + '" fill="#ffd400" stroke="#1b1b1b" stroke-width="3"/></svg><b>' + cnt(c.d.totalBase, "money", 0.5) + "</b></div>" +
         '<div class="cp-sub">Ø ' + cnt(c.d.avgPerDay, "money", 0.8) + L(" pro Tag · ", " a day · ") + num(c.ex.length) + L(" Einträge", " entries") + "</div>" +
         (cups ? '<div class="cp-note">☕ = ' + hiTxt(cnt(cups, "num", 1.2) + L(" Flat Whites", " flat whites")) + "</div>" : ""), 1.5) +
-      kiwi(l2, 2));
+      kiwi(l2, 2), "wr-02-total");
     // 3 Kategorien
     if (c.cats.length) {
       var t = c.cats[0], cat = R.catFor(t.id);
@@ -890,7 +920,7 @@
             var cc = R.catFor(ct.id);
             return '<div class="cp-bar w-in" style="--d:' + (1.2 + j * 0.15).toFixed(2) + 's"><span>' + cc.emoji + " " + wEsc(k.tr(cc.label)) + '</span><i><u style="width:' + Math.max(4, ct.value / c.cats[0].value * 100).toFixed(1) + "%;background:" + cc.color + ";--d:" + (1.3 + j * 0.15).toFixed(2) + 's"></u></i><b>' + m0(ct.value) + "</b></div>";
           }).join("") + "</div>", -1) +
-        kiwi(catLine, 2.4));
+        kiwi(catLine, 2.4), "wr-03-categories");
     }
     // 4 Teuerster Tag — Gewitter
     if (c.top) {
@@ -907,7 +937,7 @@
       S(scene({ sky: "storm", extra: "rain", van: "park", mC: "#4b5568", hC: "#3f6b45", gC: "#3f7a3b", seed: 8, snow: false }),
         panel(L("Dein teuerster Tag ⚡", "Your priciest day ⚡"), heat + '<div class="cp-big">' + cnt(c.top.v, "money", 1.6) + '</div><div class="cp-sub">' + wdName + ", " + k.dDE(c.top.date, true) + "</div>" +
           '<div class="cp-note">' + L("Größter Posten: ", "Biggest item: ") + hiTxt(wEsc(c.top.e.note || c.top.e.sub || catLabel(c.top.e.category)) + " · " + m0(R.convertExpense(c.top.e))) + "</div>", 1.2) +
-        kiwi(L("An dem Tag hat's ordentlich im Portemonnaie geblitzt! ⚡💸", "Your wallet got struck by lightning that day! ⚡💸"), 2.4));
+        kiwi(L("An dem Tag hat's ordentlich im Portemonnaie geblitzt! ⚡💸", "Your wallet got struck by lightning that day! ⚡💸"), 2.4), "wr-04-priciest-day");
     }
     // 5 Sparsamste Woche — Schafwiese
     if (c.cheap) {
@@ -918,13 +948,13 @@
         panel(L("Deine sparsamste Woche", "Your thriftiest week"), '<div class="cp-week"><div class="cp-avg" style="bottom:calc(' + (c.d.avgPerDay / hiV * 100).toFixed(1) + '% * .82 + 22px)"><span>Ø ' + m0(c.d.avgPerDay) + "</span></div>" +
           wk.map(function (x, i) { return '<div class="cp-col"><i style="height:' + Math.max(2, x.v / hiV * 82).toFixed(1) + "%;--d:" + (0.5 + i * 0.12).toFixed(2) + 's"></i><span>' + wdS[k.weekday(x.d)] + "</span></div>"; }).join("") + "</div>" +
           '<div class="cp-big">' + cnt(c.cheap.v, "money", 1.3) + '</div><div class="cp-sub">' + L("ab ", "from ") + k.dDE(c.cheap.from, true) + "</div>", -1.6) +
-        kiwi(L("Nur ", "Just ") + m0(c.cheap.v / 7) + L(" am Tag! Selbst die Schafe sind beeindruckt. 🐑", " a day! Even the sheep are impressed. 🐑"), 2));
+        kiwi(L("Nur ", "Just ") + m0(c.cheap.v / 7) + L(" am Tag! Selbst die Schafe sind beeindruckt. 🐑", " a day! Even the sheep are impressed. 🐑"), 2), "wr-05-cheapest-week");
     }
     // 6 Lieblingsladen — Van parkt vorm Laden
     if (c.fav) {
       S(scene({ sky: "day", extra: "shop", shop: c.fav.name, van: "park", mC: "#9aaccc", hC: "#6cb36a", seed: 12 }),
         panel(L("Dein Lieblingsladen", "Your favourite shop"), '<div class="cp-title">' + wEsc(c.fav.name) + '</div><div class="cp-row"><div><b class="cp-xl">' + cnt(c.fav.n, "num", 0.8) + "×</b><span>" + L("warst du da", "visits") + '</span></div><div><b class="cp-xl">' + cnt(c.fav.v, "money", 0.9) + "</b><span>" + L("gelassen", "spent") + "</span></div></div>", 1.4) +
-        kiwi(L("Du und ", "You and ") + wEsc(c.fav.name) + L(" — das ist was Ernstes. 💛", " — that's serious. 💛"), 1.8));
+        kiwi(L("Du und ", "You and ") + wEsc(c.fav.name) + L(" — das ist was Ernstes. 💛", " — that's serious. 💛"), 1.8), "wr-06-favourite-shop");
     }
     // 7 Teuerster Monat — Herbst-Pappeln
     var mos = Object.keys(c.months).sort();
@@ -935,31 +965,49 @@
           var nm = k.monthName(m).split(" ")[0].slice(0, 3);
           return '<div class="cp-col' + (m === top ? " top" : "") + '">' + (m === top ? '<em style="--d:' + (1.4 + i * 0.1).toFixed(2) + 's">👑</em>' : "") + '<i style="height:' + Math.max(3, c.months[m] / mx * 78).toFixed(1) + "%;--d:" + (0.4 + i * 0.1).toFixed(2) + 's"></i><span>' + nm + "</span></div>";
         }).join("") + "</div>" + '<div class="cp-big">' + wEsc(k.monthName(top)) + '</div><div class="cp-sub">' + cnt(mx, "money", 1.4) + "</div>", -1) +
-        kiwi(wEsc(k.monthName(top).split(" ")[0]) + L(" war dein Ausreißer. Was war da los? 👀", " was your wild one. What happened there? 👀"), 2.2));
+        kiwi(wEsc(k.monthName(top).split(" ")[0]) + L(" war dein Ausreißer. Was war da los? 👀", " was your wild one. What happened there? 👀"), 2.2), "wr-07-priciest-month");
     }
     // 8 Unterwegs — Südalpen
-    if (c.placeN > 1 || c.km) {
-      var kmLine = c.km ? L("Das ist ", "That's ") + (c.km.total / 2050).toFixed(1).replace(".", en() ? "." : ",") + L("-mal Cape Reinga bis Bluff! Der Estima hat sich einen Ölwechsel verdient. 🔧", " times Cape Reinga to Bluff! The Estima deserves an oil change. 🔧")
+    var kmT = c.km ? c.km.total : c.gps > 5 ? c.gps : 0;
+    if (c.placeN > 1 || kmT) {
+      var kmLine = kmT ? L("Das ist ", "That's ") + (kmT / 2050).toFixed(1).replace(".", en() ? "." : ",") + L("-mal Cape Reinga bis Bluff! Der Estima hat sich einen Ölwechsel verdient. 🔧", " times Cape Reinga to Bluff! The Estima deserves an oil change. 🔧")
         : L("So viele Orte! Du hast ja mehr gesehen als manche Kiwis. 🥝", "So many places! You've seen more than some Kiwis. 🥝");
       S(scene({ sky: "day", van: "drive", mC: "#7d8fb3", mH: 260, mY: 560, mN: 3, hC: "#5aa95f", seed: 16 }),
         panel(L("Unterwegs", "On the road"), (map ? '<div class="cp-map">' + nzSvg(c, rings, 170, 210, true) + "</div>" : "") +
-          '<div class="cp-big">' + (c.km ? cnt(c.km.total, "km", 0.4) : cnt(c.placeN, "num", 0.4) + L(" Orte", " places")) + "</div>" +
+          '<div class="cp-big">' + (kmT ? cnt(kmT, "km", 0.4) : cnt(c.placeN, "num", 0.4) + L(" Orte", " places")) + "</div>" +
+          (c.polar ? '<div class="cp-tag">🧭 ' + L("Route aus Polarsteps", "Route from Polarsteps") + (c.km ? "" : " · GPS") + "</div>" : "") +
           '<div class="cp-sub">' + (c.placeN > 1 ? num(c.placeN) + L(" Orte · ", " places · ") + wEsc(c.stops[0].name) + " → " + wEsc(c.stops[c.stops.length - 1].name) : "") + "</div>", 1.3) +
-        kiwi(kmLine, 2.6));
+        kiwi(kmLine, 2.6), "wr-08-on-the-road");
+    }
+    // 8b Polarsteps: teuerster und günstigster Aufenthalt
+    if (c.polar && window.TripCashPolar) {
+      var sy = window.TripCashPolar.stays().filter(function (o) { return o.days >= 2 && o.sum > 0; });
+      if (sy.length >= 2) {
+        var hiS = sy.slice().sort(function (a, b) { return b.avg - a.avg; })[0], loS = sy.slice().sort(function (a, b) { return a.avg - b.avg; })[0];
+        var top5 = sy.slice().sort(function (a, b) { return b.avg - a.avg; }).slice(0, 5), mxA = top5[0].avg || 1;
+        S(scene({ sky: "dusk", lake: true, van: "park", mC: "#5b4b8a", seed: 22 }),
+          panel(L("Dein teuerstes Pflaster", "Your priciest spot"), '<div class="cp-title">' + wEsc(hiS.n) + '</div><div class="cp-sub">Ø ' + cnt(hiS.avg, "money", 0.6) + L(" pro Tag · ", " a day · ") + hiS.days + L(" Tage", " days") + "</div>" +
+            '<div class="cp-bars" style="margin-top:12px">' + top5.map(function (o, j) {
+              return '<div class="cp-bar w-in" style="--d:' + (0.8 + j * 0.15).toFixed(2) + 's"><span>📍 ' + wEsc(o.n) + '</span><i><u style="width:' + Math.max(4, o.avg / mxA * 100).toFixed(1) + "%;background:" + (j ? "#19a7a7" : "#e8590c") + ";--d:" + (0.9 + j * 0.15).toFixed(2) + 's"></u></i><b>' + m0(o.avg) + "</b></div>";
+            }).join("") + '</div><div class="cp-note">' + L("Am günstigsten: ", "Cheapest: ") + '<mark class="hl">' + wEsc(loS.n) + " · Ø " + m0(loS.avg) + "</mark></div>" +
+            '<div class="cp-tag">🧭 ' + L("aus deiner Polarsteps-Route", "from your Polarsteps route") + "</div>", 1.2) +
+          kiwi(wEsc(hiS.n) + L(" hat ordentlich reingehauen! In ", " hit hard! In ") + wEsc(loS.n) + L(" warst du der Sparfuchs. 🦊", " you were the budget champ. 🦊"), 2.2), "wr-11-places");
+      }
     }
     // 9 Arbeit — Obstplantage
     if (c.earned > 0) {
       var best = c.emps[0], mxE = Math.max(c.earned, c.d.totalBase, 1);
-      S(scene({ sky: "day", extra: "orchard", fruit: /deep creek|dcf|cherr|kirsch/i.test(best ? best.name : "") ? "#d62839" : "#8d6e3f", mC: "#8fa6c9", hC: "#6cb36a", seed: 18 }),
+      var cherry = /deep creek|dcf|cherr|kirsch/i.test(best ? best.name : "");
+      S(scene({ sky: "day", extra: "orchard", fruit: cherry ? "#d62839" : "#8d6e3f", mC: "#8fa6c9", hC: "#6cb36a", seed: 18 }),
         panel(L("Verdient vs. ausgegeben", "Earned vs. spent"), '<div class="cp-vs"><div class="cp-col good"><i style="height:' + (c.earned / mxE * 72).toFixed(1) + '%;--d:.4s"><b>' + cnt(c.earned, "money", 0.5) + '</b></i><span>💼 ' + L("Verdient", "Earned") + '</span></div><div class="cp-col bad"><i style="height:' + (c.d.totalBase / mxE * 72).toFixed(1) + '%;--d:.7s"><b>' + cnt(c.d.totalBase, "money", 0.8) + '</b></i><span>💸 ' + L("Ausgegeben", "Spent") + "</span></div></div>" +
           '<div class="cp-big ' + (c.balance >= 0 ? "pos" : "neg") + '">' + (c.balance >= 0 ? "+" : "−") + cnt(Math.abs(c.balance), "money", 1.4) + '</div><div class="cp-sub">' + L("Bilanz", "Balance") + "</div>", -1.4) +
-        kiwi(c.balance >= 0 ? L("Die Plackerei hat sich gelohnt! 💪", "All that hard work paid off! 💪") + (best ? L(" Bester Job: ", " Best job: ") + wEsc(best.name) + "." : "") : L("Mehr raus als rein — aber die Erinnerungen sind unbezahlbar. ✨", "More out than in — but the memories are priceless. ✨"), 2.2));
+        kiwi(c.balance >= 0 ? L("Die Plackerei hat sich gelohnt! 💪", "All that hard work paid off! 💪") + (best ? L(" Bester Job: ", " Best job: ") + wEsc(best.name) + "." : "") : L("Mehr raus als rein — aber die Erinnerungen sind unbezahlbar. ✨", "More out than in — but the memories are priceless. ✨"), 2.2), cherry ? "wr-09-earned-cherries" : "wr-09-earned");
     }
     // 10 Abspann — Lagerfeuer unter Sternen
     S(scene({ sky: "night", extra: "fire", van: "park", mC: "#2c3a63", hC: "#1f3d33", gC: "#22452c", seed: 20 }),
       panel(L("Das war's — fürs Erste!", "That's it — for now!"), '<div class="cp-poster"><img id="w-poster-img" alt="" /></div>' +
         '<button class="btn w-btn" data-a="wrapped-poster">🖼️ ' + L("Poster & PDF teilen", "Share poster & PDF") + '</button><button class="btn ghost w-btn2" data-a="wrapped-again">↺ ' + L("Nochmal ansehen", "Watch again") + "</button>", -1) +
-      kiwi(L("Ka kite anō", "Ka kite anō") + (who ? ", " + wEsc(who) : "") + L("! Schick das Poster an alle daheim. 🥝", "! Send the poster to everyone back home. 🥝"), 1.6));
+      kiwi(L("Ka kite anō", "Ka kite anō") + (who ? ", " + wEsc(who) : "") + L("! Schick das Poster an alle daheim. 🥝", "! Send the poster to everyone back home. 🥝"), 1.6), "wr-10-outro");
     return sl;
   }
 
@@ -989,7 +1037,8 @@
     }
     var x = wr.slides[wr.i], last = wr.i === wr.slides.length - 1;
     el.className = "wrapped";
-    el.innerHTML = '<div class="w-frame">' + x.scene +
+    var ph = x.photo && wrPhotos && wrPhotos[x.photo] ? '<div class="w-photo" style="background-image:url(vendor/wrapped/' + x.photo + '.webp)"></div>' : "";
+    el.innerHTML = '<div class="w-frame">' + x.scene + ph +
       '<div class="w-prog">' + wr.slides.map(function (_, j) { return "<i" + (j < wr.i ? ' class="done"' : "") + ">" + (j === wr.i ? '<b style="--dur:' + DUR + 'ms"' + (last ? ' class="full"' : "") + "></b>" : "") + "</i>"; }).join("") + "</div>" +
       '<button class="w-x" data-a="wrapped-close" aria-label="' + L("Schließen", "Close") + '">✕</button>' +
       '<div class="w-slide">' + x.html + "</div></div>";
@@ -1023,8 +1072,19 @@
     });
     el.addEventListener("pointercancel", function () { clearTimeout(holdT); held = false; el.classList.remove("hold"); });
   }
+  // Fotorealistische Hintergründe (optional): vendor/wrapped/index.json listet die vorhandenen Bilder,
+  // z. B. {"images": ["wr-01-intro", "wr-02-total"]} → vendor/wrapped/wr-01-intro.webp. Fehlt ein Bild, bleibt die Zeichnung.
+  var wrPhotos = null, wrPhotosP = null;
+  function loadPhotos() {
+    if (wrPhotosP) return wrPhotosP;
+    wrPhotosP = fetch("vendor/wrapped/index.json").then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      wrPhotos = {}; ((j && j.images) || []).forEach(function (n) { wrPhotos[String(n).replace(/\.webp$/, "")] = true; });
+      Object.keys(wrPhotos).forEach(function (n) { var im = new Image(); im.src = "vendor/wrapped/" + n + ".webp"; }); // vorladen
+    }).catch(function () { wrPhotos = {}; });
+    return wrPhotosP;
+  }
   function wrappedOpen() {
-    prep().then(function (rings) { wr = { slides: wrappedSlides(rings), i: 0 }; wrappedPaint(); });
+    Promise.all([prep(), loadPhotos()]).then(function (res) { wr = { slides: wrappedSlides(res[0]), i: 0 }; wrappedPaint(); });
   }
   document.addEventListener("click", function (evt) {
     var el = evt.target.closest && evt.target.closest("[data-a]");

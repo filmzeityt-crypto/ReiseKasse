@@ -1095,3 +1095,73 @@ line.sc-rd { stroke: #cfe3ff; }
 .w-in { opacity: 0; transform: translateY(14px); animation: wUp 0.5s var(--d, 0s) cubic-bezier(0.2, 0.8, 0.2, 1) forwards; }
 @keyframes wUp { to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .sc-cl, .sc-dash, .sc-vb, .sc-wh, .sc-rd, .sc-bolt, .sc-flash, .kw-b, .cp-burst svg, .cp-poster img { animation: none !important; } }
+/* v69 Schnell-Widget „Heute“ */
+.board-stats .bs-today { min-width: 0; background: rgba(255, 255, 255, 0.08); border: 0; border-radius: 10px; padding: 4px 8px; margin: -4px 0 0 -8px; text-align: left; color: inherit; font: inherit; cursor: pointer; }
+.board-stats .bs-today span { color: var(--signal); }
+.wg { min-height: 100%; height: 100%; overflow-y: auto; background: var(--bg); padding: calc(env(safe-area-inset-top, 0px) + 10px) 14px calc(env(safe-area-inset-bottom, 0px) + 20px); }
+.wg-top { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.wg-top .board-btn { background: var(--card); color: var(--ink); box-shadow: var(--shadow); }
+.wg-top b { display: block; font-family: "Bricolage Grotesque", system-ui, sans-serif; font-size: 26px; line-height: 1; }
+.wg-top span { font-size: 13px; color: var(--muted); }
+.wg-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.wg-t { position: relative; display: flex; flex-direction: column; gap: 2px; text-align: left; border: 0; font: inherit; color: var(--ink); background: var(--card); border-radius: 22px; padding: 14px; box-shadow: var(--shadow); overflow: hidden; }
+button.wg-t { cursor: pointer; }
+button.wg-t:active { transform: scale(0.98); }
+.wg-money, .wg-km { grid-column: 1 / -1; }
+.wg-money { background: linear-gradient(140deg, #0E2240, #1d3f73); color: #fff; }
+.wg-km { background: linear-gradient(140deg, #0b4f7a, #1677c9); color: #fff; }
+.wg-l { font-size: 13px; font-weight: 700; opacity: 0.8; display: flex; align-items: center; gap: 5px; }
+.wg-v { font-family: "Bricolage Grotesque", system-ui, sans-serif; font-weight: 800; font-size: 44px; line-height: 1.05; letter-spacing: -0.5px; }
+.wg-v2 { font-family: "Bricolage Grotesque", system-ui, sans-serif; font-weight: 800; font-size: 24px; line-height: 1.1; }
+.wg-s { font-size: 13px; font-weight: 600; opacity: 0.9; min-height: 18px; }
+.wg-ok { color: #5BD6A0; } .wg-bad { color: #FF8A80; } .wg-warn { color: #FFC629; }
+.wg-sm .wg-ok { color: var(--good); } .wg-sm .wg-bad { color: var(--bad); }
+.wg-bars { display: flex; align-items: flex-end; gap: 6px; height: 54px; margin-top: 10px; }
+.wg-bars i { flex: 1; border-radius: 6px 6px 3px 3px; background: rgba(255, 255, 255, 0.28); transform-origin: bottom; animation: wgGrow 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+.wg-bars i:nth-child(2) { animation-delay: 0.04s; } .wg-bars i:nth-child(3) { animation-delay: 0.08s; } .wg-bars i:nth-child(4) { animation-delay: 0.12s; } .wg-bars i:nth-child(5) { animation-delay: 0.16s; } .wg-bars i:nth-child(6) { animation-delay: 0.2s; } .wg-bars i:nth-child(7) { animation-delay: 0.24s; }
+.wg-bars i.zero { opacity: 0.5; }
+.wg-bars.gold i.on { background: #FFC629; box-shadow: 0 0 14px rgba(255, 198, 41, 0.6); }
+.wg-bars.blue i.on { background: #8fe3ff; box-shadow: 0 0 14px rgba(143, 227, 255, 0.6); }
+@keyframes wgGrow { from { transform: scaleY(0); } }
+.wg-dl { display: flex; gap: 6px; margin-top: 4px; }
+.wg-dl span { flex: 1; text-align: center; font-size: 11px; font-weight: 700; opacity: 0.6; }
+.wg-row { display: flex; justify-content: space-between; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.18); font-size: 13px; }
+.wg-row b { font-weight: 800; }
+.wg-acts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; }
+.wg-a { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 6px; border: 0; border-radius: 20px; background: var(--card); color: var(--ink); font: inherit; font-weight: 700; font-size: 14px; box-shadow: var(--shadow); cursor: pointer; }
+.wg-a span { font-size: 26px; line-height: 1; }
+.wg-a.gold { background: var(--signal); color: var(--signal-ink); }
+.wg-a.gold span { font-weight: 800; }
+.wg-a:active { transform: scale(0.96); }
+.wg-favs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; align-items: center; }
+.wg-favs .wg-l { width: 100%; color: var(--muted); }
+.wg-help { margin-top: 16px; font-size: 14px; color: var(--muted); }
+.wg-help summary { cursor: pointer; font-weight: 700; color: var(--ink); }
+.wg-help p { margin: 8px 0 0; line-height: 1.45; }
+
+/* v70 Polarsteps */
+.trk-casing { stroke: #0b3b4f; stroke-opacity: 0.55; fill: none; }
+.trk-line { stroke: #19c3c3; fill: none; }
+.trk-step { stroke: #0b3b4f; stroke-width: 2; fill: #fff; fill-opacity: 1; }
+.trk-tip { font: 600 12px "Hanken Grotesk", system-ui, sans-serif; }
+.ps-hero { display: flex; gap: 12px; align-items: center; padding: 14px; border-radius: var(--r-md); background: linear-gradient(135deg, #0b4f6c, #19a7a7); color: #fff; margin-bottom: 14px; }
+.ps-hero > span { font-size: 34px; }
+.ps-hero b { display: block; font-size: 17px; }
+.ps-hero div span { font-size: 13px; opacity: 0.9; }
+.ps-how { margin: 0 0 8px; padding-left: 20px; line-height: 1.5; font-size: 14px; }
+.ps-how li { margin-bottom: 6px; }
+.ps-busy { padding: 40px 10px; text-align: center; color: var(--muted); font-weight: 600; }
+.ps-ok { padding: 10px 12px; border-radius: 12px; margin-bottom: 12px; font-weight: 700; background: color-mix(in srgb, var(--good) 15%, transparent); color: var(--good); }
+.ps-kpis { margin-bottom: 12px; }
+.ps-fill { align-items: flex-start; }
+.ps-stays { display: grid; gap: 1px; background: var(--line); border-radius: var(--r-md); overflow: hidden; }
+.ps-stay { display: flex; gap: 10px; align-items: center; padding: 10px 12px; background: var(--card); }
+.ps-stay b { display: block; font-size: 15px; }
+.ps-stay small { color: var(--muted); font-size: 12px; }
+.ps-amt { text-align: right; white-space: nowrap; }
+.ps-amt small { display: block; }
+/* v71 Wrapped: Foto-Hintergründe (optional) + Polarsteps-Hinweis */
+.w-photo { position: absolute; inset: -4%; background-size: cover; background-position: center bottom; animation: wKen 8.5s ease-out forwards; }
+@keyframes wKen { from { transform: scale(1); } to { transform: scale(1.08) translate(-1.5%, -1%); } }
+.cp-tag { display: inline-block; margin-top: 10px; padding: 3px 9px; border: 2px solid #1b1b1b; border-radius: 999px; background: #c8f1ef; font-size: 12px; font-weight: 800; }
+.wg-help ol { margin: 8px 0 0; padding-left: 20px; line-height: 1.5; } .wg-help li { margin-bottom: 8px; }

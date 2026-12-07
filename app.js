@@ -77,6 +77,7 @@
       ratesMeta: { lastUpdated: null, lastAttempt: null, lastStatus: null },
       expenses: [],
       odo: [], // Kilometerstände { id, date, km, note }
+      track: null, // Polarsteps-Route { source, name, importedAt, steps: [{n,c,lat,lng,d,t}], pts: [[lat,lng,t]] }
       pay: [], // Einnahmen { id, date, from, to, employer, amount, currency, kind: wage|refund|other, gross, tax, hours, note }
       sync: { dbUrl: DEFAULT_DB_URL, tripCode: "", person: "" },
       pendingOps: [],
@@ -196,6 +197,8 @@
     save();
     return e;
   }
+  function getTrack() { return state.track || null; }
+  function setTrack(t) { state.track = t || null; save(); }
   function deletePay(id) { state.pay = (state.pay || []).filter(function (x) { return x.id !== id; }); save(); }
   // Import: gleicher Arbeitgeber + Datum + Betrag wird nicht doppelt angelegt
   function importPay(rows) {
@@ -222,7 +225,7 @@
   function activeSlice() {
     return {
       trip: state.trip, rates: state.rates, ratesMeta: state.ratesMeta,
-      expenses: state.expenses, odo: state.odo || [], pay: state.pay || [], syncedIds: state.syncedIds,
+      expenses: state.expenses, odo: state.odo || [], pay: state.pay || [], track: state.track || null, syncedIds: state.syncedIds,
       pendingOps: state.pendingOps, syncMeta: state.syncMeta,
       dbUrl: state.sync.dbUrl, tripCode: state.sync.tripCode
     };
@@ -240,7 +243,7 @@
     d.trip.name = name || "Meine Reise";
     return {
       trip: d.trip, rates: d.rates, ratesMeta: d.ratesMeta,
-      expenses: [], odo: [], pay: [], syncedIds: {}, pendingOps: [], syncMeta: d.syncMeta,
+      expenses: [], odo: [], pay: [], track: null, syncedIds: {}, pendingOps: [], syncMeta: d.syncMeta,
       dbUrl: dbUrl || state.sync.dbUrl || "", tripCode: code
     };
   }
@@ -252,6 +255,7 @@
     state.expenses = slice.expenses || [];
     state.odo = Array.isArray(slice.odo) ? slice.odo : [];
     state.pay = Array.isArray(slice.pay) ? slice.pay : [];
+    state.track = slice.track && slice.track.steps ? slice.track : null;
     state.syncedIds = slice.syncedIds || {};
     state.pendingOps = slice.pendingOps || [];
     state.syncMeta = slice.syncMeta || { lastSync: null, lastStatus: null };
@@ -1651,6 +1655,7 @@
     refreshRatesIfNeeded: refreshRatesIfNeeded, rateStatusText: rateStatusText,
     syncNow: syncNow, syncConfigured: syncConfigured, syncStatusText: syncStatusText,
     odoList: odoList, setOdo: setOdo, deleteOdo: deleteOdo, importOdo: importOdo,
+    getTrack: getTrack, setTrack: setTrack,
     payList: payList, setPay: setPay, deletePay: deletePay, importPay: importPay, payToBase: payToBase,
     updateTrip: function (trip) {
       // Felder zusammenführen — sonst gehen nicht übergebene Werte (z. B. Budget) verloren

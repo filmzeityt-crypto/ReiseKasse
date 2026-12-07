@@ -247,10 +247,13 @@
       var groups = groupEntries(opts.entries || []);
       var maxTotal = Math.max.apply(null, groups.map(function (g) { return g.total; }).concat([1]));
       var pts = groups.map(function (g) { return [g.lat, g.lng]; });
+      var trk = opts.track && opts.track.steps ? opts.track : null;
+      var trkPts = trk ? (trk.pts && trk.pts.length > 1 ? trk.pts.map(function (p) { return [p[0], p[1]]; }) : trk.steps.map(function (x) { return [x.lat, x.lng]; })) : [];
       function fit() {
         if (opts.picker && opts.picker.lat != null) { map.setView([opts.picker.lat, opts.picker.lng], 13); return; }
-        if (pts.length === 1) { map.setView(pts[0], 12); return; }
-        if (pts.length > 1) { map.fitBounds(L.latLngBounds(pts), { padding: [40, 40], maxZoom: 14 }); return; }
+        var all = pts.concat(trkPts);
+        if (all.length === 1) { map.setView(all[0], 12); return; }
+        if (all.length > 1) { map.fitBounds(L.latLngBounds(all), { padding: [40, 40], maxZoom: 14 }); return; }
         if (opts.fitTo === "nz") map.fitBounds([[-47.5, 166], [-34, 178.8]], { padding: [10, 10] });
         else map.setView([20, 10], 2);
       }
@@ -272,8 +275,18 @@
         errorTileUrl: "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="
       }).addTo(map);
 
-      // Route: dunkle Kontur + gelbe gestrichelte Linie
-      if (pts.length > 1) {
+      // Polarsteps-Route: echte GPS-Spur (türkis) + Steps als kleine Punkte
+      if (trkPts.length > 1) {
+        L.polyline(trkPts, { className: "trk-casing", weight: 6, interactive: false }).addTo(map);
+        L.polyline(trkPts, { className: "trk-line", weight: 3, interactive: false }).addTo(map);
+      }
+      if (trk) trk.steps.forEach(function (x) {
+        var cm = L.circleMarker([x.lat, x.lng], { radius: 4, className: "trk-step", interactive: interactive });
+        if (interactive) cm.bindTooltip(esc(x.n || "") + " · " + window.TripCashKit.dDE(x.d), { direction: "top", className: "trk-tip" });
+        cm.addTo(map);
+      });
+      // Route: dunkle Kontur + gelbe gestrichelte Linie (aus den Ausgaben; bei Polarsteps-Route nur dezent)
+      if (pts.length > 1 && !trkPts.length) {
         L.polyline(pts, { className: "route-casing", weight: 6, interactive: false }).addTo(map);
         L.polyline(pts, { className: "route-line", weight: 3, dashArray: "2 8", interactive: false }).addTo(map);
       }
