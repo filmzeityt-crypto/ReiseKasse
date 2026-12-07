@@ -8,7 +8,7 @@
   "use strict";
   var R = window.Reisekasse;
   var appEl = document.getElementById("app");
-  var APP_VERSION = "71";
+  var APP_VERSION = "72";
 
   var ui = {
     view: "home",        // "home" | "trip"
@@ -469,7 +469,7 @@
       return '<a class="item" href="' + esc(gmapsUrl(e)) + '" target="_blank" rel="noopener"><span class="ic">' + icon("pin", 18) + '</span><span class="grow" translate="no">' + esc(e.place || e.note || "") + "<small>" + esc(dDE(e.date, true)) + (e.note && e.place ? " · " + esc(e.note) : "") + '</small></span><span class="nz-go">Google Maps ↗</span></a>';
     }).join("") + "</div></div>";
     html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">' + (en ? "Coming next" : "Kommt als Nächstes") + '</h2></div><div class="group">' +
-      [["💡", en ? "Wish #3 from your survey" : "Wunsch #3 aus deiner Umfrage", "v72"]].map(function (x) {
+      [["💡", en ? "Wish #3 from your survey" : "Wunsch #3 aus deiner Umfrage", "v73"]].map(function (x) {
         return '<div class="item"><span class="ic">' + x[0] + '</span><span class="grow">' + esc(x[1]) + '</span><span class="nz-soon">' + x[2] + "</span></div>";
       }).join("") + "</div></div>";
     // Schnellstart (optional, eingeklappt) — die Apps hat er meist schon auf dem Startbildschirm
@@ -2852,17 +2852,21 @@
   /* ----- Was ist neu? (einmal nach jedem Update) ----- */
   // Neueste Version oben. Texte direkt zweisprachig, "todo" = was der Nutzer selbst tun sollte.
   var NEWS = [
-    { v: "71", date: "2026-12-08", items: [
+    { v: "72", date: "2026-12-09", items: [
       { ic: "🧭", de: ["Deine Polarsteps-Route im Wrapped", "Hast du Polarsteps importiert, fährt der Estima im Wrapped deine echte GPS-Route ab, Poster und PDF zeigen sie auch — plus eine neue Folie mit deinem teuersten und günstigsten Ort."],
                  en: ["Your Polarsteps route in Wrapped", "If you imported Polarsteps, the Estima drives your real GPS route in Wrapped, and the poster and PDF show it too — plus a new slide with your priciest and cheapest place."] },
-      { ic: "📲", de: ["Verknüpfungen besser erklärt", "In „Heute ⚡“ steht jetzt Schritt für Schritt, wie die Verknüpfungen aufs Handy kommen — und was hilft, wenn das Menü beim langen Drücken noch fehlt. Auch die Polarsteps-Anleitung ist genauer."],
-                 en: ["Shortcuts explained better", "“Today ⚡” now explains step by step how to get the shortcuts on your phone — and what helps if the long-press menu doesn't show them yet. The Polarsteps guide is more detailed too."] },
       { ic: "🖼️", de: ["Reise-Poster zum Teilen", "Deine Reise als Bild im Story-Format (1080 × 1920): Neuseeland-Karte mit deiner Route, Ausgaben, Ø pro Tag, Top-Kategorien, gefahrene km, Verdient gegen Ausgegeben, teuerster Tag, günstigste Woche, Lieblingsladen. Dunkel oder hell — direkt per WhatsApp oder Instagram teilen."],
                  en: ["Trip poster to share", "Your trip as a story-format picture (1080 × 1920): NZ map with your route, spending, Ø a day, top categories, km driven, earned vs. spent, priciest day, cheapest week, favourite shop. Dark or light — share straight to WhatsApp or Instagram."] },
       { ic: "📄", de: ["PDF-Reisebericht", "Mehrere A4-Seiten: Übersicht mit Karte, Kategorien, Monate, Arbeit & Lohn, Kilometer und die Liste aller Ausgaben. Wird komplett auf dem Handy erstellt, auch offline — dann teilen oder speichern. Zu finden in der Statistik, unter Mehr → Teilen und im NZ-Tab."],
                  en: ["PDF trip report", "Several A4 pages: overview with map, categories, months, work & pay, kilometres and a list of every expense. Made entirely on your phone, offline too — then share or save. Find it in Stats, under More → Share and in the NZ tab."] },
       { ic: "✨", de: ["TripCash Wrapped", "Dein Reise-Rückblick als Kiwi-Roadtrip-Comic: Dein Estima fährt durch gezeichnete NZ-Landschaften, ein Kiwi kommentiert frech — Gesamtausgaben, Top-Kategorie, teuerster Tag, sparsamste Woche, Lieblingsladen, teuerster Monat, km & Orte, Verdient & Bilanz — am Ende geht's direkt zum Poster. In der Statistik und unter Mehr → Teilen."],
                  en: ["TripCash Wrapped", "Your trip recap as a Kiwi road-trip comic: your Estima drives through drawn NZ landscapes while a cheeky kiwi comments — total spent, top category, priciest day, thriftiest week, favourite shop, priciest month, km & places, earned & balance — ending with your poster. In Stats and under More → Share."] }
+    ] },
+    { v: "71", date: "2026-12-08", items: [
+      { ic: "📲", de: ["Verknüpfungen: so geht's", "In „Heute ⚡“ steht jetzt Schritt für Schritt, wie die Verknüpfungen aufs Handy kommen: TripCash über Chrome installieren, lange aufs Icon drücken, Verknüpfung auf den Startbildschirm ziehen. Fehlt das Menü noch: in Chrome about://webapks öffnen und bei TripCash auf „Update“ tippen."],
+                 en: ["Shortcuts: how it works", "“Today ⚡” now explains step by step how to get the shortcuts: install TripCash via Chrome, long-press the icon, drag a shortcut onto your home screen. Menu still missing? Open about://webapks in Chrome and tap “Update” next to TripCash."] },
+      { ic: "🧭", de: ["Polarsteps-Export genauer erklärt", "Wo es den Export gibt: polarsteps.com → Einstellungen → Privacy → „Download my data“ → „Start my archive“. Polarsteps schickt dir einen Link per Mail — die ZIP dann unter Mehr → „Polarsteps importieren“ wählen."],
+                 en: ["Polarsteps export explained", "Where to get the export: polarsteps.com → Settings → Privacy → “Download my data” → “Start my archive”. Polarsteps emails you a link — then pick the ZIP under More → “Import Polarsteps”."] }
     ] },
     { v: "70", date: "2026-12-08", items: [
       { ic: "🧭", de: ["Polarsteps importieren", "Unter Mehr → „Polarsteps importieren“ deinen Polarsteps-Export (ZIP oder trip.json + locations.json) wählen. Deine echte Route erscheint auf der Karte, dazu Kosten pro Ort (z. B. Queenstown: 4 Tage, Ø 95 $/Tag) und die GPS-Kilometer."],
