@@ -908,7 +908,7 @@ a.item { text-decoration: none; color: inherit; }
 .nzg-h b { font-size: 16px; }
 .nzg-sec p { margin: 4px 0; font-size: 14px; line-height: 1.45; color: var(--ink); }
 /* v67 Arbeit & Lohn */
-.pay-card { width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.pay-card { width: 100%; border: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; }
 .pay-bal { display: inline-block; margin-top: 4px; font-weight: 800; font-size: 14px; }
 .pay-bal.pos, .pay-hero .pos b, .pay-back.pos { color: var(--good, #0b8f6a); }
 .pay-bal.neg, .pay-hero .neg b, .pay-back.neg { color: var(--bad, #c0392b); }
@@ -941,3 +941,16 @@ a.item { text-decoration: none; color: inherit; }
 /* v68 Kontoauszug */
 .bank-day { font-size: 12px; font-weight: 700; color: var(--muted); padding: 8px 14px 2px; }
 .val.bank-in { color: var(--good); }
+
+/* v69 Reise-Poster & PDF */
+.share-card { align-items: center; border: 0; }
+.share-card > svg { flex: none; color: var(--muted); }
+.tp-seg { margin-bottom: 12px; }
+.tp-prev { display: flex; justify-content: center; margin-bottom: 12px; }
+.tp-img { display: block; height: min(52vh, 460px); aspect-ratio: 9 / 16; border-radius: 16px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.22); background: var(--card-2); }
+.tp-wait { display: grid; place-items: center; text-align: center; padding: 16px; color: var(--muted); font-size: 14px; animation: tpPulse 1.4s ease-in-out infinite alternate; }
+@keyframes tpPulse { from { opacity: 0.55; } to { opacity: 1; } }
+.tp-hint { margin: 8px 2px 0; }
+.tp-sec { font-weight: 700; font-size: 15px; margin: 22px 2px 0; }
+.tp-wrap .btn { margin-top: 10px; }
+.tp-ready { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--good, #0F8A5F) 14%, transparent); font-size: 14px; }

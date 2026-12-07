@@ -199,6 +199,9 @@
     var d = R.computeDerived("all", scopeAll);
     var conv = function (e) { return R.convertExpense(e); };
     var html = "";
+    var en = k.isEn();
+    html += '<button class="notice pay-card share-card" data-a="share-trip" translate="no"><span class="inst-ic">🖼️</span><div class="grow"><b>' + (en ? "Trip poster & PDF" : "Reise-Poster & PDF") + '</b><span class="hint">' +
+      (en ? "Your trip as a picture or PDF report — to share." : "Deine Reise als Bild oder PDF-Bericht — zum Teilen.") + "</span></div>" + k.icon("chev", 18) + "</button>";
 
     if (hasRefund) {
       html += '<div class="seg" style="margin-bottom:16px"><button class="' + (!scopeAll ? "on" : "") + '" data-a="stat-scope" data-v="own">Mein Geld</button>' +
