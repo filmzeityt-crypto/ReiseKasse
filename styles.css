@@ -1007,3 +1007,7 @@ button.wg-t:active { transform: scale(0.98); }
 .ps-amt { text-align: right; white-space: nowrap; }
 .ps-amt small { display: block; }
 .wg-help ol { margin: 8px 0 0; padding-left: 20px; line-height: 1.5; } .wg-help li { margin-bottom: 8px; }
+/* v72 Schalter „Beim Öffnen direkt Heute“ */
+.wg-sw { display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 14px; padding: 14px; border: 2px solid var(--signal); border-radius: 18px; background: var(--card); color: var(--ink); font: inherit; text-align: left; cursor: pointer; box-shadow: var(--shadow); }
+.wg-sw b { display: block; font-size: 15px; }
+.wg-sw small { display: block; color: var(--muted); font-size: 13px; margin-top: 3px; line-height: 1.35; }
