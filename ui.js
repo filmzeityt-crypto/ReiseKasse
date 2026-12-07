@@ -8,7 +8,7 @@
   "use strict";
   var R = window.Reisekasse;
   var appEl = document.getElementById("app");
-  var APP_VERSION = "72";
+  var APP_VERSION = "73";
 
   var ui = {
     view: "home",        // "home" | "trip"
@@ -464,7 +464,7 @@
       return '<a class="item" href="' + esc(gmapsUrl(e)) + '" target="_blank" rel="noopener"><span class="ic">' + icon("pin", 18) + '</span><span class="grow" translate="no">' + esc(e.place || e.note || "") + "<small>" + esc(dDE(e.date, true)) + (e.note && e.place ? " · " + esc(e.note) : "") + '</small></span><span class="nz-go">Google Maps ↗</span></a>';
     }).join("") + "</div></div>";
     html += '<div class="sec"><div class="sec-head"><h2 class="sec-title">' + (en ? "Coming next" : "Kommt als Nächstes") + '</h2></div><div class="group">' +
-      [["✨", en ? "Trip poster, PDF & Wrapped" : "Reise-Poster, PDF & Wrapped", "v73"]].map(function (x) {
+      [["✨", en ? "Trip poster, PDF & Wrapped" : "Reise-Poster, PDF & Wrapped", "v74"]].map(function (x) {
         return '<div class="item"><span class="ic">' + x[0] + '</span><span class="grow">' + esc(x[1]) + '</span><span class="nz-soon">' + x[2] + "</span></div>";
       }).join("") + "</div></div>";
     // Schnellstart (optional, eingeklappt) — die Apps hat er meist schon auf dem Startbildschirm
@@ -533,7 +533,45 @@
     // Lange Diagramme beim neuesten Tag anzeigen
     Array.prototype.forEach.call(appEl.querySelectorAll(".chart-scroll[data-end]"), function (el) { el.scrollLeft = el.scrollWidth; });
     afterRender();
+    syncBackGuard();
   }
+
+  /* ----- Zurück-Taste (Android): erst Fenster/Karte/Tab schließen, statt die App zu beenden ----- */
+  // Ist etwas „offen“, liegt ein zusätzlicher Verlaufs-Eintrag bereit. Die Zurück-Taste entfernt ihn
+  // (popstate) — wir schließen dann die oberste Ebene. Erst auf der Übersicht beendet Zurück die App.
+  var backGuard = false;
+  function backDepth() {
+    if (locked || !R.isOnboarded()) return 0;
+    if (window.TripCashBack && window.TripCashBack.open && window.TripCashBack.open()) return 1;
+    if (ui.photoView || ui.mapView || ui.sheet || ui.reportView || ui.widget) return 1;
+    if (ui.view === "trip" && R.activeTripCode() && ui.tab !== "overview") return 1;
+    return 0;
+  }
+  // Der Extra-Eintrag bleibt liegen, auch wenn man per X schließt (kein history.back(): das wäre
+  // asynchron und könnte sich mit dem nächsten Öffnen überschneiden). Drückt man dann auf der
+  // Übersicht Zurück, kommt einmal „Nochmal Zurück zum Beenden“.
+  function syncBackGuard() {
+    if (backDepth() > 0 && !backGuard) { try { history.pushState({ tcBack: 1 }, ""); backGuard = true; } catch (e) {} }
+  }
+  function goBack() {
+    if (window.TripCashBack && window.TripCashBack.open && window.TripCashBack.open()) { window.TripCashBack.close(); return; }
+    if (ui.photoView) { ui.photoView = null; }
+    else if (ui.mapView) {
+      if (ui.mapView === "pickplace") { ui.mapView = "view"; mapPickTmp = null; ui.sheet = "places"; }
+      else ui.mapView = null;
+    }
+    else if (ui.sheet) { closeSheet(); return; }
+    else if (ui.reportView) { ui.reportView = false; }
+    else if (ui.widget) { ui.widget = false; ui.view = "trip"; ui.tab = "overview"; }
+    else if (ui.view === "trip" && ui.tab !== "overview") { ui.tab = "overview"; }
+    render();
+  }
+  window.addEventListener("popstate", function () {
+    if (!backGuard) return;
+    backGuard = false;
+    if (backDepth() === 0) { showToast(isEn() ? "Press back again to close TripCash" : "Nochmal Zurück zum Beenden"); render(); return; }
+    goBack();
+  });
 
   function afterRender() {
     mountMaps();
@@ -2850,6 +2888,10 @@
   /* ----- Was ist neu? (einmal nach jedem Update) ----- */
   // Neueste Version oben. Texte direkt zweisprachig, "todo" = was der Nutzer selbst tun sollte.
   var NEWS = [
+    { v: "73", date: "2026-12-09", items: [
+      { ic: "↩️", de: ["Zurück-Taste vom Handy", "Die Zurück-Taste (bzw. Zurück-Wischen) schließt jetzt erst das offene Fenster, die Karte oder „Heute“ und springt zur Übersicht — statt TripCash gleich zu beenden. Erst auf der Übersicht geht die App zu."],
+                 en: ["Phone back button", "The back button (or back swipe) now first closes the open window, the map or “Today” and jumps to the overview — instead of closing TripCash right away. Only on the overview does the app close."] }
+    ] },
     { v: "72", date: "2026-12-09", items: [
       { ic: "⚡", de: ["TripCash-Icon = dein Widget", "Neuer Schalter: „Beim Öffnen direkt ‚Heute‘ zeigen“ (in „Heute ⚡“ oder unter Mehr). Dann landest du beim Antippen des TripCash-Icons sofort bei Ausgaben und km von heute — mit großen Knöpfen für Ausgabe, Tanken und km-Stand. Klappt in jedem Browser, auch in Samsung Internet. Nach 20 Minuten Pause startet TripCash wieder mit „Heute“."],
                  en: ["TripCash icon = your widget", "New switch: “Open straight to ‘Today’” (in “Today ⚡” or under More). Tapping the TripCash icon then takes you right to today's spending and km — with big buttons for expense, fuel and odometer. Works in every browser, Samsung Internet too. After a 20-minute break TripCash starts with “Today” again."], todo: true }
