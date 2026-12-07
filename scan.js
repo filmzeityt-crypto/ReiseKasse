@@ -823,6 +823,7 @@
     prepare: prepare,
     isLoaded: function () { return !!workerPromise; },
     parseReceipt: parseReceipt,
+    nzCategory: function (t) { var c = nzCategory(t || ""); return c ? { category: c, sub: nzSub(t || "", c) } : null; },
     itemCategory: itemCategory
   };
 })();
